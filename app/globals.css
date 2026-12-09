@@ -1,0 +1,26 @@
+:root {
+  --background: #060d12;
+  --foreground: #e6f1ef;
+  --muted: #7f9a97;
+  --accent: #6ef3c5;
+  --error: #ff7a7a;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
