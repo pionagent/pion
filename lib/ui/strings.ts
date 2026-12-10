@@ -1,0 +1,183 @@
+// Every fixed piece of text the pages show, in one place, so a test can check the wording. Text that comes from
+// the API (reasons, limitations, explanations) is shown as returned and is tested on the server side.
+
+export const SITE = {
+  name: "Pion",
+  tagline: "Wallet reputation for Elysium token launches",
+  description:
+    "Check an Elysium wallet: its age and activity, where its first HYPE came from, the tokens it launched on Montra and how they compare with ordinary launches.",
+};
+
+export const NEUTRAL_NOTE = "Unusual means rare compared with ordinary launches. It is not a judgment of intent and not financial advice.";
+
+export const HOME = {
+  inputLabel: "Wallet address",
+  inputPlaceholder: "0x followed by 40 hexadecimal characters",
+  submit: "Check wallet",
+  invalidInput: "Enter a wallet address: 0x followed by 40 hexadecimal characters (0-9, a-f).",
+  invalidFromUrl: "That is not a valid wallet address, so there is no report for it. An address is 0x followed by 40 hexadecimal characters.",
+  examplesTitle: "Examples",
+  examples: [
+    { address: "0xab2f7579a94275e6d6904c6db83aecc1fa4e4557", note: "a wallet with many small launches" },
+    { address: "0x63abdbeaa0601300d04879f9df3c741f587d72ae", note: "a launch made through an EIP-7702 wallet" },
+  ],
+  methodLink: "How Pion works",
+};
+
+export const SECTION = {
+  summary: "Summary",
+  facts: "Wallet facts",
+  breakdown: "Score breakdown",
+  funding: "Funding",
+  launches: "Launches",
+  behavior: "Launch behavior",
+  limits: "Limitations and missing signals",
+};
+
+export const STATE = {
+  loading: "Loading…",
+  retry: "Try again",
+  checkAgain: "Check again to continue",
+  partial: "Partial result",
+  complete: "Complete",
+  errorPrefix: "Could not load this section:",
+  networkError: "The request did not reach the server. Check your connection and try again.",
+  empty: "Nothing to show.",
+  copy: "Copy",
+  copied: "Copied",
+  copyFailed: "Copy failed",
+};
+
+export const SUMMARY = {
+  walletScore: "Wallet score",
+  launchBehavior: "Launch behavior",
+  confidence: "Confidence",
+  outOf: "out of 100",
+  points: "points",
+  noLaunches: "This wallet has no launches on the checked launchpads.",
+};
+
+export const FACTS = {
+  age: "Age",
+  firstSent: "First sent transaction",
+  transactions: "Transactions sent",
+  activeDays: "Active days",
+  balance: "HYPE balance",
+  addressType: "Address type",
+  contract: "Contract",
+  wallet: "Wallet (no contract code)",
+  contractsCreated: "Contracts and launches created (recent window)",
+  flags: "Flags",
+  noFlags: "No flags.",
+  flagsFromScore: "Flags come from the wallet score.",
+};
+
+export const BREAKDOWN = {
+  factor: "Factor",
+  points: "Points",
+  max: "Max",
+  informational: "Informational (no points)",
+};
+
+export const FUNDING = {
+  firstFunder: "First funder",
+  amount: "Amount",
+  time: "Time",
+  funderType: "Funder type",
+  funderEoa: "Wallet",
+  funderContract: "Contract",
+  delegated: "EIP-7702 delegated wallet",
+  fanOut: "Funder sent HYPE to",
+  highVolume:
+    "This funder sent HYPE to many addresses (high-volume funder, such as an exchange, bridge or router). Sharing it with other wallets is not a link.",
+  notHighVolume: "This funder sent HYPE to few addresses.",
+  firstLarger: "First transfer of at least 0.001 HYPE",
+  oneHopBack: "The funder's own first HYPE came from",
+  parentChain: "Came from the parent chain",
+  noIncoming: "No incoming HYPE transfer was found for this wallet.",
+};
+
+export const LAUNCHES = {
+  coverage: "Coverage",
+  foundOne: "launch transaction found",
+  scrollHint: "Swipe sideways to see all columns.",
+  found: "launch transactions found",
+  detailed: "read in full",
+  pending: "not read yet",
+  checkedPads: "Launchpads checked",
+  notCheckedPads: "Not checked",
+  none: "No launches were found for this wallet on the checked launchpads.",
+  showMore: "Show more launches",
+  launchedAt: "Launched",
+  path: "How it was found",
+  creatorFirstBuy: "Creator first buy",
+  priceChange: "Price change since launch",
+  priceNote: "On Montra the launch price is the lowest possible price, so this is 0 or positive by construction.",
+  details: "Details",
+  holders: "Holders",
+  holderCount: "Holders",
+  top10: "Top 10 hold",
+  pool: "In the pool",
+  earlyBuyers: "Early buyers",
+  earlyBuyersLoading: "Loading early buyers (the first time can take 20-50 calls)…",
+  creatorSold: "Creator sold",
+  ofFirstBuy: "of the first buy",
+  noFirstBuy: "none",
+  buyer: "Buyer",
+  share: "Share of supply",
+  timing: "Bought",
+  links: "Links",
+  noLinks: "none found",
+  creatorMark: "creator",
+};
+
+export const BEHAVIOR = {
+  groups: "Groups",
+  rules: "Rules",
+  facts: "Facts (no points)",
+  threshold: "Threshold",
+  seenIn: "Seen in",
+  baseRate: "Ordinary launches",
+  pointsAlone: "Points on its own",
+  groupPoints: "Group points",
+  cap: "at most",
+  repeats: "repeats",
+  doesNotRepeat: "does not repeat",
+  close: "close to the threshold",
+  evidence: "Evidence behind linked buyers",
+  noEvidence: "No linked buyers in the checked launches.",
+  routine: "Routine",
+  perLaunch: "Checked launches",
+  coverage: "Coverage",
+};
+
+export const LIMITS = {
+  intro: "What these results cannot show. These lists come straight from each data source and are never hidden.",
+  missing: "Missing signals",
+  limitations: "Limitations",
+  pending: "Shown when the section has loaded.",
+};
+
+export const NOT_FOUND = {
+  title: "Page not found",
+  body: "There is nothing at this address.",
+  back: "Back to the start page",
+};
+
+/** Plain-language names for the launch discovery paths returned by /api/launches. */
+export const DISCOVERY_PATH: Record<string, string> = {
+  direct: "Sent directly to the launcher",
+  "own-7702-code": "Through this wallet's own EIP-7702 code",
+  "called-by-this-address": "This address called the launcher; another wallet signed",
+  "signed-via-7702-wallet": "Signed by this wallet through an EIP-7702 wallet",
+  "signed-via-contract": "Signed by this wallet through a contract",
+};
+
+/** Launch-behavior labels the page can show (from /api/creator-behavior). */
+export const BEHAVIOR_LABELS = [
+  "no unusual patterns observed",
+  "some unusual patterns",
+  "several unusual patterns",
+  "unusual patterns in the only launch checked",
+  "insufficient data",
+] as const;

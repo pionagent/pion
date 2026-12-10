@@ -41,10 +41,10 @@ function insufficientHistoryReason(h: ScoringInput, cfg: ScoringConfig): string 
   const { minAgeDays, minTransactions } = cfg.insufficientHistory;
   const fmtAge = (d: number) => (d < 1 ? `${Math.max(1, Math.round(d * 24))} hour(s)` : `${Math.round(d * 10) / 10} days`);
   if (h.ageDays !== null && h.ageDays < minAgeDays) {
-    return `Too little history to judge: the wallet's first transaction was only ${fmtAge(h.ageDays)} ago (less than ${minAgeDays * 24} hours). A low score here means "new", not "risky".`;
+    return `Too little history to judge: the wallet's first transaction was only ${fmtAge(h.ageDays)} ago (less than ${minAgeDays * 24} hours). A low score here means "new", nothing more.`;
   }
   if (h.transactionCount < minTransactions) {
-    return `Too little history to judge: the wallet has sent only ${h.transactionCount} transaction(s) in its life (fewer than ${minTransactions}). A low score here means "little activity", not "risky".`;
+    return `Too little history to judge: the wallet has sent only ${h.transactionCount} transaction(s) in its life (fewer than ${minTransactions}). A low score here means "little activity", nothing more.`;
   }
   return null;
 }
@@ -67,7 +67,7 @@ function unmeasuredSignals(factors: Factor[]): string[] {
 }
 
 function missingSignalsNote(cfg: ScoringConfig): string {
-  return `Overall confidence is capped at "${cfg.maxConfidenceWhileMissing}" because signals a launch-creator score needs are not checked yet: ${cfg.missingSignals.join(", ")}. A wallet can look clean on age and activity and still have rugged tokens before.`;
+  return `Overall confidence is capped at "${cfg.maxConfidenceWhileMissing}" because signals a launch-creator score needs are not checked yet: ${cfg.missingSignals.join(", ")}. Age and activity say nothing about how the wallet's earlier token launches went.`;
 }
 
 export function scoreWallet(

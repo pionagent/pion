@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import { ELYSIUM_CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
+import { safeRpcReason } from "@/lib/tools/rpc-errors";
 
 // GET /api/health
 // Proves we can read from Elysium: returns the chain ID and the latest block number.
@@ -44,7 +45,8 @@ export async function GET() {
       timestamp,
     });
   } catch (err) {
-    const detail = err instanceof Error ? err.message.split("\n")[0] : String(err);
+    // Secret-free: never forwards the RPC URL or key that viem errors can contain.
+    const detail = safeRpcReason(err);
     return Response.json(
       {
         ok: false,
