@@ -1,0 +1,511 @@
+import path from "node:path";
+import { erc20Abi, getAddress, parseAbi, type Address } from "viem";
+import { ELYSIUM_CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
+import { cacheDir, JsonChainStore } from "@/lib/tools/json-store";
+import {
+  changePct,
+  fmtUnits,
+  holderConcentration,
+  parseLaunchReceipt,
+  rebuildBalances,
+  sharePct,
+  summarizeCreatorOutflow,
+  tokenPriceInQuote,
+  type HolderConcentration,
+  type LaunchReceipt,
+  type LaunchRecord,
+  type NotALaunch,
+} from "@/lib/tools/launch-parse";
+import { LAUNCHPADS, LAUNCHPADS_NOT_CHECKED, MULTICALL3, UNISWAP_V4, ZERO_ADDRESS, type Launchpad } from "@/lib/tools/launchpads";
+import { safeRpcReason } from "@/lib/tools/rpc-errors";
+import { parseAddress } from "@/lib/tools/wallet-history";
+
+// Token launches created by a wallet, with basic outcome data. Read-only; RPC only.
+//
+// Discovery (full history, no Bitquery): our RPC provider (Alchemy) indexes every transaction by sender
+// and recipient (alchemy_getAssetTransfers). Every Montra launch is a transaction from the creator to the
+// Montra launcher that carries HYPE, so one indexed query lists them all. eth_getLogs cannot be used:
+// the free plan allows only 10 blocks per call (~2.2M calls for the whole chain).
+//
+// Details: the launch transaction's receipt (Initialize, mint, first buy), cached on disk forever.
+// Live data: one batched Multicall3 read for current pool prices, creator balances and token metadata,
+// the creator's later token transfers (sells), and holder balances for the newest launches.
+
+/** Launch receipts read per request; more are listed as pending and the result is marked partial. */
+const MAX_NEW_RECEIPTS = 150;
+const RECEIPT_CONCURRENCY = 8;
+/** Discovery pages of 1,000 transactions per launchpad. */
+const MAX_DISCOVERY_PAGES = 5;
+/** Holder concentration is rebuilt from transfers for the newest N launches only. */
+const HOLDER_LAUNCH_LIMIT = 5;
+/** ...and only when the token has at most this many transfer pages of 1,000. */
+const HOLDER_MAX_PAGES = 2;
+const MULTICALL_CHUNK = 150;
+const HYPE_DECIMALS = 18;
+
+export class LaunchDataError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "LaunchDataError";
+  }
+}
+
+type TokenMeta = { name: string | null; symbol: string | null; decimals: number };
+type CacheEntry = LaunchRecord | NotALaunch;
+
+const isTxHash = (k: string) => /^0x[0-9a-f]{64}$/.test(k);
+const isChecksummed = (k: string) => {
+  try {
+    return getAddress(k) === k;
+  } catch {
+    return false;
+  }
+};
+
+function isCacheEntry(v: unknown): v is CacheEntry {
+  if (typeof v !== "object" || v === null) return false;
+  const e = v as Record<string, unknown>;
+  if (e.kind === "not-launch") return typeof e.txHash === "string" && typeof e.reason === "string";
+  if (e.kind !== "launch") return false;
+  const strings = ["launchpad", "txHash", "txFrom", "token", "quoteCurrency", "poolId", "initialSqrtPriceX96", "mintedSupplyRaw", "creatorFirstBuyTokensRaw", "creatorFirstBuyQuoteRaw"];
+  const numbers = ["blockNumber", "fee", "tickSpacing", "initialTick"];
+  return (
+    strings.every((k) => typeof e[k] === "string") &&
+    numbers.every((k) => typeof e[k] === "number") &&
+    typeof e.tokenIsCurrency0 === "boolean"
+  );
+}
+
+function isTokenMeta(v: unknown): v is TokenMeta {
+  if (typeof v !== "object" || v === null) return false;
+  const m = v as Record<string, unknown>;
+  return (
+    (m.name === null || typeof m.name === "string") &&
+    (m.symbol === null || typeof m.symbol === "string") &&
+    typeof m.decimals === "number"
+  );
+}
+
+// Facts that never change: a mined receipt, and a standard token's name/symbol/decimals.
+const receiptStore = new JsonChainStore<CacheEntry>({
+  filePath: path.join(cacheDir(), "launch-receipts.json"),
+  chainId: ELYSIUM_CHAIN_ID,
+  label: "Launch receipt cache",
+  isKey: isTxHash,
+  isValue: isCacheEntry,
+});
+const metaStore = new JsonChainStore<TokenMeta>({
+  filePath: path.join(cacheDir(), "token-metadata.json"),
+  chainId: ELYSIUM_CHAIN_ID,
+  label: "Token metadata cache",
+  isKey: isChecksummed,
+  isValue: isTokenMeta,
+});
+
+export type LaunchInfo = {
+  token: Address;
+  name: string | null;
+  symbol: string | null;
+  launchpad: string;
+  launchedAt: string | null;
+  launchBlock: number;
+  txHash: string;
+  poolId: string;
+  /** Where this launch was found: the full-history transaction index of our RPC provider. */
+  source: "rpc-full-history";
+  /** Wallet that sent the launch transaction (equals the requested address for direct launches). */
+  txFrom: Address;
+  /** Total supply minted at launch (token units). */
+  supply: string;
+  creatorFirstBuy: { tokens: string; quoteSpent: string; quoteSymbol: string; shareOfSupplyPct: number | null } | null;
+  creatorAfterLaunch: {
+    /** Tokens sent to the pool or a Uniswap router (sells). */
+    soldTokens: string;
+    soldShareOfFirstBuyPct: number | null;
+    sellCount: number;
+    firstSellAt: string | null;
+    /** Tokens sent to any other address (could be another wallet of the creator). */
+    movedOutTokens: string;
+    currentBalance: string | null;
+    currentShareOfSupplyPct: number | null;
+  } | null;
+  price: {
+    quoteSymbol: string;
+    atLaunch: number;
+    now: number | null;
+    changeSinceLaunchPct: number | null;
+  } | null;
+  holders:
+    | ({ status: "computed"; transfersScanned: number } & HolderConcentration)
+    | { status: "skipped" | "too-many-transfers" | "unavailable"; reason: string };
+};
+
+export type LaunchesResult = {
+  address: Address;
+  chainId: number;
+  launchpadsChecked: string[];
+  launchpadsNotChecked: string[];
+  coverage: {
+    /** True only when every launch transaction found on the checked launchpads was read in full. */
+    completeForCheckedLaunchpads: boolean;
+    /** Always false for now: other Elysium launchpads are not checked yet. */
+    allLaunchpadsChecked: boolean;
+    source: "rpc-full-history";
+    /** Bitquery is not used: its window is a few days and the full RPC index already covers it. */
+    bitqueryWindowUsed: false;
+    launchTransactionsFound: number;
+    launchesDetailed: number;
+    launchesPending: number;
+  };
+  launchCount: number;
+  launches: LaunchInfo[];
+  /** Launch transactions found but not read yet in this request (budget); call again to fill them in. */
+  pendingTxHashes: string[];
+  rpcCalls: number;
+  limitations: string[];
+  fetchedAt: string;
+};
+
+type AssetTransfer = {
+  hash: string;
+  from: string;
+  to: string | null;
+  blockNum: string;
+  rawContract?: { value: string | null; address: string | null };
+  metadata?: { blockTimestamp?: string };
+};
+
+type Ctx = { calls: number };
+
+async function getAssetTransfers(
+  ctx: Ctx,
+  params: Record<string, unknown>,
+  maxPages: number,
+): Promise<{ transfers: AssetTransfer[]; truncated: boolean }> {
+  const client = getPublicClient();
+  const transfers: AssetTransfer[] = [];
+  let pageKey: string | undefined;
+  for (let page = 0; page < maxPages; page++) {
+    ctx.calls++;
+    const res = (await client.request({
+      // Provider-specific method (Alchemy); not in viem's standard method types.
+      method: "alchemy_getAssetTransfers" as "eth_chainId",
+      params: [{ fromBlock: "0x0", toBlock: "latest", maxCount: "0x3e8", withMetadata: true, ...params, ...(pageKey ? { pageKey } : {}) }] as unknown as undefined,
+    })) as unknown as { transfers: AssetTransfer[]; pageKey?: string };
+    transfers.push(...res.transfers);
+    pageKey = res.pageKey;
+    if (!pageKey) return { transfers, truncated: false };
+  }
+  return { transfers, truncated: true };
+}
+
+async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out: R[] = new Array(items.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(limit, items.length) }, async () => {
+      while (next < items.length) {
+        const i = next++;
+        out[i] = await fn(items[i]);
+      }
+    }),
+  );
+  return out;
+}
+
+async function readReceipt(ctx: Ctx, hash: string): Promise<LaunchReceipt> {
+  ctx.calls++;
+  const r = await getPublicClient().getTransactionReceipt({ hash: hash as `0x${string}` });
+  return {
+    transactionHash: r.transactionHash.toLowerCase(),
+    blockNumber: Number(r.blockNumber),
+    from: r.from,
+    to: r.to,
+    status: r.status,
+    logs: r.logs.map((l) => ({ address: l.address, topics: l.topics, data: l.data })),
+  };
+}
+
+const stateViewAbi = parseAbi([
+  "function getSlot0(bytes32 poolId) view returns (uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee)",
+]);
+
+type Read = { address: Address; abi: typeof erc20Abi | typeof stateViewAbi; functionName: string; args?: readonly unknown[] };
+
+/** Batched reads through Multicall3; failures come back as null per call. */
+async function multicall(ctx: Ctx, reads: Read[]): Promise<(unknown | null)[]> {
+  const client = getPublicClient();
+  const results: (unknown | null)[] = [];
+  for (let i = 0; i < reads.length; i += MULTICALL_CHUNK) {
+    const chunk = reads.slice(i, i + MULTICALL_CHUNK);
+    ctx.calls++;
+    const res = await client.multicall({
+      contracts: chunk as Parameters<typeof client.multicall>[0]["contracts"],
+      multicallAddress: MULTICALL3,
+      allowFailure: true,
+      batchSize: 0, // one eth_call per chunk
+    });
+    for (const r of res) results.push(r.status === "success" ? r.result : null);
+  }
+  return results;
+}
+
+const quoteSymbolOf = (quote: Address) => (quote === ZERO_ADDRESS ? "HYPE" : quote);
+
+/** Finds the token launches created by `input` on the checked launchpads. Throws LaunchDataError on RPC failure. */
+export async function findLaunchesByCreator(input: string): Promise<LaunchesResult> {
+  const address = parseAddress(input);
+  if (!isRpcConfigured) throw new LaunchDataError("ELYSIUM_RPC_URL is not set.");
+  const ctx: Ctx = { calls: 0 };
+  const limitations: string[] = [];
+
+  // 1. Discovery: transactions from the wallet to each launcher (external and internal), full history.
+  type Found = { pad: Launchpad; hash: string; timestamp: string | null };
+  const found: Found[] = [];
+  let discoveryTruncated = false;
+  try {
+    for (const pad of LAUNCHPADS) {
+      const res = await getAssetTransfers(
+        ctx,
+        { fromAddress: address, toAddress: pad.launcher, category: ["external", "internal"] },
+        MAX_DISCOVERY_PAGES,
+      );
+      discoveryTruncated ||= res.truncated;
+      const seen = new Set<string>();
+      for (const t of res.transfers) {
+        const hash = t.hash.toLowerCase();
+        if (seen.has(hash)) continue;
+        seen.add(hash);
+        found.push({ pad, hash, timestamp: t.metadata?.blockTimestamp?.replace(".000Z", "Z") ?? null });
+      }
+    }
+  } catch (err) {
+    throw new LaunchDataError(`Could not list the wallet's launch transactions from the RPC: ${safeRpcReason(err)}`);
+  }
+
+  // 2. Launch details from receipts (cached forever), within a per-request budget.
+  const uncached = found.filter((f) => !receiptStore.get(f.hash));
+  const toRead = uncached.slice(0, MAX_NEW_RECEIPTS);
+  const pending = uncached.slice(MAX_NEW_RECEIPTS).map((f) => f.hash);
+  try {
+    await mapLimit(toRead, RECEIPT_CONCURRENCY, async (f) => {
+      const receipt = await readReceipt(ctx, f.hash);
+      receiptStore.set(f.hash, parseLaunchReceipt(receipt, f.pad, address));
+    });
+  } catch (err) {
+    await receiptStore.flush();
+    throw new LaunchDataError(`Could not read launch transactions from the RPC: ${safeRpcReason(err)}`);
+  }
+  await receiptStore.flush();
+
+  const records: (LaunchRecord & { timestamp: string | null; padName: string })[] = [];
+  let notLaunches = 0;
+  for (const f of found) {
+    const entry = receiptStore.get(f.hash);
+    if (!entry) continue;
+    if (entry.kind === "launch") records.push({ ...entry, timestamp: f.timestamp, padName: f.pad.name });
+    else notLaunches++;
+  }
+  records.sort((a, b) => b.blockNumber - a.blockNumber);
+
+  // 3. One batched read: token metadata (if not cached), current pool price, creator's current balance.
+  const needMeta = [...new Set(records.map((r) => r.token))].filter((t) => !metaStore.get(t));
+  const reads: Read[] = [];
+  for (const t of needMeta) {
+    reads.push({ address: t, abi: erc20Abi, functionName: "name" });
+    reads.push({ address: t, abi: erc20Abi, functionName: "symbol" });
+    reads.push({ address: t, abi: erc20Abi, functionName: "decimals" });
+  }
+  for (const r of records) {
+    reads.push({ address: UNISWAP_V4.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [r.poolId] });
+    reads.push({ address: r.token, abi: erc20Abi, functionName: "balanceOf", args: [address] });
+  }
+  let readResults: (unknown | null)[] = [];
+  let liveReadsOk = true;
+  try {
+    readResults = await multicall(ctx, reads);
+  } catch (err) {
+    liveReadsOk = false;
+    limitations.push(`Current prices, balances and token names could not be read (${safeRpcReason(err)}).`);
+  }
+  if (liveReadsOk) {
+    needMeta.forEach((t, i) => {
+      const [name, symbol, decimals] = readResults.slice(i * 3, i * 3 + 3);
+      if (typeof decimals === "number") {
+        metaStore.set(t, { name: typeof name === "string" ? name : null, symbol: typeof symbol === "string" ? symbol : null, decimals });
+      }
+    });
+    await metaStore.flush();
+  }
+  const liveOffset = needMeta.length * 3;
+
+  // 4. The creator's later transfers of the launched tokens (sells), full history.
+  const outflowByToken = new Map<string, (AssetTransfer & { rawValue: bigint })[]>();
+  let outflowOk = records.length === 0;
+  if (records.length > 0) {
+    try {
+      const tokens = [...new Set(records.map((r) => r.token))];
+      let truncated = false;
+      for (let i = 0; i < tokens.length; i += 100) {
+        const res = await getAssetTransfers(
+          ctx,
+          { fromAddress: address, contractAddresses: tokens.slice(i, i + 100), category: ["erc20"] },
+          3,
+        );
+        truncated ||= res.truncated;
+        for (const t of res.transfers) {
+          const token = t.rawContract?.address ? getAddress(t.rawContract.address) : null;
+          if (!token || !t.to) continue;
+          const list = outflowByToken.get(token) ?? [];
+          list.push({ ...t, rawValue: BigInt(t.rawContract?.value ?? "0x0") });
+          outflowByToken.set(token, list);
+        }
+      }
+      outflowOk = true;
+      if (truncated) limitations.push("The creator has more token transfers than one request reads; sells may be undercounted.");
+    } catch (err) {
+      limitations.push(`The creator's later token transfers could not be read (${safeRpcReason(err)}), so sells are unknown.`);
+    }
+  }
+
+  // 5. Holder concentration for the newest launches only (rebuilt from every transfer of the token).
+  const holdersByToken = new Map<string, LaunchInfo["holders"]>();
+  for (const r of records.slice(0, HOLDER_LAUNCH_LIMIT)) {
+    try {
+      const res = await getAssetTransfers(ctx, { contractAddresses: [r.token], category: ["erc20"] }, HOLDER_MAX_PAGES);
+      if (res.truncated) {
+        holdersByToken.set(r.token, {
+          status: "too-many-transfers",
+          reason: `More than ${HOLDER_MAX_PAGES * 1000} transfers; holders are not rebuilt to keep RPC calls low.`,
+        });
+        continue;
+      }
+      const balances = rebuildBalances(
+        res.transfers
+          .filter((t) => t.to)
+          .map((t) => ({ from: t.from, to: t.to as string, rawValue: BigInt(t.rawContract?.value ?? "0x0") })),
+      );
+      const pad = LAUNCHPADS.find((p) => p.id === r.launchpad);
+      holdersByToken.set(r.token, {
+        status: "computed",
+        transfersScanned: res.transfers.length,
+        ...holderConcentration(
+          balances,
+          BigInt(r.mintedSupplyRaw),
+          [UNISWAP_V4.poolManager, ...(pad ? [pad.hook, pad.launcher] : [])],
+          UNISWAP_V4.poolManager,
+        ),
+      });
+    } catch (err) {
+      holdersByToken.set(r.token, { status: "unavailable", reason: safeRpcReason(err) });
+    }
+  }
+
+  // 6. Assemble.
+  const tradingContracts = [UNISWAP_V4.poolManager, ...UNISWAP_V4.universalRouters, ...LAUNCHPADS.map((p) => p.launcher)];
+  const launches: LaunchInfo[] = records.map((r, i) => {
+    const meta = metaStore.get(r.token);
+    const decimals = meta?.decimals ?? 18;
+    const supply = BigInt(r.mintedSupplyRaw);
+    const firstBuy = BigInt(r.creatorFirstBuyTokensRaw);
+    const quoteSymbol = quoteSymbolOf(r.quoteCurrency);
+    const quoteDecimals = r.quoteCurrency === ZERO_ADDRESS ? HYPE_DECIMALS : 18;
+
+    const slot0 = liveReadsOk ? (readResults[liveOffset + i * 2] as readonly [bigint, number, number, number] | null) : null;
+    const balance = liveReadsOk ? (readResults[liveOffset + i * 2 + 1] as bigint | null) : null;
+    const atLaunch = tokenPriceInQuote(BigInt(r.initialSqrtPriceX96), r.tokenIsCurrency0, decimals, quoteDecimals);
+    const now = slot0 ? tokenPriceInQuote(slot0[0], r.tokenIsCurrency0, decimals, quoteDecimals) : null;
+
+    const outflow = outflowOk
+      ? summarizeCreatorOutflow(
+          (outflowByToken.get(r.token) ?? [])
+            .filter((t) => t.hash.toLowerCase() !== r.txHash)
+            .map((t) => ({ from: t.from, to: t.to as string, rawValue: t.rawValue, timestamp: t.metadata?.blockTimestamp ?? null })),
+          tradingContracts,
+        )
+      : null;
+
+    return {
+      token: r.token,
+      name: meta?.name ?? null,
+      symbol: meta?.symbol ?? null,
+      launchpad: r.padName,
+      launchedAt: r.timestamp,
+      launchBlock: r.blockNumber,
+      txHash: r.txHash,
+      poolId: r.poolId,
+      source: "rpc-full-history",
+      txFrom: r.txFrom,
+      supply: fmtUnits(supply, decimals),
+      creatorFirstBuy:
+        firstBuy > BigInt(0)
+          ? {
+              tokens: fmtUnits(firstBuy, decimals),
+              quoteSpent: fmtUnits(BigInt(r.creatorFirstBuyQuoteRaw), quoteDecimals),
+              quoteSymbol,
+              shareOfSupplyPct: sharePct(firstBuy, supply),
+            }
+          : null,
+      creatorAfterLaunch: outflow
+        ? {
+            soldTokens: fmtUnits(outflow.soldRaw, decimals),
+            soldShareOfFirstBuyPct: firstBuy > BigInt(0) ? sharePct(outflow.soldRaw, firstBuy) : null,
+            sellCount: outflow.sellCount,
+            firstSellAt: outflow.firstSellAt?.replace(".000Z", "Z") ?? null,
+            movedOutTokens: fmtUnits(outflow.movedOutRaw, decimals),
+            currentBalance: typeof balance === "bigint" ? fmtUnits(balance, decimals) : null,
+            currentShareOfSupplyPct: typeof balance === "bigint" ? sharePct(balance, supply) : null,
+          }
+        : null,
+      price: { quoteSymbol, atLaunch, now, changeSinceLaunchPct: now === null ? null : changePct(atLaunch, now) },
+      holders:
+        holdersByToken.get(r.token) ??
+        ({ status: "skipped", reason: `Holder concentration is only computed for the ${HOLDER_LAUNCH_LIMIT} newest launches, to keep RPC calls low.` } as const),
+    };
+  });
+
+  // Coverage and limitations: never present a partial list as complete.
+  const complete = !discoveryTruncated && pending.length === 0;
+  limitations.unshift(
+    `Only ${LAUNCHPADS.map((p) => p.name).join(", ")} is checked. Launches on other Elysium launchpads (${LAUNCHPADS_NOT_CHECKED.join(", ")}) are not included, so this is not the wallet's complete launch history.`,
+    "Launches are found from the wallet's own transactions to the launchpad (full chain history). A launch made through another contract, such as a smart-contract wallet or a third-party router that the wallet called, is not found.",
+  );
+  if (discoveryTruncated) {
+    limitations.push(`The wallet has more than ${MAX_DISCOVERY_PAGES * 1000} launchpad transactions; only the first ${MAX_DISCOVERY_PAGES * 1000} were read. The list is partial.`);
+  }
+  if (pending.length > 0) {
+    limitations.push(
+      `${pending.length} launch transaction(s) were found but not read in this request (limit ${MAX_NEW_RECEIPTS} per request). The list is partial; call again and the cached part grows until it is complete.`,
+    );
+  }
+  if (notLaunches > 0) {
+    limitations.push(`${notLaunches} transaction(s) to the launchpad were not launches (failed, or no pool created) and are excluded.`);
+  }
+  limitations.push(
+    "Share of supply uses the amount minted at launch. price.atLaunch is the pool's starting price before the creator's first buy; prices are in HYPE per token, not USD.",
+    "creatorAfterLaunch counts transfers to the PoolManager, Uniswap routers or the launcher as sells. Tokens moved to another wallet (movedOutTokens) may be sold from there and are not followed.",
+    "Bitquery is not used here: its data covers only a few recent days, and the RPC index already covers full history.",
+  );
+
+  return {
+    address,
+    chainId: ELYSIUM_CHAIN_ID,
+    launchpadsChecked: LAUNCHPADS.map((p) => p.name),
+    launchpadsNotChecked: LAUNCHPADS_NOT_CHECKED,
+    coverage: {
+      completeForCheckedLaunchpads: complete,
+      allLaunchpadsChecked: false,
+      source: "rpc-full-history",
+      bitqueryWindowUsed: false,
+      launchTransactionsFound: found.length,
+      launchesDetailed: records.length,
+      launchesPending: pending.length,
+    },
+    launchCount: records.length,
+    launches,
+    pendingTxHashes: pending,
+    rpcCalls: ctx.calls,
+    limitations,
+    fetchedAt: new Date().toISOString(),
+  };
+}

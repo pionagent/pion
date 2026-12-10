@@ -1,4 +1,5 @@
 import { BitqueryError, type BitqueryErrorKind } from "@/lib/tools/bitquery";
+import { LaunchDataError } from "@/lib/tools/launches";
 import { InvalidAddressError } from "@/lib/tools/wallet-history";
 
 // Shared error-to-HTTP mapping for routes that load wallet history.
@@ -25,6 +26,10 @@ export function walletErrorResponse(err: unknown, what = "wallet history"): Resp
         headers: err.kind === "rate_limit" ? { "Retry-After": "60" } : undefined,
       },
     );
+  }
+  if (err instanceof LaunchDataError) {
+    // Message is already secret-free (built with safeRpcReason).
+    return Response.json({ ok: false, error: err.message, source: "rpc" }, { status: 502 });
   }
   // Unknown failure: return only the first line so no stack or internal detail leaks.
   const detail = err instanceof Error ? err.message.split("\n")[0] : String(err);

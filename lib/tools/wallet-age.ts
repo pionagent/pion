@@ -2,6 +2,7 @@ import path from "node:path";
 import { getAddress, isAddress, type Address } from "viem";
 import { ELYSIUM_CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
 import { cacheDir, JsonChainStore } from "@/lib/tools/json-store";
+import { safeRpcReason as safeReason } from "@/lib/tools/rpc-errors";
 
 // Real wallet age from the Elysium RPC's historical state (archive access), independent of
 // Bitquery's short data window.
@@ -80,22 +81,6 @@ let archiveUnavailableUntil = 0;
 const ARCHIVE_MISSING_PATTERN =
   /missing trie node|state (is )?not available|historical state|pruned|archive|header not found|unknown block/i;
 
-/** Short, secret-free reason: never forwards URLs, keys or multi-line viem details. */
-function safeReason(err: unknown): string {
-  const e = err as { shortMessage?: unknown; message?: unknown; name?: unknown };
-  const raw =
-    typeof e?.shortMessage === "string"
-      ? e.shortMessage
-      : typeof e?.message === "string"
-        ? e.message.split("\n")[0]
-        : String(err);
-  const clean = raw
-    .replace(/https?:\/\/\S+/gi, "[url]")
-    .replace(/\b[A-Za-z0-9_-]{24,}\b/g, "[redacted]")
-    .slice(0, 200);
-  const name = typeof e?.name === "string" ? e.name : "Error";
-  return `${name}: ${clean}`;
-}
 
 function ageDaysSince(iso: string): number {
   return Math.round(((Date.now() - Date.parse(iso)) / 86_400_000) * 100) / 100;
