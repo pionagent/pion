@@ -1,10 +1,13 @@
 import { formatEther, getAddress, isAddress, type Address } from "viem";
 import { ELYSIUM_CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
 import { bitqueryRequest } from "@/lib/tools/bitquery";
+import { findFirstSentActivity, type FirstSentActivity } from "@/lib/tools/wallet-age";
 
 // Wallet history on Elysium, built from:
-//  - ONE Bitquery request (window start/end, first sent tx, sent-tx count, contract creations), and
-//  - cheap RPC reads via viem (HYPE balance, nonce, bytecode, and the nonce at Bitquery's last block).
+//  - ONE Bitquery request (window start/end, first tx, tx count by type, contract creations,
+//    incoming transfers),
+//  - cheap RPC reads via viem (HYPE balance, nonce, bytecode, and the nonce at Bitquery's last block),
+//  - the wallet-age lookup (binary search over historical nonce, ~28 RPC calls, cached).
 // The RPC values are lifetime values; the Bitquery values only cover Bitquery's data window.
 
 /**
@@ -38,9 +41,29 @@ export type CreatedContract = {
   success: boolean;
 };
 
+export type AgeSource = "rpc-historical-state" | "bitquery-window" | "unavailable";
+
 export type WalletHistory = {
   address: Address;
   chainId: number;
+  /**
+   * First transaction the wallet ever sent. From the RPC's historical state when possible
+   * (ageSource "rpc-historical-state"); otherwise the earliest one inside Bitquery's window, which is
+   * only a lower bound ("bitquery-window"); otherwise null ("unavailable").
+   */
+  firstSentAt: string | null;
+  firstSentBlock: number | null;
+  firstSentTxHash: string | null;
+  /** Days between firstSentAt and now (2 decimals), or null. */
+  ageDays: number | null;
+  ageSource: AgeSource;
+  /** RPC calls the age lookup made for this request (0 when cached or skipped). */
+  ageLookupRpcCalls: number;
+  /** ISO time of the first transfer (native or token) received inside Bitquery's window, or null. */
+  firstIncomingInWindowAt: string | null;
+  firstIncomingInWindowTxHash: string | null;
+  /** Transfers (native and token) received inside Bitquery's window. */
+  incomingTransferCountInWindow: number;
   /** ISO timestamp of the earliest transaction sent by the wallet inside the data window, or null. */
   firstSeenAt: string | null;
   firstSeenBlock: number | null;
@@ -65,8 +88,15 @@ export type WalletHistory = {
   nonce: number | null;
   /** True when the address has bytecode (a contract, not a plain wallet). Null if unknown. */
   isContract: boolean | null;
-  /** Transactions sent before the data window (nonce at Bitquery's last block minus window count), or null if unknown. */
+  /** Transactions sent before Bitquery's window, or null if unknown. */
   sentBeforeWindow: number | null;
+  /**
+   * rpc-historical-state: exact (nonce just before the window). estimate: nonce at Bitquery's last
+   * block minus Bitquery's count, which overstates it when Bitquery missed transactions.
+   */
+  sentBeforeWindowSource: "rpc-historical-state" | "estimate" | null;
+  /** Transactions the RPC proves were sent inside the window but Bitquery does not show, or null if unknown. */
+  bitqueryMissingInWindow: number | null;
   /** Earliest block Bitquery currently serves for Elysium (ISO). */
   dataWindowStart: string;
   dataWindowStartBlock: number | null;
@@ -113,6 +143,17 @@ const WALLET_HISTORY_QUERY = /* GraphQL */ `
         Transaction { Hash From }
         Call { From To Success }
       }
+      firstIn: Transfers(
+        where: { Transfer: { Receiver: { is: $addr } } }
+        orderBy: { ascending: Block_Number }
+        limit: { count: 1 }
+      ) {
+        Block { Number Time }
+        Transaction { Hash }
+      }
+      inCount: Transfers(where: { Transfer: { Receiver: { is: $addr } } }) {
+        count
+      }
       createdCount: Calls(
         where: {
           Call: { Create: true }
@@ -138,6 +179,8 @@ type WalletHistoryData = {
       Call: { From: string; To: string; Success: boolean };
     }[];
     createdCount: { count: string | number }[];
+    firstIn: { Block: BlockRef; Transaction: { Hash: string } }[];
+    inCount: { count: string | number }[];
   };
 };
 
@@ -174,7 +217,9 @@ async function readRpcFacts(address: Address): Promise<RpcFacts | null> {
       client.getTransactionCount({ address }),
       client.getCode({ address }),
     ]);
-    return { balanceWei, nonce, isContract: !!code && code !== "0x" };
+    // EIP-7702 delegated wallets carry a 0xef0100… designator but are still wallets (EOAs).
+    const isContract = !!code && code !== "0x" && !code.toLowerCase().startsWith("0xef0100");
+    return { balanceWei, nonce, isContract };
   } catch {
     return null;
   }
@@ -187,9 +232,15 @@ export async function getWalletHistory(input: string): Promise<WalletHistory> {
   // Bitquery stores addresses in lowercase.
   const addr = address.toLowerCase();
 
-  const [data, rpc] = await Promise.all([
+  const rpcPromise = readRpcFacts(address);
+  // The age lookup only makes sense for a wallet that has sent something; it runs while Bitquery answers.
+  const agePromise: Promise<FirstSentActivity | null> = rpcPromise.then((facts) =>
+    facts && !facts.isContract && facts.nonce > 0 ? findFirstSentActivity(address) : null,
+  );
+  const [data, rpc, age] = await Promise.all([
     bitqueryRequest<WalletHistoryData>(WALLET_HISTORY_QUERY, { addr, limit: MAX_CONTRACTS_LISTED }),
-    readRpcFacts(address),
+    rpcPromise,
+    agePromise,
   ]);
   const evm = data.EVM;
 
@@ -233,7 +284,7 @@ export async function getWalletHistory(input: string): Promise<WalletHistory> {
     `Bitquery only serves Elysium data from ${dataWindowStart}` +
       (windowBlock ? ` (block ${windowBlock.Number})` : "") +
       ". Activity before that is invisible to the Bitquery fields (firstSeenAt, transactionCountInWindow, contractsCreated). This start is not fixed (it is a recent-days window and has changed between requests), so it is read live on every request.",
-    "firstSeenAt is based on transactions the wallet sent. Incoming transfers are not checked yet, so a wallet that only received funds has firstSeenAt = null.",
+    "Incoming transfers (firstIncomingInWindowAt, incomingTransferCountInWindow) only cover Bitquery's window: transfers received before it are not visible.",
   ];
 
   if (rpc === null) {
@@ -246,23 +297,93 @@ export async function getWalletHistory(input: string): Promise<WalletHistory> {
     );
   }
 
-  // Compare like with like: the nonce at Bitquery's last indexed block vs the window count.
-  const nonceAtIndexed =
-    useNonce && latestBlock ? await readNonceAt(address, toNumber(latestBlock.Number)) : null;
-  const sentBeforeWindow =
-    nonceAtIndexed !== null ? Math.max(0, nonceAtIndexed - transactionCountInWindow) : null;
+  // How many transactions were sent before Bitquery's window?
+  // Exact: the nonce just before the window's first block (needs historical state; 0 or 1 RPC call).
+  // Estimate: nonce at Bitquery's last indexed block minus Bitquery's count. This is only a fallback,
+  // because Bitquery can miss transactions inside its window (seen on 2026-12-10: 10 of 4,904).
+  const windowStartBlock = windowBlock ? toNumber(windowBlock.Number) : null;
+  const [nonceAtIndexed, exactBefore] = await Promise.all([
+    useNonce && latestBlock ? readNonceAt(address, toNumber(latestBlock.Number)) : Promise.resolve(null),
+    age?.status === "found" && windowStartBlock
+      ? age.firstSentBlock >= windowStartBlock
+        ? Promise.resolve(0)
+        : readNonceAt(address, windowStartBlock - 1)
+      : Promise.resolve(null),
+  ]);
 
-  if (sentBeforeWindow !== null && sentBeforeWindow > 0) {
+  let sentBeforeWindow: number | null = exactBefore;
+  let sentBeforeWindowSource: WalletHistory["sentBeforeWindowSource"] =
+    exactBefore !== null ? "rpc-historical-state" : null;
+  if (sentBeforeWindow === null && nonceAtIndexed !== null) {
+    sentBeforeWindow = Math.max(0, nonceAtIndexed - transactionCountInWindow);
+    sentBeforeWindowSource = "estimate";
+  }
+  const bitqueryMissingInWindow =
+    exactBefore !== null && nonceAtIndexed !== null
+      ? Math.max(0, nonceAtIndexed - exactBefore - transactionCountInWindow)
+      : null;
+
+  if (sentBeforeWindowSource === "rpc-historical-state" && sentBeforeWindow! > 0) {
     limitations.push(
-      `The wallet sent ${sentBeforeWindow} transaction(s) before the data window (nonce ${nonceAtIndexed} at block ${latestBlock?.Number} vs ${transactionCountInWindow} seen by Bitquery). Its real first activity is earlier than ${first ? "firstSeenAt" : "the data window"}: do not treat it as a new wallet.`,
+      `The wallet sent ${sentBeforeWindow} transaction(s) before Bitquery's window (RPC nonce at block ${windowStartBlock! - 1}). Bitquery cannot see them: do not treat it as a new wallet.`,
+    );
+  } else if (sentBeforeWindowSource === "estimate" && sentBeforeWindow! > 0) {
+    limitations.push(
+      `The wallet probably sent about ${sentBeforeWindow} transaction(s) before Bitquery's window (nonce ${nonceAtIndexed} at block ${latestBlock?.Number} vs ${transactionCountInWindow} seen by Bitquery). This is an estimate: part of the gap may be transactions Bitquery did not index. Do not treat it as a new wallet.`,
     );
   } else if (sentBeforeWindow === null && useNonce && rpc.nonce > transactionCountInWindow) {
     limitations.push(
-      `The RPC nonce (${rpc.nonce}) is higher than the ${transactionCountInWindow} transactions Bitquery shows, so the wallet probably has activity before the data window (part of the gap may be blocks Bitquery has not indexed yet). Do not treat it as a new wallet.`,
+      `The RPC nonce (${rpc.nonce}) is higher than the ${transactionCountInWindow} transactions Bitquery shows, so the wallet probably has activity before the data window. Do not treat it as a new wallet.`,
     );
-  } else if (first && first.Block.Time.slice(0, 10) === dataWindowStart.slice(0, 10)) {
+  }
+  if (bitqueryMissingInWindow !== null && bitqueryMissingInWindow > 0) {
+    limitations.push(
+      `Bitquery is missing ${bitqueryMissingInWindow} of this wallet's transactions inside its window (the RPC nonce shows ${nonceAtIndexed! - exactBefore!} sent between blocks ${windowStartBlock} and ${latestBlock?.Number}; Bitquery shows ${transactionCountInWindow}). Bitquery counts may be slightly low.`,
+    );
+  }
+  if (
+    sentBeforeWindowSource !== "rpc-historical-state" &&
+    first &&
+    first.Block.Time.slice(0, 10) === dataWindowStart.slice(0, 10)
+  ) {
     limitations.push(
       "firstSeenAt is on the first day of the data window, so the wallet may have been active earlier.",
+    );
+  }
+
+  // Wallet age: prefer the RPC's historical state, fall back to the Bitquery window.
+  let ageSource: AgeSource = "unavailable";
+  let firstSentAt: string | null = null;
+  let firstSentBlock: number | null = null;
+  let firstSentTxHash: string | null = null;
+  let ageDays: number | null = null;
+
+  if (age?.status === "found") {
+    ageSource = "rpc-historical-state";
+    ({ firstSentAt, firstSentBlock, firstSentTxHash, ageDays } = age);
+  } else if (first) {
+    ageSource = "bitquery-window";
+    firstSentAt = first.Block.Time;
+    firstSentBlock = toNumber(first.Block.Number);
+    firstSentTxHash = first.Transaction.Hash;
+    ageDays = Math.round(((Date.now() - Date.parse(first.Block.Time)) / 86_400_000) * 100) / 100;
+  }
+
+  if (age?.status === "unavailable") {
+    limitations.push(
+      `Real wallet age could not be read from the RPC's historical state: ${age.reason}` +
+        (first
+          ? " firstSentAt falls back to the earliest transaction in Bitquery's window, so the wallet may be older than ageDays."
+          : ""),
+    );
+  } else if (ageSource === "bitquery-window") {
+    limitations.push(
+      "firstSentAt comes from Bitquery's window, not the full chain history, so the wallet may be older than ageDays.",
+    );
+  }
+  if (rpc && !rpc.isContract && rpc.nonce === 0) {
+    limitations.push(
+      "This wallet has never sent a transaction (nonce 0), so it has no sent-transaction age. A wallet that only receives funds is only visible through incoming transfers, and only inside Bitquery's window.",
     );
   }
 
@@ -281,9 +402,20 @@ export async function getWalletHistory(input: string): Promise<WalletHistory> {
     "contractsCreated includes contracts created directly by this address and contracts that a factory created inside a transaction this address sent (method: via-factory). Routers that deploy pools as a side effect appear as via-factory too.",
   );
 
+  const firstIn = evm.firstIn[0];
+
   return {
     address,
     chainId: ELYSIUM_CHAIN_ID,
+    firstSentAt,
+    firstSentBlock,
+    firstSentTxHash,
+    ageDays,
+    ageSource,
+    ageLookupRpcCalls: age?.rpcCalls ?? 0,
+    firstIncomingInWindowAt: firstIn?.Block.Time ?? null,
+    firstIncomingInWindowTxHash: firstIn?.Transaction.Hash ?? null,
+    incomingTransferCountInWindow: toNumber(evm.inCount[0]?.count),
     firstSeenAt: first?.Block.Time ?? null,
     firstSeenBlock: first ? toNumber(first.Block.Number) : null,
     firstSeenTxHash: first?.Transaction.Hash ?? null,
@@ -297,6 +429,8 @@ export async function getWalletHistory(input: string): Promise<WalletHistory> {
     nonce: rpc ? rpc.nonce : null,
     isContract: rpc ? rpc.isContract : null,
     sentBeforeWindow,
+    sentBeforeWindowSource,
+    bitqueryMissingInWindow,
     dataWindowStart,
     dataWindowStartBlock: windowBlock ? toNumber(windowBlock.Number) : null,
     dataWindowEnd: latestBlock?.Time ?? null,
