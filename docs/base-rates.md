@@ -164,6 +164,11 @@ ordinary launches. They are not proof of anything.
 - Price since launch: it is 0 by construction.
 - Price "peak to now": a fall back to the launch price is normal.
 
+## Where these thresholds are used
+
+The five thresholds above are in `LAUNCH_BEHAVIOR_CONFIG` (lib/scoring/config.ts) and drive the separate
+launch-behavior assessment at `GET /api/creator-behavior/:address`. The wallet score does not use them yet.
+
 ## Caveats
 
 - **Small sample:** 100 launches gives one launch per percentile point. The p95 and

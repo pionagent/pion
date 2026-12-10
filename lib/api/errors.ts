@@ -1,4 +1,5 @@
 import { BitqueryError, type BitqueryErrorKind } from "@/lib/tools/bitquery";
+import { CreatorBehaviorError } from "@/lib/tools/creator-behavior";
 import { EarlyBuyersError } from "@/lib/tools/early-buyers";
 import { FundingDataError } from "@/lib/tools/funding";
 import { LaunchDataError } from "@/lib/tools/launches";
@@ -28,6 +29,9 @@ export function walletErrorResponse(err: unknown, what = "wallet history"): Resp
         headers: err.kind === "rate_limit" ? { "Retry-After": "60" } : undefined,
       },
     );
+  }
+  if (err instanceof CreatorBehaviorError) {
+    return Response.json({ ok: false, error: err.message }, { status: err.status });
   }
   if (err instanceof LaunchDataError) {
     // Message is already secret-free (built with safeRpcReason).

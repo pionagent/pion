@@ -123,3 +123,123 @@ export const SCORING_CONFIG = {
 };
 
 export type ScoringConfig = typeof SCORING_CONFIG;
+
+/**
+ * Launch behavior of a creator wallet (separate from the wallet score above; it does not change it).
+ *
+ * There is no ground truth about how launches end, so every threshold marks what is UNUSUAL compared with
+ * ordinary Montra launches, not what is bad. Base rates come from docs/base-rates.md: a survey of 100 Montra
+ * launches older than 24 hours (2026-11-05 to 2026-12-09), 37 of which had early buyers other than the creator.
+ * Montra locks liquidity, so liquidity removal is not a rule.
+ */
+export const LAUNCH_BEHAVIOR_CONFIG = {
+  /** Version tag so stored assessments can be compared with the rules that made them. */
+  version: "2026-12-11.1",
+  baseRatesSource: "docs/base-rates.md (survey of 100 Montra launches older than 24 hours, 2026-11-05 to 2026-12-09)",
+
+  rules: {
+    linkedToCreatorSupply: {
+      label: "Supply bought by early buyers linked to the creator",
+      /** A launch shows the pattern when the share is above this (percent of supply)... */
+      thresholdPct: 0,
+      /** ...and the second step when it is at or above this. */
+      strongThresholdPct: 10,
+      weight: 2,
+      /** Extra weight when the second step repeats too. */
+      strongWeight: 1,
+      baseRate: {
+        launchesWithPatternPct: 6,
+        detail:
+          "94 of 100 surveyed launches had 0% (p95 0.33%, max 41.8%). Among the 37 launches with outside buyers, 84% had 0% and the p95 was 13.1%.",
+      },
+    },
+    signedForOtherWallet: {
+      label: "Buys signed by the creator for another wallet",
+      /** A launch shows the pattern with at least this many such buys. */
+      minCount: 1,
+      weight: 2,
+      baseRate: { launchesWithPatternPct: 5, detail: "95 of 100 surveyed launches had none (max 4 in one launch)." },
+    },
+    launchBlockBuying: {
+      label: "Supply bought by other wallets in the launch block or the next block",
+      thresholdPct: 10,
+      weight: 2,
+      baseRate: {
+        launchesWithPatternPct: 5,
+        detail: "p95 of all surveyed launches was 10.0%; 77 of 100 had 0%. Among launches with outside buyers the p90 was 12.4%.",
+      },
+    },
+    earlyBuyerSupply: {
+      label: "Supply bought by all early buyers (first 20 buyers within one hour, creator included)",
+      thresholdPct: 25,
+      weight: 1,
+      baseRate: {
+        launchesWithPatternPct: 5,
+        detail:
+          "p95 of all surveyed launches was 24.6%. Launches with outside buyers run higher (p75 12.1%, p90 39.2%, p95 45.8%), so compare like with like: this pattern is less unusual for a launch that was traded.",
+      },
+    },
+    creatorFirstBuy: {
+      label: "Creator's first buy (in the launch transaction)",
+      thresholdPct: 6,
+      /** Weak signal, low weight: a large first buy is also simply a confident creator. */
+      weight: 1,
+      baseRate: {
+        launchesWithPatternPct: 5,
+        detail: "p95 of all surveyed launches was 6.2%; median 0.35% (2.0% among launches with outside buyers). A weak signal on its own.",
+      },
+    },
+  },
+
+  creator: {
+    /** The most recent N launches (older than the one-hour early window) are checked. */
+    recentLaunches: 10,
+    maxRecentLaunches: 25,
+    /**
+     * A pattern counts for the creator when it appears in at least this share of checked launches. Each pattern
+     * appears in about 5-6% of ordinary launches, so 20% is about four times the base rate.
+     */
+    repeatsWhenShareAtLeastPct: 20,
+    /** At or above this many launches, the result describes the wallet's routine rather than any one token. */
+    serialLauncherMinLaunches: 50,
+    /** Fewer measured launches than this means low confidence. */
+    minMeasuredForMedium: 3,
+  },
+
+  /** Points (sum of weights of repeating patterns) -> label. Checked from the top. */
+  labels: [
+    { minPoints: 4, label: "several unusual patterns" },
+    { minPoints: 1, label: "some unusual patterns" },
+    { minPoints: 0, label: "no unusual patterns observed" },
+  ] as { minPoints: number; label: "several unusual patterns" | "some unusual patterns" | "no unusual patterns observed" }[],
+
+  /** Per request: launch receipts read and RPC calls spent on early buyers before the result is marked partial. */
+  budget: {
+    maxNewReceipts: 30,
+    /** Receipts are read only for the newest (n + this) launch transactions; older ones only change the count. */
+    receiptMargin: 10,
+    maxEarlyBuyerCalls: 150,
+  },
+
+  /** Signals deliberately not scored, with the reason (shown in every result). */
+  missingSignals: [
+    {
+      signal: "early buyers funded by the creator",
+      reason: "Never observed in the survey (0 of 100 launches), so its normal rate is unknown and no threshold can be set yet. It still counts inside 'linked to the creator'.",
+    },
+    {
+      signal: "price change since launch",
+      reason: "The Montra launch price is the lowest price the curve allows, so the change since launch is 0 or positive by construction (0 in 97 of 100 surveyed launches).",
+    },
+    {
+      signal: "price fall of more than 90% from the peak",
+      reason: "No surveyed launch qualified: a 90% fall needs a peak above +900% and the highest surveyed peak was +630%. A targeted sample is needed first.",
+    },
+    {
+      signal: "liquidity removal",
+      reason: "Montra locks liquidity, so there is nothing to observe.",
+    },
+  ],
+};
+
+export type LaunchBehaviorConfig = typeof LAUNCH_BEHAVIOR_CONFIG;

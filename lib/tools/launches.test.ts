@@ -24,7 +24,8 @@ const row = (hash: string, from: string, to: string, block: number, category: st
   to: to.toLowerCase(),
   blockNum: `0x${block.toString(16)}`,
   category,
-  metadata: { blockTimestamp: "2026-12-01T00:00:00.000Z" },
+  // One second per block, so newer blocks have later timestamps.
+  metadata: { blockTimestamp: new Date(Date.UTC(2026, 11, 1) + block * 1000).toISOString() },
 });
 const inRange = (p: Record<string, unknown>, block: number) =>
   block >= Number(p.fromBlock ?? "0x0") && (p.toBlock === undefined || p.toBlock === "latest" || block <= Number(p.toBlock));
@@ -269,5 +270,26 @@ describe("discovery paths", () => {
     expect(text).toMatch(/Launches signed through a contract could not be checked/);
     expect(text).not.toContain("SECRETKEY");
     expect(text).not.toContain("example.invalid");
+  });
+});
+
+describe("discoverLaunchRecords", () => {
+  it("with readNewest, reads receipts only for the newest launch transactions and leaves older ones pending", async () => {
+    launchCount = 12;
+    const { discoverLaunchRecords } = await startServer();
+    const ctx = { calls: 0 };
+    const r = await discoverLaunchRecords(ctx, CREATOR, { maxNewReceipts: 30, newestFirst: true, readNewest: 4 });
+    expect(r.found).toHaveLength(12);
+    expect(r.records.map((x) => x.blockNumber)).toEqual([1011, 1010, 1009, 1008]);
+    expect(r.pending).toHaveLength(8);
+    expect(client.getTransactionReceipt).toHaveBeenCalledTimes(4);
+  });
+
+  it("with newestFirst and a small budget, the newest receipts are read first", async () => {
+    launchCount = 6;
+    const { discoverLaunchRecords } = await startServer();
+    const r = await discoverLaunchRecords({ calls: 0 }, CREATOR, { maxNewReceipts: 2, newestFirst: true });
+    expect(r.records.map((x) => x.blockNumber)).toEqual([1005, 1004]);
+    expect(r.pending).toHaveLength(4);
   });
 });

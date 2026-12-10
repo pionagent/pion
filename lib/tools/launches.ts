@@ -308,15 +308,31 @@ export function cachedTokenDecimals(token: Address): number | null {
   return metaStore.get(token)?.decimals ?? null;
 }
 
-const quoteSymbolOf = (quote: Address) => (quote === ZERO_ADDRESS ? "HYPE" : quote);
+export type DiscoveredLaunch = LaunchRecord & { timestamp: string | null; padName: string; found: FoundLaunchTx; path: DiscoveryPath };
 
-/** Finds the token launches created by `input` on the checked launchpads. Throws LaunchDataError on RPC failure. */
-export async function findLaunchesByCreator(input: string): Promise<LaunchesResult> {
-  const address = parseAddress(input);
-  if (!isRpcConfigured) throw new LaunchDataError("ELYSIUM_RPC_URL is not set.");
-  const ctx: Ctx = { calls: 0 };
-  const limitations: string[] = [];
+export type DiscoveredLaunches = {
+  /** Every launch transaction found (some may turn out not to be launches once read). */
+  found: FoundLaunchTx[];
+  /** Launches read from receipts (cache or RPC), newest first. */
+  records: DiscoveredLaunch[];
+  /** Launch transactions found but not read in this request (receipt budget). */
+  pending: string[];
+  notLaunches: number;
+  discoveryTruncated: boolean;
+  signedCoverage: SignedPathCoverage;
+};
 
+/**
+ * Steps 1-2 of findLaunchesByCreator: discovery over full history, then launch details from receipts (cached
+ * forever). With `newestFirst`, uncached receipts are read newest first, so a small budget covers the latest
+ * launches; with `readNewest`, only receipts among the newest K launch transactions are read at all (older
+ * unread ones are left in `pending`). Throws LaunchDataError on RPC failure.
+ */
+export async function discoverLaunchRecords(
+  ctx: Ctx,
+  address: Address,
+  opts: { maxNewReceipts: number; newestFirst?: boolean; readNewest?: number },
+): Promise<DiscoveredLaunches> {
   // 1. Discovery (full history): transfers from this address into the launcher, and launch transactions this
   // address signed that reached the launcher through another address. Duplicates are merged by hash.
   let direct: { found: FoundLaunchTx[]; truncated: boolean };
@@ -340,8 +356,15 @@ export async function findLaunchesByCreator(input: string): Promise<LaunchesResu
 
   // 2. Launch details from receipts (cached forever), within a per-request budget.
   const uncached = found.filter(needsRead);
-  const toRead = uncached.slice(0, MAX_NEW_RECEIPTS);
-  const pending = uncached.slice(MAX_NEW_RECEIPTS).map((f) => f.hash);
+  if (opts.newestFirst) uncached.sort((a, b) => (b.timestamp ?? "").localeCompare(a.timestamp ?? ""));
+  const newest =
+    opts.readNewest === undefined
+      ? null
+      : new Set([...found].sort((a, b) => (b.timestamp ?? "").localeCompare(a.timestamp ?? "")).slice(0, opts.readNewest).map((f) => f.hash));
+  const eligible = newest ? uncached.filter((f) => newest.has(f.hash)) : uncached;
+  const toRead = eligible.slice(0, opts.maxNewReceipts);
+  const reading = new Set(toRead.map((f) => f.hash));
+  const pending = uncached.filter((f) => !reading.has(f.hash)).map((f) => f.hash);
   try {
     await mapLimit(toRead, RECEIPT_CONCURRENCY, async (f) => {
       const receipt = await readReceipt(ctx, f.hash);
@@ -353,7 +376,7 @@ export async function findLaunchesByCreator(input: string): Promise<LaunchesResu
   }
   await receiptStore.flush();
 
-  const records: (LaunchRecord & { timestamp: string | null; padName: string; found: FoundLaunchTx; path: DiscoveryPath })[] = [];
+  const records: DiscoveredLaunch[] = [];
   let notLaunches = 0;
   for (const f of found) {
     const entry = receiptStore.get(f.hash);
@@ -363,6 +386,21 @@ export async function findLaunchesByCreator(input: string): Promise<LaunchesResu
     } else notLaunches++;
   }
   records.sort((a, b) => b.blockNumber - a.blockNumber);
+
+  return { found, records, pending, notLaunches, discoveryTruncated, signedCoverage: signed.coverage };
+}
+
+const quoteSymbolOf = (quote: Address) => (quote === ZERO_ADDRESS ? "HYPE" : quote);
+
+/** Finds the token launches created by `input` on the checked launchpads. Throws LaunchDataError on RPC failure. */
+export async function findLaunchesByCreator(input: string): Promise<LaunchesResult> {
+  const address = parseAddress(input);
+  if (!isRpcConfigured) throw new LaunchDataError("ELYSIUM_RPC_URL is not set.");
+  const ctx: Ctx = { calls: 0 };
+  const limitations: string[] = [];
+  const { found, records, pending, notLaunches, discoveryTruncated, signedCoverage: signed } = await discoverLaunchRecords(ctx, address, {
+    maxNewReceipts: MAX_NEW_RECEIPTS,
+  });
 
   // 3. One batched read: token metadata (if not cached), current pool price, creator's current balance.
   const needMeta = [...new Set(records.map((r) => r.token))].filter((t) => !metaStore.get(t));
@@ -537,7 +575,7 @@ export async function findLaunchesByCreator(input: string): Promise<LaunchesResu
   });
 
   // Coverage and limitations: never present a partial list as complete.
-  const sc = signed.coverage;
+  const sc = signed;
   const complete = !discoveryTruncated && pending.length === 0 && sc.complete;
   const byPath: Partial<Record<DiscoveryPath, number>> = {};
   for (const r of records) byPath[r.path] = (byPath[r.path] ?? 0) + 1;

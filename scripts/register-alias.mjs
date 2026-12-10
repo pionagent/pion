@@ -1,5 +1,5 @@
 // Lets plain Node run the project's TypeScript modules from scripts/: resolves the "@/..." import alias
-// (tsconfig paths) to files under the project root. Used with --experimental-transform-types.
+// (tsconfig paths) to files under the project root. Used with Node's built-in type stripping.
 import { existsSync, statSync } from "node:fs";
 import { registerHooks } from "node:module";
 import path from "node:path";
