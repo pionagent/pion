@@ -134,7 +134,7 @@ export type ScoringConfig = typeof SCORING_CONFIG;
  */
 export const LAUNCH_BEHAVIOR_CONFIG = {
   /** Version tag so stored assessments can be compared with the rules that made them. */
-  version: "2026-12-11.1",
+  version: "2026-12-11.2",
   baseRatesSource: "docs/base-rates.md (survey of 100 Montra launches older than 24 hours, 2026-11-05 to 2026-12-09)",
 
   rules: {
@@ -206,10 +206,54 @@ export const LAUNCH_BEHAVIOR_CONFIG = {
     minMeasuredForMedium: 3,
   },
 
-  /** Points (sum of weights of repeating patterns) -> label. Checked from the top. */
+  /**
+   * Soft thresholds. A value above a percent threshold but within this margin of it (10% of the threshold: for
+   * 25% of supply, above 25% up to 27.5%) is "close to the threshold" and earns closeCredit of a full hit.
+   * No margin for a 0% threshold or for counts (a buy signed by the creator is either there or not).
+   */
+  soft: {
+    closeMarginOfThresholdPct: 10,
+    closeCredit: 0.5,
+  },
+
+  /**
+   * Rules that can fire from the same underlying action are grouped, so one action cannot earn points several
+   * times. A group earns the points of its highest rule, plus bonusPerAdditionalRule for each other repeating
+   * rule in the group (never more than that rule's own points). Every rule belongs to exactly one group.
+   */
+  groups: [
+    {
+      id: "early-buys",
+      label: "Patterns in the same early buys",
+      rules: ["linkedToCreatorSupply", "signedForOtherWallet", "launchBlockBuying", "earlyBuyerSupply"],
+      bonusPerAdditionalRule: 0.5,
+      reason:
+        "All four are measured on the same first 20 buys. Buys signed by the creator count as linked to the creator, and the same buys are often in the launch block and make up most early-buyer supply, so one set of buys can trigger all four.",
+    },
+    {
+      id: "creator-own-buy",
+      label: "The creator's own first buy",
+      rules: ["creatorFirstBuy"],
+      bonusPerAdditionalRule: 0,
+      reason: "Measured on the creator's own tokens from the launch transaction, separate from other wallets' buys.",
+    },
+  ] as {
+    id: string;
+    label: string;
+    rules: ("linkedToCreatorSupply" | "signedForOtherWallet" | "launchBlockBuying" | "earlyBuyerSupply" | "creatorFirstBuy")[];
+    bonusPerAdditionalRule: number;
+    reason: string;
+  }[],
+
+  /**
+   * Points (sum of group points) -> label. Checked from the top. "some" starts as soon as any pattern repeats
+   * (the smallest possible is a close-to-threshold hit of a weight-1 rule, 0.5 points). With fewer than
+   * creator.minMeasuredForMedium launches measured, any label above "no unusual patterns observed" is replaced
+   * by "unusual patterns in the only launch checked" / "in the N launches checked".
+   */
   labels: [
     { minPoints: 4, label: "several unusual patterns" },
-    { minPoints: 1, label: "some unusual patterns" },
+    { minPoints: 0.5, label: "some unusual patterns" },
     { minPoints: 0, label: "no unusual patterns observed" },
   ] as { minPoints: number; label: "several unusual patterns" | "some unusual patterns" | "no unusual patterns observed" }[],
 

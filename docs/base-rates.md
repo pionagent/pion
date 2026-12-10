@@ -169,6 +169,83 @@ ordinary launches. They are not proof of anything.
 The five thresholds above are in `LAUNCH_BEHAVIOR_CONFIG` (lib/scoring/config.ts) and drive the separate
 launch-behavior assessment at `GET /api/creator-behavior/:address`. The wallet score does not use them yet.
 
+## Label distribution check (Stage 10b, config 2026-12-11.2)
+
+The launch-behavior rules were run on the saved survey rows, with no new RPC calls
+(`scripts/label-distribution.mts`). This shows what the current weights produce on
+ordinary launches. The weights were **not** tuned to reach any target.
+
+Scheme being checked:
+
+- **Groups:** the four early-buyer rules form one group, because they are measured on
+  the same first 20 buys. The group earns the points of its highest rule, plus 0.5 for
+  each other repeating rule (at most 4.5). The creator's own first buy is its own group
+  (at most 1).
+- **Close to the threshold:** a value above a threshold but within 10% of it (for
+  example 25–27.5% against 25%) earns half credit.
+
+**Each sampled launch on its own (n = 100).** The circularity caveat at the end of
+this section applies to all these counts.
+
+| Label by points | Launches | Of the 37 with outside buyers |
+|---|---|---|
+| no unusual patterns observed | 86 | 26 |
+| some unusual patterns | 11 | 8 |
+| several unusual patterns | 3 | 3 |
+
+With only one launch measured, the reported label is never "some" or "several". All
+14 of these launches would be reported as "unusual patterns in the only launch
+checked", with their points kept. Points per launch:
+
+| Points | 0 | 0.5 | 1 | 1.5 | 2 | 2.5 | 4 | 4.5 |
+|---|---|---|---|---|---|---|---|---|
+| Launches | 86 | 2 | 2 | 1 | 2 | 4 | 2 | 1 |
+
+**How often each rule fires (n = 100):**
+
+| Rule | Fires | Close to the threshold |
+|---|---|---|
+| Linked to the creator, above 0% (second step at 10% in 3) | 6 | 0 |
+| Buys signed by the creator for another wallet | 5 | 0 |
+| Launch or next block, above 10% | 5 | 0 |
+| Early buyers, above 25% | 5 | 0 |
+| Creator first buy, above 6% | 6 | 3 |
+
+**Rules that fire together on the same launch:**
+
+| Rules firing together | Launches |
+|---|---|
+| Creator first buy alone | 4 |
+| Linked, second step + signed + launch block | 2 |
+| Linked + signed | 2 |
+| Launch block + early buyers | 2 |
+| Early buyers + creator first buy | 2 |
+| Linked alone | 1 |
+| Linked, second step + signed + launch block + early buyers | 1 |
+
+- 7 of the 10 launches with an early-buyer pattern fire two or more rules of that
+  group. Grouping therefore matters: without it, the one 0x63ab-like launch would
+  score 8 points instead of 4.5.
+- **Signed for another wallet never fires alone.** It always comes with "linked to
+  the creator", because a buy signed by the creator counts as a link. Inside the
+  group it only adds the 0.5 bonus.
+- **Launch-block buying never fires alone either.** It always comes with linked
+  supply or with early-buyer supply.
+- **Half of the creator-first-buy hits are close to the threshold** (6–6.6%).
+
+**Creators.** Every one of the 100 sampled launches has a different creator, so each
+creator has a single sampled launch and the creator view equals the launch view:
+- by points: 86 / 11 / 3;
+- as reported: 86 "no unusual patterns observed" and 14 "unusual patterns in the
+  only launch checked".
+
+The 5 busiest creators from the repeat check (4 launches each) all get "no unusual
+patterns observed".
+
+**Caveat.** Each threshold sits at about the 95th percentile of this same sample, so
+5–6 firings per rule out of 100 is expected by construction. It is not an independent
+check. Seeing whether the labels hold up needs launches outside this sample.
+
 ## Caveats
 
 - **Small sample:** 100 launches gives one launch per percentile point. The p95 and
