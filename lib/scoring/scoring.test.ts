@@ -233,7 +233,7 @@ describe("scoreWallet", () => {
     expect(r.summary).toMatch(/never sent/);
   });
 
-  it("puts a brand-new, empty, dust wallet in high risk", () => {
+  it("puts a brand-new, empty, dust wallet in insufficient history, keeping the score", () => {
     const r = scoreWallet(
       makeHistory({
         ageDays: 0.1,
@@ -249,7 +249,55 @@ describe("scoreWallet", () => {
     );
     // 0 age + activity capped by age (0.1 / 30 * 40 = 0.1) + 0 balance
     expect(r.totalScore).toBe(0);
+    expect(r.band).toBe("insufficient history");
+    expect(r.confidence).toBe("low");
+    expect(r.bandReason).toMatch(/only 2 hour\(s\) ago/);
+  });
+
+  // Real case, 2026-12-10: 0xfd51… sent its first transaction ~45 minutes before it was scored (7 transactions,
+  // all on one day, near-zero balance). It used to show "0/100 high risk".
+  it("0xfd51 case: a wallet under 24 hours old gets insufficient history and low confidence", () => {
+    const r = scoreWallet(
+      makeHistory({
+        address: "0xfD51023d2C9D2e97f783fFa81D4993A2EB6227b7",
+        ageDays: 0.03,
+        firstSentAt: daysAgo(0.03),
+        transactionCount: 7,
+        nonce: 7,
+        transactionCountInWindow: 7,
+        activeDays: 1,
+        activeDaysMin: 1,
+        activeDaysMax: 1,
+        daysSinceFirstSent: 1,
+        hypeBalance: "0.00000368823",
+        contractsCreatedCount: 1,
+      }),
+      SCORING_CONFIG,
+      NOW,
+    );
+    expect(r.totalScore).toBe(0); // numeric score kept
+    expect(r.band).toBe("insufficient history");
+    expect(r.band).not.toBe("high risk");
+    expect(r.confidence).toBe("low");
+    expect(r.bandReason).toMatch(/Too little history to judge/);
+    expect(r.bandReason).toMatch(/1 hour\(s\) ago/);
+    expect(r.summary).toMatch(/insufficient history/);
+    expect(r.factors.map((f) => f.id)).toEqual(["address-type", "wallet-age", "activity-volume", "native-balance", "automation-pattern", "contract-deployments"]);
+    expect(r.limitations.join(" ")).toMatch(/numeric score and factors are kept/);
+  });
+
+  it("an old wallet with a single transaction also gets insufficient history", () => {
+    const r = scoreWallet(makeHistory({ ageDays: 40, transactionCount: 1, nonce: 1, activeDays: 1 }), SCORING_CONFIG, NOW);
+    expect(typeof r.totalScore).toBe("number");
+    expect(r.band).toBe("insufficient history");
+    expect(r.confidence).toBe("low");
+    expect(r.bandReason).toMatch(/only 1 transaction/);
+  });
+
+  it("just past the thresholds the normal band applies", () => {
+    const r = scoreWallet(makeHistory({ ageDays: 1.01, transactionCount: 2, nonce: 2, activeDays: 1, hypeBalance: "0" }), SCORING_CONFIG, NOW);
     expect(r.band).toBe("high risk");
+    expect(r.bandReason).toBeNull();
   });
 
   it("puts a very old, active, funded wallet in established", () => {

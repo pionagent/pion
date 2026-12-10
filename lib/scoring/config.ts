@@ -12,7 +12,7 @@ export type Curve = ReadonlyArray<readonly [number, number]>;
 
 export const SCORING_CONFIG = {
   /** Version tag so stored scores can be compared with the rules that made them. */
-  version: "2026-12-10.2",
+  version: "2026-12-10.3",
 
   age: {
     /** Max points. Age is the strongest signal: a wallet cannot fake having existed for weeks. */
@@ -85,7 +85,7 @@ export const SCORING_CONFIG = {
      * activity factor's confidence drops to activityConfidence (busy bots make activity a weak signal
      * about the person behind the wallet).
      */
-    capAtBand: "caution" as Exclude<Band, "insufficient data" | "not a wallet">,
+    capAtBand: "caution" as Exclude<Band, "insufficient data" | "insufficient history" | "not a wallet">,
     activityConfidence: "low" as "medium" | "low",
   },
 
@@ -103,13 +103,23 @@ export const SCORING_CONFIG = {
   missingSignals: ["token outcomes", "funding source", "sniper patterns"],
   maxConfidenceWhileMissing: "medium" as "medium" | "low",
 
+  /**
+   * Too little history to judge. A wallet younger than minAgeDays, or with fewer than minTransactions sent
+   * in its whole life, keeps its numeric score and factors, but its band is "insufficient history" (not a
+   * risk band) and confidence is "low". Being new is not evidence of bad intent.
+   */
+  insufficientHistory: {
+    minAgeDays: 1,
+    minTransactions: 2,
+  },
+
   /** Total score -> band. A total at or above the bound gets that band. Checked from the top. */
   bands: [
     { min: 75, band: "established" },
     { min: 50, band: "neutral" },
     { min: 25, band: "caution" },
     { min: 0, band: "high risk" },
-  ] as { min: number; band: Exclude<Band, "insufficient data" | "not a wallet"> }[],
+  ] as { min: number; band: Exclude<Band, "insufficient data" | "insufficient history" | "not a wallet"> }[],
 };
 
 export type ScoringConfig = typeof SCORING_CONFIG;

@@ -33,6 +33,22 @@ export function bandMax(band: Band, cfg: ScoringConfig): number {
   return i === sorted.length - 1 ? 100 : sorted[i + 1].min - 1;
 }
 
+/**
+ * Plain-language reason when the wallet is too young or has too little activity to judge, else null.
+ * Only called once the age is known.
+ */
+function insufficientHistoryReason(h: ScoringInput, cfg: ScoringConfig): string | null {
+  const { minAgeDays, minTransactions } = cfg.insufficientHistory;
+  const fmtAge = (d: number) => (d < 1 ? `${Math.max(1, Math.round(d * 24))} hour(s)` : `${Math.round(d * 10) / 10} days`);
+  if (h.ageDays !== null && h.ageDays < minAgeDays) {
+    return `Too little history to judge: the wallet's first transaction was only ${fmtAge(h.ageDays)} ago (less than ${minAgeDays * 24} hours). A low score here means "new", not "risky".`;
+  }
+  if (h.transactionCount < minTransactions) {
+    return `Too little history to judge: the wallet has sent only ${h.transactionCount} transaction(s) in its life (fewer than ${minTransactions}). A low score here means "little activity", not "risky".`;
+  }
+  return null;
+}
+
 /** Signals this request could not measure. Each one lowers overall confidence to "low". */
 function unmeasuredSignals(factors: Factor[]): string[] {
   const names: Record<string, string> = {
@@ -70,6 +86,7 @@ export function scoreWallet(
       address: history.address,
       totalScore: null,
       band: "not a wallet",
+      bandReason: null,
       confidence: "high",
       summary:
         "Not scored: this address is a smart contract, and wallet reputation rules only apply to wallets controlled by a person or bot key.",
@@ -113,6 +130,7 @@ export function scoreWallet(
       address: history.address,
       totalScore: null,
       band: "insufficient data",
+      bandReason: null,
       confidence: "unknown",
       summary:
         history.nonce === 0
@@ -148,7 +166,9 @@ export function scoreWallet(
   }
 
   const totalScore = Math.max(0, Math.min(100, Math.round(sum)));
-  const band = bandFor(totalScore, cfg);
+  let band = bandFor(totalScore, cfg);
+  const bandReason = insufficientHistoryReason(history, cfg);
+  if (bandReason) band = "insufficient history";
 
   // Overall confidence: weakest core factor; an unknown balance caps it at medium; missing
   // launch-creator signals cap it at cfg.maxConfidenceWhileMissing.
@@ -168,6 +188,11 @@ export function scoreWallet(
     );
   }
 
+  if (bandReason) {
+    confidence = atMost(confidence, "low");
+    limitations.push(`${bandReason} The band is "insufficient history" and confidence is "low"; the numeric score and factors are kept for reference.`);
+  }
+
   const parts = factors
     .filter((f) => f.maxPoints > 0)
     .map((f) => `${f.label.toLowerCase()} ${f.points}/${f.maxPoints}`);
@@ -179,8 +204,9 @@ export function scoreWallet(
     address: history.address,
     totalScore,
     band,
+    bandReason,
     confidence,
-    summary: `Score ${totalScore}/100 (${band}): ${parts.join(", ")}.${flagNote}`,
+    summary: `Score ${totalScore}/100 (${band}): ${parts.join(", ")}.${flagNote}${bandReason ? ` ${bandReason}` : ""}`,
     factors,
     flags,
     missingSignals: [...cfg.missingSignals, ...unmeasured],

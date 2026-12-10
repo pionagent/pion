@@ -28,6 +28,8 @@ export type Flag = {
 
 export type Band =
   | "insufficient data"
+  /** Scored, but too young or too little activity to judge: shown instead of a risk band. */
+  | "insufficient history"
   | "high risk"
   | "caution"
   | "neutral"
@@ -40,6 +42,8 @@ export type ScoreResult = {
   totalScore: number | null;
   band: Band;
   confidence: Confidence;
+  /** Plain-English reason when the band is not the one the total maps to ("insufficient history"); otherwise null. */
+  bandReason: string | null;
   /** One-sentence plain-English summary, including why totalScore is null when it is. */
   summary: string;
   factors: Factor[];
