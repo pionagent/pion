@@ -1,5 +1,6 @@
 import { getAddress, type Address } from "viem";
-import { getPublicClient, isRpcConfigured } from "@/lib/chain";
+import { ELYSIUM_CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
+import { DEFAULT_DAY_START_FILE, DayStartStore } from "@/lib/tools/day-start-store";
 
 // Distinct UTC days on which a wallet sent at least one transaction, from the RPC's historical state.
 //
@@ -9,8 +10,9 @@ import { getPublicClient, isRpcConfigured } from "@/lib/chain";
 //
 // Cost: each check needs the first block of a UTC day. Elysium's block rate varies wildly (tens of
 // blocks per day at launch, millions now), so finding one costs ~12-17 timestamp reads. Day-start
-// blocks never change, so they are cached for the whole server run and shared by all wallets.
-// Measured on 2026-12-10 with a cold cache: 134 calls for a 49-day wallet with 6 active days.
+// blocks never change, so they are shared by all wallets and persisted to .cache/ on disk (keyed by
+// chain ID), surviving server restarts. Measured on 2026-12-10 with a cold cache: 134 calls for a
+// 49-day wallet with 6 active days.
 // The nonce checks themselves are cheap (4-28 per wallet).
 //
 // If the per-request budget runs out, the result is a proven range [min, max] and status "estimate".
@@ -42,7 +44,8 @@ export type ActiveDays = {
 
 // Shared across requests (immutable chain history).
 const blockTimestamp = new Map<number, number>();
-const dayStartBlock = new Map<number, number>();
+/** Loaded from disk once, when this module is first imported by the server. */
+const dayStartBlock = new DayStartStore(DEFAULT_DAY_START_FILE, ELYSIUM_CHAIN_ID);
 const results = new Map<string, { value: ActiveDays; expiresAt: number }>();
 
 class BudgetExceeded extends Error {}
@@ -131,6 +134,19 @@ type Range = { lo: number; hi: number; nLo: number; nHi: number };
  * Never throws.
  */
 export async function countActiveDays(
+  input: string,
+  firstSentAt: string,
+  transactionCountHint: number,
+): Promise<ActiveDays> {
+  try {
+    return await countActiveDaysOnce(input, firstSentAt, transactionCountHint);
+  } finally {
+    // Save any day-start blocks found during this count (also after a budget stop). Never throws.
+    await dayStartBlock.flush();
+  }
+}
+
+async function countActiveDaysOnce(
   input: string,
   firstSentAt: string,
   transactionCountHint: number,
