@@ -250,6 +250,31 @@ async function multicall(ctx: Ctx, reads: Read[]): Promise<(unknown | null)[]> {
   return results;
 }
 
+/**
+ * The launch made by one transaction, from the receipt cache or one receipt read (then cached). The creator
+ * is the wallet that signed the transaction. Returns NotALaunch when the transaction did not launch a token
+ * on a checked launchpad. Used by early-buyers.ts to find a launch from its token. Throws on RPC failure.
+ */
+export async function loadLaunchRecord(ctx: { calls: number }, txHash: string): Promise<LaunchRecord | NotALaunch> {
+  const hash = txHash.toLowerCase();
+  const hit = receiptStore.get(hash);
+  if (hit) return hit;
+  const receipt = await readReceipt(ctx, hash);
+  let entry: LaunchRecord | NotALaunch = { kind: "not-launch", txHash: hash, reason: "no checked launchpad" };
+  for (const pad of LAUNCHPADS) {
+    entry = parseLaunchReceipt(receipt, pad, getAddress(receipt.from));
+    if (entry.kind === "launch") break;
+  }
+  receiptStore.set(hash, entry);
+  await receiptStore.flush();
+  return entry;
+}
+
+/** Token decimals from the metadata cache only (no call); null when unknown. */
+export function cachedTokenDecimals(token: Address): number | null {
+  return metaStore.get(token)?.decimals ?? null;
+}
+
 const quoteSymbolOf = (quote: Address) => (quote === ZERO_ADDRESS ? "HYPE" : quote);
 
 /** Finds the token launches created by `input` on the checked launchpads. Throws LaunchDataError on RPC failure. */

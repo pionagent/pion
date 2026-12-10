@@ -98,7 +98,21 @@ const store = new JsonChainStore<FundingFacts>({
   isValue: isFundingFacts,
 });
 
-type Ctx = { calls: number };
+// Lighter facts for bulk link checks (early buyers): only the first funders, one call per wallet.
+export type FirstFunders = { first: FundingTransfer; firstLarger: FundingTransfer | null };
+const firstFundersStore = new JsonChainStore<FirstFunders>({
+  filePath: path.join(cacheDir(), "wallet-first-funders.json"),
+  chainId: ELYSIUM_CHAIN_ID,
+  label: "Wallet first-funder cache",
+  isKey: isChecksummed,
+  isValue: (v: unknown): v is FirstFunders => {
+    if (typeof v !== "object" || v === null) return false;
+    const f = v as Record<string, unknown>;
+    return isTransfer(f.first, false) && (f.firstLarger === null || isTransfer(f.firstLarger, false));
+  },
+});
+
+export type Ctx = { calls: number };
 
 async function getTransfers(ctx: Ctx, params: Record<string, unknown>): Promise<{ transfers: RawTransfer[]; more: boolean }> {
   ctx.calls++;
@@ -154,6 +168,68 @@ async function loadFacts(ctx: Ctx, address: Address): Promise<{ facts: FundingFa
   return { facts, cached: false };
 }
 
+/** True when a wallet's first funders are already on disk (no RPC call needed). */
+export function hasCachedFirstFunders(address: Address): boolean {
+  return Boolean(store.get(address) || firstFundersStore.get(address));
+}
+
+/**
+ * The first funder of a wallet and, when that transfer is small, the first funder of at least 0.001 HYPE.
+ * Uses either funding cache; otherwise one call, cached. Null when the wallet never received HYPE (not
+ * cached: a first transfer may still arrive). RPC errors are thrown; callers decide how to report them.
+ */
+export async function getFirstFunders(ctx: Ctx, address: Address): Promise<FirstFunders | null> {
+  const full = store.get(address);
+  if (full) return { first: strip(full.first), firstLarger: full.firstLarger ? strip(full.firstLarger) : null };
+  const light = firstFundersStore.get(address);
+  if (light) return light;
+  const { transfers } = await getTransfers(ctx, { toAddress: address, order: "asc", maxCount: `0x${FIRST_INCOMING_ROWS.toString(16)}` });
+  const { first, firstLarger } = pickFunding(transfers, address);
+  if (!first) return null;
+  const facts: FirstFunders = { first: strip(first), firstLarger: firstLarger ? strip(firstLarger) : null };
+  firstFundersStore.set(address, facts);
+  return facts;
+}
+
+const strip = (t: FundingTransfer): FundingTransfer => ({ from: t.from, amountWei: t.amountWei, txHash: t.txHash, block: t.block, time: t.time, kind: t.kind });
+
+/** Saves first-funder lookups made with getFirstFunders. Never throws. */
+export function flushFirstFunders(): Promise<void> {
+  return firstFundersStore.flush();
+}
+
+/** Fan-out only (one call): distinct addresses the funder sent HYPE to, from its first outgoing transfers. */
+export async function getFunderFanOut(ctx: Ctx, funder: Address): Promise<FunderLiveFacts["fanOut"]> {
+  const out = await getTransfers(ctx, { fromAddress: funder, order: "asc", maxCount: `0x${FAN_OUT_ROWS.toString(16)}`, withMetadata: false });
+  const recipients = new Set(out.transfers.map((t) => t.to?.toLowerCase()).filter(Boolean));
+  return { distinctRecipients: recipients.size, transfersScanned: out.transfers.length, isLowerBound: out.more, high: recipients.size >= HIGH_FAN_OUT };
+}
+
+/**
+ * A wallet's outgoing native HYPE transfers up to and including a block (one call, first 1,000 rows):
+ * recipient (lowercase) -> block of the first transfer.
+ */
+export async function getHypeRecipientsUntil(
+  ctx: Ctx,
+  from: Address,
+  toBlock: number,
+): Promise<{ firstBlockByRecipient: Map<string, number>; isLowerBound: boolean }> {
+  const out = await getTransfers(ctx, {
+    fromAddress: from,
+    toBlock: `0x${toBlock.toString(16)}`,
+    order: "asc",
+    maxCount: `0x${FAN_OUT_ROWS.toString(16)}`,
+  });
+  const firstBlockByRecipient = new Map<string, number>();
+  for (const t of out.transfers) {
+    const parsed = parseTransfer(t);
+    const to = t.to?.toLowerCase();
+    if (!parsed || !to || firstBlockByRecipient.has(to)) continue;
+    firstBlockByRecipient.set(to, parsed.block);
+  }
+  return { firstBlockByRecipient, isLowerBound: out.more };
+}
+
 export type FunderLiveFacts = {
   type: FunderType;
   eip7702Delegated: boolean;
@@ -163,20 +239,11 @@ export type FunderLiveFacts = {
 
 /** Facts that can change (code, later transfers): always read live, never cached. */
 async function funderLiveFacts(ctx: Ctx, funder: Address): Promise<FunderLiveFacts> {
-  const [code, out] = await Promise.all([
+  const [code, fanOut] = await Promise.all([
     (ctx.calls++, getPublicClient().getCode({ address: funder })),
-    getTransfers(ctx, { fromAddress: funder, order: "asc", maxCount: `0x${FAN_OUT_ROWS.toString(16)}`, withMetadata: false }),
+    getFunderFanOut(ctx, funder),
   ]);
-  const recipients = new Set(out.transfers.map((t) => t.to?.toLowerCase()).filter(Boolean));
-  return {
-    ...funderTypeFromCode(code),
-    fanOut: {
-      distinctRecipients: recipients.size,
-      transfersScanned: out.transfers.length,
-      isLowerBound: out.more,
-      high: recipients.size >= HIGH_FAN_OUT,
-    },
-  };
+  return { ...funderTypeFromCode(code), fanOut };
 }
 
 type TransferOut = {
