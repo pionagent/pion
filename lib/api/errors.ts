@@ -1,4 +1,5 @@
 import { BitqueryError, type BitqueryErrorKind } from "@/lib/tools/bitquery";
+import { FundingDataError } from "@/lib/tools/funding";
 import { LaunchDataError } from "@/lib/tools/launches";
 import { InvalidAddressError } from "@/lib/tools/wallet-history";
 
@@ -30,6 +31,10 @@ export function walletErrorResponse(err: unknown, what = "wallet history"): Resp
   if (err instanceof LaunchDataError) {
     // Message is already secret-free (built with safeRpcReason).
     return Response.json({ ok: false, error: err.message, source: "rpc" }, { status: 502 });
+  }
+  if (err instanceof FundingDataError) {
+    // Message is already secret-free (built with safeRpcReason).
+    return Response.json({ ok: false, error: err.message, source: "rpc" }, { status: err.status });
   }
   // Unknown failure: return only the first line so no stack or internal detail leaks.
   const detail = err instanceof Error ? err.message.split("\n")[0] : String(err);
