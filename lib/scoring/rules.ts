@@ -109,11 +109,11 @@ export function walletAgeRule(h: ScoringInput, cfg: ScoringConfig = SCORING_CONF
     return { factor: { ...base, points: 0, confidence: "unknown", reason: `${why} No points, and no penalty.` } };
   }
 
-  const confidence: Confidence = h.ageSource === "rpc-historical-state" ? "high" : "low";
+  const confidence: Confidence = h.ageSource === "rpc-historical-state" ? "high" : "medium";
   const sourceNote =
     h.ageSource === "rpc-historical-state"
       ? "measured from the chain's full history"
-      : "only a lower bound from Bitquery's few-day window, so the wallet may be older";
+      : "from the RPC provider's full-history transaction index, because historical state was unavailable";
 
   if (h.ageDays < veryNewDays) {
     return {
@@ -220,14 +220,13 @@ export function automationRule(
     };
   }
 
-  // Lifetime average. With a Bitquery-window age, compare like with like: the window count.
-  const lifetimeCount = h.ageSource === "rpc-historical-state" ? h.transactionCount : h.transactionCountInWindow;
-  const lifetimePerDay = lifetimeCount / Math.max(h.ageDays, minDaysForRate);
+  // Lifetime average: both age sources cover the full history, so the lifetime nonce is comparable.
+  const lifetimePerDay = h.transactionCount / Math.max(h.ageDays, minDaysForRate);
 
-  // Recent rate inside Bitquery's window, from when the wallet first appeared in it (catches a recent burst
-  // in an otherwise old wallet).
+  // Recent rate inside the recent window (exact count from the nonce), from when the wallet first appeared
+  // in it (catches a recent burst in an otherwise old wallet).
   let recentPerDay: number | null = null;
-  if (h.dataWindowEnd) {
+  if (h.dataWindowEnd && h.transactionCountInWindow !== null) {
     const end = Date.parse(h.dataWindowEnd);
     const startCandidates = [Date.parse(h.dataWindowStart)];
     if (h.firstSentAt) startCandidates.push(Date.parse(h.firstSentAt));
@@ -239,7 +238,8 @@ export function automationRule(
   }
 
   const peak = Math.max(lifetimePerDay, recentPerDay ?? 0);
-  const confidence: Confidence = h.ageSource === "rpc-historical-state" ? "high" : "low";
+  const confidence: Confidence =
+    h.transactionCountInWindow === null ? "medium" : h.ageSource === "rpc-historical-state" ? "high" : "medium";
   const evidence = {
     lifetimeTxPerDay: round1(lifetimePerDay),
     recentTxPerDay: recentPerDay === null ? null : round1(recentPerDay),
@@ -270,6 +270,16 @@ export function deploymentsRule(h: ScoringInput, cfg: ScoringConfig = SCORING_CO
   const { serialMinCount, serialMinPerDay } = cfg.deployments;
   const base = { id: "contract-deployments", label: "Contract deployments", points: 0, maxPoints: 0 };
   const count = h.contractsCreatedCount;
+  if (count === null) {
+    return {
+      factor: {
+        ...base,
+        evidence: { contractsCreatedCount: null, windowDays: null },
+        confidence: "unknown",
+        reason: "Contract deployments could not be checked (the RPC could not list the window's transactions). Informational only.",
+      },
+    };
+  }
 
   const windowDays =
     h.dataWindowEnd !== null
@@ -294,7 +304,7 @@ export function deploymentsRule(h: ScoringInput, cfg: ScoringConfig = SCORING_CO
     serialMinCount,
     serialMinPerDay,
   };
-  const windowNote = `in Bitquery's last ${fmt(round1(windowDays))} days (direct or through a factory in its transactions; earlier deployments are not visible)`;
+  const windowNote = `in the last ${fmt(round1(windowDays))} days (direct deployments and launches on known launchpads; contracts made by other factories are not visible)`;
 
   if (count >= serialMinCount && perDay >= serialMinPerDay) {
     const reason = `${count} contracts created ${windowNote}, about ${fmt(round1(perDay))} per day. Many deployments in a short time is a "serial deployer" pattern. Flag only: deploying is not good or bad by itself.`;

@@ -113,6 +113,28 @@ async function firstBlockOfDay(day: number, latest: number, budget: Budget): Pro
   return hi;
 }
 
+/**
+ * First block of UTC day `day` (days since 1970-01-01), and the latest block, for callers outside this
+ * module (the recent-activity window in wallet-history.ts). Uses and fills the shared disk cache.
+ * Returns null when the RPC cannot answer within a small budget. Never throws.
+ */
+export async function dayStartBlockFor(
+  day: number,
+): Promise<{ block: number; latestBlock: number; rpcCalls: number } | null> {
+  if (!isRpcConfigured) return null;
+  const budget: Budget = { calls: 0, startedAt: Date.now() };
+  try {
+    spend(budget);
+    const latest = Number(await getPublicClient().getBlockNumber());
+    const block = await firstBlockOfDay(day, latest, budget);
+    return { block, latestBlock: latest, rpcCalls: budget.calls };
+  } catch {
+    return null;
+  } finally {
+    await dayStartBlock.flush();
+  }
+}
+
 /** Fallback when historical state cannot be used: bounds from age and transaction count only. */
 export function estimateActiveDays(
   daysSinceFirstSent: number | null,

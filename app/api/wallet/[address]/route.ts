@@ -3,7 +3,7 @@ import { walletErrorResponse } from "@/lib/api/errors";
 import { getWalletHistory } from "@/lib/tools/wallet-history";
 
 // GET /api/wallet/:address
-// Read-only on-chain history of an Elysium wallet (Bitquery + Elysium RPC).
+// Read-only on-chain history of an Elysium wallet (Elysium RPC; Bitquery only as optional enrichment).
 
 export async function GET(_request: Request, { params }: { params: Promise<{ address: string }> }) {
   // Always run on request: on-chain data changes every block.

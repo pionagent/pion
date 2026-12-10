@@ -90,7 +90,7 @@ export const SCORING_CONFIG = {
   },
 
   deployments: {
-    /** "Serial deployer" needs at least this many contracts created in Bitquery's window... */
+    /** "Serial deployer" needs at least this many contracts created in the recent window... */
     serialMinCount: 10,
     /** ...at a rate of at least this many per day over that window. */
     serialMinPerDay: 3,

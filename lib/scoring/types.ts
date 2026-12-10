@@ -44,6 +44,11 @@ export type ScoreResult = {
   summary: string;
   factors: Factor[];
   flags: Flag[];
+  /**
+   * Signals the score does not include: those Pion does not score yet (from the config) plus any this
+   * request could not measure (e.g. "contract deployments" when the RPC could not list them).
+   */
+  missingSignals: string[];
   /** Data limitations from the wallet history plus scoring notes. */
   limitations: string[];
   scoredAt: string;

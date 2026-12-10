@@ -87,10 +87,10 @@ describe("walletAgeRule", () => {
     expect(factor.reason).toMatch(/no penalty/);
   });
 
-  it("marks a Bitquery-window age as low confidence", () => {
-    const { factor } = walletAgeRule(makeHistory({ ageSource: "bitquery-window", ageDays: 3 }));
-    expect(factor.confidence).toBe("low");
-    expect(factor.reason).toMatch(/lower bound/);
+  it("marks a transfer-index age (fallback when historical state fails) as medium confidence", () => {
+    const { factor } = walletAgeRule(makeHistory({ ageSource: "rpc-transfer-index", ageDays: 3 }));
+    expect(factor.confidence).toBe("medium");
+    expect(factor.reason).toMatch(/full-history transaction index/);
   });
 });
 

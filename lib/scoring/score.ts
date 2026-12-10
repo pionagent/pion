@@ -33,6 +33,23 @@ export function bandMax(band: Band, cfg: ScoringConfig): number {
   return i === sorted.length - 1 ? 100 : sorted[i + 1].min - 1;
 }
 
+/** Signals this request could not measure. Each one lowers overall confidence to "low". */
+function unmeasuredSignals(factors: Factor[]): string[] {
+  const names: Record<string, string> = {
+    "contract-deployments": "contract deployments",
+    "native-balance": "HYPE balance",
+    "address-type": "address type",
+  };
+  const out: string[] = [];
+  for (const f of factors) {
+    if (f.confidence === "unknown" && names[f.id]) out.push(names[f.id]);
+    if (f.id === "automation-pattern" && f.evidence.recentTxPerDay === null && f.confidence !== "unknown") {
+      out.push("recent transaction rate");
+    }
+  }
+  return out;
+}
+
 function missingSignalsNote(cfg: ScoringConfig): string {
   return `Overall confidence is capped at "${cfg.maxConfidenceWhileMissing}" because signals a launch-creator score needs are not checked yet: ${cfg.missingSignals.join(", ")}. A wallet can look clean on age and activity and still have rugged tokens before.`;
 }
@@ -58,6 +75,7 @@ export function scoreWallet(
         "Not scored: this address is a smart contract, and wallet reputation rules only apply to wallets controlled by a person or bot key.",
       factors: [addressType.factor, deployments.factor],
       flags: deployments.flag ? [deployments.flag] : [],
+      missingSignals: [...cfg.missingSignals, ...unmeasuredSignals([deployments.factor])],
       limitations,
       scoredAt,
     };
@@ -102,6 +120,7 @@ export function scoreWallet(
           : "Not scored: the wallet's age could not be determined, and a score without it would be misleading.",
       factors,
       flags,
+      missingSignals: [...cfg.missingSignals, ...unmeasuredSignals(factors)],
       limitations,
       scoredAt,
     };
@@ -139,9 +158,13 @@ export function scoreWallet(
     confidence = atMost(confidence, cfg.maxConfidenceWhileMissing);
     limitations.push(missingSignalsNote(cfg));
   }
-  if (age.factor.confidence === "low") {
+  // An unknown balance already caps confidence at "medium" above; other unmeasured signals lower it to "low".
+  const unmeasured = unmeasuredSignals(factors);
+  const lowering = unmeasured.filter((s) => s !== "HYPE balance");
+  if (lowering.length > 0) {
+    confidence = atMost(confidence, "low");
     limitations.push(
-      "Age points use a lower bound from Bitquery's window, so this score may understate an older wallet.",
+      `Overall confidence is lowered to "low" because these signals could not be measured in this request: ${lowering.join(", ")}. They give no points either way.`,
     );
   }
 
@@ -160,6 +183,7 @@ export function scoreWallet(
     summary: `Score ${totalScore}/100 (${band}): ${parts.join(", ")}.${flagNote}`,
     factors,
     flags,
+    missingSignals: [...cfg.missingSignals, ...unmeasured],
     limitations,
     scoredAt,
   };
