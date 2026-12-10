@@ -43,6 +43,8 @@ function launchFactsBase(r: DiscoveredLaunch): LaunchFacts {
     otherBuyers: null,
     linkedToCreatorCount: null,
     linkedToCreatorPct: null,
+    fundedByCreatorCount: null,
+    sharesCreatorFunderCount: null,
     signedByCreatorCount: null,
     launchOrNextBlockPct: null,
     allEarlyBuyersPct: null,
@@ -118,6 +120,8 @@ export async function getCreatorBehavior(
       facts.otherBuyers = eb.counts.otherBuyers;
       facts.linkedToCreatorCount = eb.counts.linkedToCreator;
       facts.linkedToCreatorPct = eb.sharesOfSupplyPct.linkedToCreator ?? 0;
+      facts.fundedByCreatorCount = eb.counts.fundedByCreator;
+      facts.sharesCreatorFunderCount = eb.counts.sharingCreatorFunder;
       facts.signedByCreatorCount = eb.counts.boughtInTransactionSignedByCreator;
       facts.launchOrNextBlockPct = eb.sharesOfSupplyPct.launchOrNextBlockBuyers ?? 0;
       facts.allEarlyBuyersPct = eb.sharesOfSupplyPct.allEarlyBuyers ?? 0;

@@ -20,7 +20,7 @@ type Row = {
   creatorFirstBuySharePct: number;
   earlyBuyers: number;
   otherBuyers: number;
-  counts: { linkedToCreator: number; boughtInTransactionSignedByCreator: number };
+  counts: { linkedToCreator: number; fundedByCreator: number; sharingCreatorFunder: number; boughtInTransactionSignedByCreator: number };
   shares: { allEarlyBuyers: number | null; linkedToCreator: number | null; launchOrNextBlockBuyers: number | null };
 };
 
@@ -41,6 +41,8 @@ const facts = (r: Row): LaunchFacts => ({
   otherBuyers: r.otherBuyers,
   linkedToCreatorCount: r.counts.linkedToCreator,
   linkedToCreatorPct: r.shares.linkedToCreator ?? 0,
+  fundedByCreatorCount: r.counts.fundedByCreator,
+  sharesCreatorFunderCount: r.counts.sharingCreatorFunder,
   signedByCreatorCount: r.counts.boughtInTransactionSignedByCreator,
   launchOrNextBlockPct: r.shares.launchOrNextBlockBuyers ?? 0,
   allEarlyBuyersPct: r.shares.allEarlyBuyers ?? 0,

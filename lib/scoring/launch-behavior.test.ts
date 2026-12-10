@@ -18,6 +18,8 @@ function launch(over: Partial<LaunchFacts> = {}): LaunchFacts {
     otherBuyers: 2,
     linkedToCreatorCount: 0,
     linkedToCreatorPct: 0,
+    fundedByCreatorCount: 0,
+    sharesCreatorFunderCount: 0,
     signedByCreatorCount: 0,
     launchOrNextBlockPct: 0,
     allEarlyBuyersPct: 5,
@@ -52,13 +54,16 @@ describe("evaluateLaunch: each rule", () => {
     expect(evaluateLaunch(launch({ linkedToCreatorPct: 10 }))[0]).toMatchObject({ rule: "linkedToCreatorSupply", strongStep: true });
   });
 
-  it("a buy signed by the creator for another wallet fires at 1", () => {
-    expect(evaluateLaunch(launch({ signedByCreatorCount: 1 })).map((h) => h.rule)).toEqual(["signedForOtherWallet"]);
+  it("a buy signed by the creator is a stronger evidence step of linked supply, not a rule of its own", () => {
+    expect(evaluateLaunch(launch({ signedByCreatorCount: 1 }))).toEqual([]);
+    expect(evaluateLaunch(launch({ linkedToCreatorPct: 2, signedByCreatorCount: 1 }))).toEqual([
+      expect.objectContaining({ rule: "linkedToCreatorSupply", signedEvidence: true }),
+    ]);
+    expect(evaluateLaunch(launch({ linkedToCreatorPct: 2, sharesCreatorFunderCount: 1 }))[0].signedEvidence).toBe(false);
   });
 
-  it("launch block or next block: fires above 10%, not at 10%", () => {
-    expect(evaluateLaunch(launch({ launchOrNextBlockPct: 10 }))).toEqual([]);
-    expect(evaluateLaunch(launch({ launchOrNextBlockPct: 10.5 })).map((h) => h.rule)).toEqual(["launchBlockBuying"]);
+  it("launch-block buying is a plain fact: it never fires a rule", () => {
+    expect(evaluateLaunch(launch({ launchOrNextBlockPct: 30 }))).toEqual([]);
   });
 
   it("all early buyers: fires above 25%", () => {
@@ -87,31 +92,74 @@ describe("assessCreatorBehavior: combining per creator", () => {
   });
 
   it("a pattern counts only when it repeats in at least 20% of checked launches", () => {
-    const once = assessCreatorBehavior(input([launch({ signedByCreatorCount: 1 }), ...Array.from({ length: 9 }, () => launch())]));
-    expect(rule(once, "signedForOtherWallet")).toMatchObject({ launchesWithPattern: 1, shareOfCheckedPct: 10, repeats: false, points: 0 });
+    const once = assessCreatorBehavior(input([launch({ linkedToCreatorPct: 1 }), ...Array.from({ length: 9 }, () => launch())]));
+    expect(rule(once, "linkedToCreatorSupply")).toMatchObject({ launchesWithPattern: 1, shareOfCheckedPct: 10, repeats: false, points: 0 });
     expect(once.assessment.label).toBe("no unusual patterns observed");
 
-    const twice = assessCreatorBehavior(input([launch({ signedByCreatorCount: 1 }), launch({ signedByCreatorCount: 2 }), launch(), launch(), launch()]));
-    expect(rule(twice, "signedForOtherWallet")).toMatchObject({ launchesWithPattern: 2, shareOfCheckedPct: 40, repeats: true, points: 2 });
+    const twice = assessCreatorBehavior(input([launch({ linkedToCreatorPct: 1 }), launch({ linkedToCreatorPct: 2 }), launch(), launch(), launch()]));
+    expect(rule(twice, "linkedToCreatorSupply")).toMatchObject({ launchesWithPattern: 2, shareOfCheckedPct: 40, repeats: true, points: 2 });
     expect(twice.assessment.label).toBe("some unusual patterns");
   });
 
-  it("linked supply with its second step plus signed buys are grouped: 3 + 0.5 bonus, not 5", () => {
+  it("linked supply: 2, plus 1 for the 10% step, plus 0.5 when linked buys were signed by the creator", () => {
     const l = () => launch({ linkedToCreatorPct: 15, signedByCreatorCount: 1 });
     const r = assessCreatorBehavior(input([l(), l(), l()]));
-    expect(rule(r, "linkedToCreatorSupply")).toMatchObject({ points: 3, group: "early-buys", details: expect.objectContaining({ launchesAtSecondStep: 3, secondStepRepeats: true }) });
-    expect(rule(r, "signedForOtherWallet")).toMatchObject({ points: 2, group: "early-buys" });
+    expect(rule(r, "linkedToCreatorSupply")).toMatchObject({
+      points: 3.5,
+      group: "early-buys",
+      details: expect.objectContaining({ launchesAtSecondStep: 3, secondStepRepeats: true, launchesWithSignedEvidence: 3, signedEvidenceRepeats: true }),
+    });
+    expect(r.rules.map((x) => x.id)).toEqual(["linkedToCreatorSupply", "earlyBuyerSupply", "creatorFirstBuy"]);
     expect(r.assessment.points).toBe(3.5);
     expect(r.assessment.label).toBe("some unusual patterns");
+  });
+
+  it("the signed-evidence step needs to repeat like any other step", () => {
+    const r = assessCreatorBehavior(input([launch({ linkedToCreatorPct: 1, signedByCreatorCount: 1 }), ...Array.from({ length: 4 }, () => launch({ linkedToCreatorPct: 1 })), ...Array.from({ length: 5 }, () => launch())]));
+    expect(rule(r, "linkedToCreatorSupply")).toMatchObject({ points: 2, details: expect.objectContaining({ launchesWithSignedEvidence: 1, signedEvidenceRepeats: false }) });
+    expect(rule(r, "linkedToCreatorSupply").explanation).toContain("below the repeat level, so the stronger evidence step adds nothing");
+  });
+
+  it("shows the evidence type behind linked buyers", () => {
+    const r = assessCreatorBehavior(
+      input([
+        launch({ linkedToCreatorPct: 3, linkedToCreatorCount: 2, fundedByCreatorCount: 1, sharesCreatorFunderCount: 1 }),
+        launch({ linkedToCreatorPct: 5, linkedToCreatorCount: 3, signedByCreatorCount: 3 }),
+        launch(),
+      ]),
+    );
+    expect(r.launches[0].linkEvidence).toEqual([
+      { type: "funded by creator", buyers: 1 },
+      { type: "shares creator's funder", buyers: 1 },
+    ]);
+    expect(r.launches[1].linkEvidence).toEqual([{ type: "buy signed by creator", buyers: 3 }]);
+    expect(r.launches[2].linkEvidence).toEqual([]);
+    expect(rule(r, "linkedToCreatorSupply").details).toMatchObject({
+      launchesWithEvidenceFundedByCreator: 1,
+      launchesWithEvidenceSharesCreatorFunder: 1,
+      launchesWithEvidenceBuySignedByCreator: 1,
+    });
+    expect(rule(r, "linkedToCreatorSupply").explanation).toContain(
+      "Evidence: funded by creator in 1 of 2, shares creator's funder in 1 of 2, buy signed by creator in 1 of 2.",
+    );
+  });
+
+  it("launch-block buying is shown as a fact with no points", () => {
+    const r = assessCreatorBehavior(input([launch({ launchOrNextBlockPct: 30 }), launch({ launchOrNextBlockPct: 30 }), launch()]));
+    expect(r.assessment.points).toBe(0);
+    expect(r.facts).toEqual([
+      expect.objectContaining({ id: "launchBlockBuying", points: 0, launchesAboveReference: 2, launchesChecked: 3, values: expect.arrayContaining([expect.objectContaining({ value: 30 })]) }),
+    ]);
+    expect(r.facts[0].note).toContain("plain fact with no points");
   });
 
   it("several unusual patterns needs more than one action: early-buy group plus the creator's own buy", () => {
     const l = () => launch({ linkedToCreatorPct: 15, signedByCreatorCount: 1, launchOrNextBlockPct: 15, creatorFirstBuyPct: 9 });
     const r = assessCreatorBehavior(input([l(), l(), l()]));
-    expect(r.groups.map((g) => [g.id, g.points])).toEqual([["early-buys", 4], ["creator-own-buy", 1]]);
-    expect(r.assessment.points).toBe(5);
+    expect(r.groups.map((g) => [g.id, g.points])).toEqual([["early-buys", 3.5], ["creator-own-buy", 1]]);
+    expect(r.assessment.points).toBe(4.5);
     expect(r.assessment.label).toBe("several unusual patterns");
-    expect(r.assessment.bandReason).toContain("total 5 points");
+    expect(r.assessment.bandReason).toContain("total 4.5 points");
   });
 
   it("the weak creator-first-buy rule has low weight", () => {
@@ -129,7 +177,7 @@ describe("assessCreatorBehavior: combining per creator", () => {
   });
 
   it("every rule explains itself with the numbers, the threshold and the base rate", () => {
-    const r = assessCreatorBehavior(input([launch({ launchOrNextBlockPct: 20 }), launch()]));
+    const r = assessCreatorBehavior(input([launch({ allEarlyBuyersPct: 40 }), launch()]));
     for (const x of r.rules) {
       expect(x.threshold).toMatch(/%|buy/);
       expect(x.baseRate.launchesWithPatternPct).toBeGreaterThan(0);
@@ -137,7 +185,7 @@ describe("assessCreatorBehavior: combining per creator", () => {
       expect(x.explanation).toMatch(/of 2 checked launches/);
       expect(x.values).toHaveLength(2);
     }
-    expect(rule(r, "launchBlockBuying").values[0]).toMatchObject({ value: 20, hasPattern: true });
+    expect(rule(r, "earlyBuyerSupply").values[0]).toMatchObject({ value: 40, hasPattern: true });
   });
 
   it("missing signals are listed with reasons, and LP removal is not scored", () => {
@@ -156,13 +204,14 @@ describe("grouping overlapping rules", () => {
   it("one set of buys earns the highest rule plus a small bonus per additional rule", () => {
     const r = assessCreatorBehavior(input([sameBuys(), sameBuys(), sameBuys()]));
     const g = r.groups.find((x) => x.id === "early-buys")!;
-    expect(g.rules).toEqual(["linkedToCreatorSupply", "signedForOtherWallet", "launchBlockBuying", "earlyBuyerSupply"]);
-    expect(g.rulePoints).toEqual({ linkedToCreatorSupply: 3, signedForOtherWallet: 2, launchBlockBuying: 2, earlyBuyerSupply: 1 });
-    expect(g.points).toBe(4.5);
-    expect(g.cap).toBe(4.5);
-    expect(g.explanation).toContain("would be 8 points if added up");
+    expect(g.rules).toEqual(["linkedToCreatorSupply", "earlyBuyerSupply"]);
+    expect(g.rulePoints).toEqual({ linkedToCreatorSupply: 3.5, earlyBuyerSupply: 1 });
+    expect(g.points).toBe(4);
+    expect(g.cap).toBe(4);
+    expect(g.explanation).toContain("would be 4.5 points if added up");
     expect(g.scheme).toContain("plus 0.5 for each other repeating rule");
-    expect(r.assessment.points).toBe(4.5);
+    expect(r.assessment.points).toBe(4);
+    expect(r.facts[0].launchesAboveReference).toBe(3);
   });
 
   it("the bonus never exceeds the additional rule's own points", () => {
@@ -198,7 +247,7 @@ describe("soft thresholds", () => {
     const r = assessCreatorBehavior(input([launch({ linkedToCreatorPct: 10.5 }), launch({ linkedToCreatorPct: 10.5 }), launch()]));
     expect(rule(r, "linkedToCreatorSupply")).toMatchObject({ points: 2.5, details: expect.objectContaining({ launchesCloseToSecondStep: 2 }) });
     expect(evaluateLaunch(launch({ linkedToCreatorPct: 0.01 }))[0].closeToThreshold).toBe(false);
-    expect(evaluateLaunch(launch({ signedByCreatorCount: 1 }))[0].closeToThreshold).toBe(false);
+    expect(evaluateLaunch(launch({ linkedToCreatorPct: 3, signedByCreatorCount: 1 }))[0].closeToThreshold).toBe(false);
   });
 
   it("a close-only weak pattern still counts as some unusual patterns", () => {
@@ -213,14 +262,14 @@ describe("labels with little data", () => {
   it("one launch: no strong label, the numbers are kept", () => {
     const r = assessCreatorBehavior(input([launch({ linkedToCreatorPct: 52.78, signedByCreatorCount: 20, launchOrNextBlockPct: 52.78, allEarlyBuyersPct: 52.78 })]));
     expect(r.assessment.label).toBe("unusual patterns in the only launch checked");
-    expect(r.assessment.points).toBe(4.5);
+    expect(r.assessment.points).toBe(4);
     expect(r.assessment.confidence).toBe("low");
     expect(r.assessment.bandReason).toContain("the label only says that unusual patterns were seen; the points are kept");
     expect(r.assessment.bandReason).not.toContain("several");
   });
 
   it("two launches: 'in the 2 launches checked'", () => {
-    const r = assessCreatorBehavior(input([launch({ signedByCreatorCount: 1 }), launch()]));
+    const r = assessCreatorBehavior(input([launch({ linkedToCreatorPct: 1 }), launch()]));
     expect(r.assessment.label).toBe("unusual patterns in the 2 launches checked");
   });
 
@@ -231,7 +280,7 @@ describe("labels with little data", () => {
   });
 
   it("from 3 measured launches the normal labels apply", () => {
-    const l = () => launch({ signedByCreatorCount: 1 });
+    const l = () => launch({ linkedToCreatorPct: 1 });
     expect(assessCreatorBehavior(input([l(), l(), l()])).assessment.label).toBe("some unusual patterns");
   });
 });
@@ -362,7 +411,9 @@ describe("wording", () => {
     for (const s of strings(LAUNCH_BEHAVIOR_CONFIG)) expect(s, s).not.toMatch(FORBIDDEN);
   });
 
-  it("the limitations say that weights and the repeat level are judgments", () => {
-    expect(assessCreatorBehavior(input([launch()])).limitations.join(" ")).toContain("Weights and repeat level are judgments, not measured");
+  it("the limitations say that weights and the repeat level are judgments, and that the first-buy threshold rests on a small sample", () => {
+    const text = assessCreatorBehavior(input([launch()])).limitations.join(" ");
+    expect(text).toContain("Weights and repeat level are judgments, not measured");
+    expect(text).toContain("creator-first-buy threshold (6% of supply) rests on a small sample");
   });
 });

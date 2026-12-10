@@ -38,7 +38,13 @@ export type LaunchFacts = {
   otherBuyers: number | null;
   linkedToCreatorCount: number | null;
   linkedToCreatorPct: number | null;
+  /** Evidence behind the links (a buyer can have more than one): first funded by the creator... */
+  fundedByCreatorCount: number | null;
+  /** ...shares its first funder with the creator (busy shared funders excluded)... */
+  sharesCreatorFunderCount: number | null;
+  /** ...or bought in a transaction signed by the creator (a direct on-chain fact). */
   signedByCreatorCount: number | null;
+  /** Plain fact, no points: share of supply other wallets bought in the launch block or the next. */
   launchOrNextBlockPct: number | null;
   allEarlyBuyersPct: number | null;
 };
@@ -51,7 +57,11 @@ export type LaunchRuleHit = {
   closeToThreshold: boolean;
   strongStep?: boolean;
   strongStepCloseToThreshold?: boolean;
+  /** Linked supply only: at least one linked buy was signed by the creator (stronger evidence step). */
+  signedEvidence?: boolean;
 };
+
+export type LinkEvidenceType = "funded by creator" | "shares creator's funder" | "buy signed by creator";
 
 export type RuleResult = {
   id: RuleId;
@@ -91,7 +101,25 @@ export type GroupResult = {
   explanation: string;
 };
 
-export type LaunchSummary = LaunchFacts & { patterns: LaunchRuleHit[]; hadOutsideBuyers: boolean | null };
+export type LaunchSummary = LaunchFacts & {
+  patterns: LaunchRuleHit[];
+  hadOutsideBuyers: boolean | null;
+  /** Evidence types behind the buyers linked to the creator, with how many buyers show each. */
+  linkEvidence: { type: LinkEvidenceType; buyers: number }[];
+};
+
+/** A fact shown for context, worth no points. */
+export type FactResult = {
+  id: "launchBlockBuying";
+  label: string;
+  points: 0;
+  note: string;
+  baseRate: string;
+  referencePct: number;
+  launchesAboveReference: number;
+  launchesChecked: number;
+  values: { txHash: string; value: number | null }[];
+};
 
 export type BehaviorInput = {
   address: string;
@@ -121,6 +149,7 @@ export type CreatorBehaviorAssessment = {
   };
   rules: RuleResult[];
   groups: GroupResult[];
+  facts: FactResult[];
   routine: {
     description: string;
     sameProfileLaunches: number;
@@ -170,13 +199,14 @@ export function evaluateLaunch(l: LaunchFacts, cfg: LaunchBehaviorConfig = LAUNC
   const linked = pctRule("linkedToCreatorSupply", l.linkedToCreatorPct, r.linkedToCreatorSupply.thresholdPct);
   if (linked) {
     const strong = linked.value >= r.linkedToCreatorSupply.strongThresholdPct;
-    hits.push({ ...linked, strongStep: strong, strongStepCloseToThreshold: strong && isClose(linked.value, r.linkedToCreatorSupply.strongThresholdPct, cfg) });
-  }
-  if (l.signedByCreatorCount !== null && l.signedByCreatorCount >= r.signedForOtherWallet.minCount) {
-    hits.push({ rule: "signedForOtherWallet", value: l.signedByCreatorCount, threshold: `at least ${r.signedForOtherWallet.minCount}`, closeToThreshold: false });
+    hits.push({
+      ...linked,
+      strongStep: strong,
+      strongStepCloseToThreshold: strong && isClose(linked.value, r.linkedToCreatorSupply.strongThresholdPct, cfg),
+      signedEvidence: (l.signedByCreatorCount ?? 0) >= r.linkedToCreatorSupply.signedEvidence.minCount,
+    });
   }
   for (const h of [
-    pctRule("launchBlockBuying", l.launchOrNextBlockPct, r.launchBlockBuying.thresholdPct),
     pctRule("earlyBuyerSupply", l.allEarlyBuyersPct, r.earlyBuyerSupply.thresholdPct),
     pctRule("creatorFirstBuy", l.creatorFirstBuyPct, r.creatorFirstBuy.thresholdPct),
   ]) {
@@ -190,12 +220,19 @@ export function labelForPoints(points: number, cfg: LaunchBehaviorConfig = LAUNC
   return cfg.labels.find((b) => points >= b.minPoints)!.label;
 }
 
-const RULE_ORDER: RuleId[] = ["linkedToCreatorSupply", "signedForOtherWallet", "launchBlockBuying", "earlyBuyerSupply", "creatorFirstBuy"];
+const RULE_ORDER: RuleId[] = ["linkedToCreatorSupply", "earlyBuyerSupply", "creatorFirstBuy"];
+
+/** Evidence types behind a launch's linked buyers. Pure. */
+export function linkEvidence(l: LaunchFacts): LaunchSummary["linkEvidence"] {
+  const out: LaunchSummary["linkEvidence"] = [];
+  if (l.fundedByCreatorCount) out.push({ type: "funded by creator", buyers: l.fundedByCreatorCount });
+  if (l.sharesCreatorFunderCount) out.push({ type: "shares creator's funder", buyers: l.sharesCreatorFunderCount });
+  if (l.signedByCreatorCount) out.push({ type: "buy signed by creator", buyers: l.signedByCreatorCount });
+  return out;
+}
 
 const SHORT: Record<RuleId, string> = {
   linkedToCreatorSupply: "early buyers linked to the creator",
-  signedForOtherWallet: "buys signed by the creator for another wallet",
-  launchBlockBuying: "more than 10% of supply bought in the launch block or the next",
   earlyBuyerSupply: "early buyers bought more than 25% of supply",
   creatorFirstBuy: "creator's first buy above 6% of supply",
 };
@@ -204,10 +241,6 @@ function valueOf(id: RuleId, l: LaunchFacts): number | null {
   switch (id) {
     case "linkedToCreatorSupply":
       return l.linkedToCreatorPct;
-    case "signedForOtherWallet":
-      return l.signedByCreatorCount;
-    case "launchBlockBuying":
-      return l.launchOrNextBlockPct;
     case "earlyBuyerSupply":
       return l.allEarlyBuyersPct;
     case "creatorFirstBuy":
@@ -219,11 +252,7 @@ function thresholdText(id: RuleId, cfg: LaunchBehaviorConfig): string {
   const r = cfg.rules;
   switch (id) {
     case "linkedToCreatorSupply":
-      return `> ${r.linkedToCreatorSupply.thresholdPct}% of supply (second step at ${r.linkedToCreatorSupply.strongThresholdPct}%)`;
-    case "signedForOtherWallet":
-      return `at least ${r.signedForOtherWallet.minCount} buy`;
-    case "launchBlockBuying":
-      return `> ${r.launchBlockBuying.thresholdPct}% of supply`;
+      return `> ${r.linkedToCreatorSupply.thresholdPct}% of supply (second step at ${r.linkedToCreatorSupply.strongThresholdPct}%; stronger evidence when a linked buy was signed by the creator)`;
     case "earlyBuyerSupply":
       return `> ${r.earlyBuyerSupply.thresholdPct}% of supply`;
     case "creatorFirstBuy":
@@ -238,6 +267,7 @@ export function assessCreatorBehavior(input: BehaviorInput, cfg: LaunchBehaviorC
     ...l,
     patterns: evaluateLaunch(l, cfg),
     hadOutsideBuyers: l.otherBuyers === null ? null : l.otherBuyers > 0,
+    linkEvidence: linkEvidence(l),
   }));
   const measured = summaries.filter(isMeasured);
   const n = measured.length;
@@ -270,6 +300,20 @@ export function assessCreatorBehavior(input: BehaviorInput, cfg: LaunchBehaviorC
       details.launchesCloseToSecondStep = strongClose;
       details.secondStepRepeats = strongRepeats;
       if (strongRepeats) points += cfg.rules.linkedToCreatorSupply.strongWeight * credit(strongHits.length - strongClose, strongClose);
+      // Stronger evidence step: linked buys signed by the creator (a direct on-chain fact).
+      const se = cfg.rules.linkedToCreatorSupply.signedEvidence;
+      const signed = hitsOf.filter((h) => h.signedEvidence).length;
+      const signedRepeats = n > 0 && (signed / n) * 100 >= c.repeatsWhenShareAtLeastPct;
+      details.launchesWithSignedEvidence = signed;
+      details.signedEvidenceRepeats = signedRepeats;
+      details.signedEvidenceWeight = se.weight;
+      details.signedEvidenceBaseRate = se.baseRate;
+      if (signedRepeats) points += se.weight;
+      // Evidence types seen across the checked launches with linked supply.
+      const ev = (t: LinkEvidenceType) => withPattern.filter((l) => l.linkEvidence.some((e) => e.type === t)).length;
+      details.launchesWithEvidenceFundedByCreator = ev("funded by creator");
+      details.launchesWithEvidenceSharesCreatorFunder = ev("shares creator's funder");
+      details.launchesWithEvidenceBuySignedByCreator = ev("buy signed by creator");
     }
     points = round(points);
     if (id === "earlyBuyerSupply") {
@@ -299,6 +343,19 @@ export function assessCreatorBehavior(input: BehaviorInput, cfg: LaunchBehaviorC
       }
       if (id === "linkedToCreatorSupply" && details.launchesAtSecondStep) {
         explanation += ` ${details.launchesAtSecondStep} of ${n} reached the second step (${details.secondStepThresholdPct}% of supply or more).`;
+      }
+      if (id === "linkedToCreatorSupply" && withPattern.length > 0) {
+        const types = [
+          [details.launchesWithEvidenceFundedByCreator, "funded by creator"],
+          [details.launchesWithEvidenceSharesCreatorFunder, "shares creator's funder"],
+          [details.launchesWithEvidenceBuySignedByCreator, "buy signed by creator"],
+        ].filter(([k]) => Number(k) > 0);
+        explanation += ` Evidence: ${types.map(([k, t]) => `${t} in ${k} of ${withPattern.length}`).join(", ")}.`;
+        if (details.launchesWithSignedEvidence) {
+          explanation += details.signedEvidenceRepeats
+            ? ` Buys signed by the creator are a direct on-chain fact, so this stronger evidence adds ${cfg.rules.linkedToCreatorSupply.signedEvidence.weight}.`
+            : ` Buys signed by the creator appear in ${details.launchesWithSignedEvidence} of ${n}, below the repeat level, so the stronger evidence step adds nothing.`;
+        }
       }
       if (id === "earlyBuyerSupply" && withPattern.length > 0) {
         explanation += ` ${details.withPatternAndOutsideBuyers} of these launches had outside buyers, where higher shares are more common.`;
@@ -333,7 +390,8 @@ export function assessCreatorBehavior(input: BehaviorInput, cfg: LaunchBehaviorC
     const bonus = repeating.slice(1).reduce((sum, r) => sum + Math.min(g.bonusPerAdditionalRule, r.points), 0);
     const points = round(top + bonus);
     const maxRule = Math.max(
-      ...g.rules.map((id) => cfg.rules[id].weight + (id === "linkedToCreatorSupply" ? cfg.rules.linkedToCreatorSupply.strongWeight : 0)),
+      ...g.rules.map((id) => cfg.rules[id].weight +
+        (id === "linkedToCreatorSupply" ? cfg.rules.linkedToCreatorSupply.strongWeight + cfg.rules.linkedToCreatorSupply.signedEvidence.weight : 0)),
     );
     const cap = round(maxRule + g.bonusPerAdditionalRule * (g.rules.length - 1));
     const scheme =
@@ -349,6 +407,23 @@ export function assessCreatorBehavior(input: BehaviorInput, cfg: LaunchBehaviorC
     return { id: g.id, label: g.label, rules: [...g.rules], reason: g.reason, scheme, rulePoints, points, cap, explanation };
   });
   const points = round(groups.reduce((t, g) => t + g.points, 0));
+
+  // Facts: context only, no points.
+  const lb = cfg.facts.launchBlockBuying;
+  const above = measured.filter((l) => (l.launchOrNextBlockPct ?? 0) > lb.referencePct).length;
+  const facts: FactResult[] = [
+    {
+      id: "launchBlockBuying",
+      label: lb.label,
+      points: 0,
+      note: `A plain fact with no points: in the survey it never appeared without linked supply or a large early-buyer share. Above ${lb.referencePct}% of supply in ${above} of ${plural(n, "checked launch", "checked launches")}.`,
+      baseRate: lb.baseRate,
+      referencePct: lb.referencePct,
+      launchesAboveReference: above,
+      launchesChecked: n,
+      values: measured.map((l) => ({ txHash: l.txHash, value: l.launchOrNextBlockPct })),
+    },
+  ];
   const pointsLabel = labelForPoints(points, cfg);
   const littleData = n > 0 && n < c.minMeasuredForMedium && pointsLabel !== "no unusual patterns observed";
   const label: BehaviorLabel =
@@ -412,7 +487,7 @@ export function assessCreatorBehavior(input: BehaviorInput, cfg: LaunchBehaviorC
         (littleData
           ? ` With fewer than ${c.minMeasuredForMedium} launches measured, the label only says that unusual patterns were seen; the points are kept.`
           : ` "some unusual patterns" starts at ${cfg.labels.find((b) => b.label === "some unusual patterns")!.minPoints} and "several unusual patterns" at ${cfg.labels.find((b) => b.label === "several unusual patterns")!.minPoints}.`)
-      : `${scope} None of the five patterns repeats in at least ${c.repeatsWhenShareAtLeastPct}% of checked launches.`;
+      : `${scope} None of the ${RULE_ORDER.length} patterns repeats in at least ${c.repeatsWhenShareAtLeastPct}% of checked launches.`;
     bandReason += " Unusual means rare among ordinary launches, not a judgment of intent.";
   }
 
@@ -421,6 +496,7 @@ export function assessCreatorBehavior(input: BehaviorInput, cfg: LaunchBehaviorC
     `Weights and repeat level are judgments, not measured: the rule weights, group bonus, close-to-threshold credit and the ${c.repeatsWhenShareAtLeastPct}% repeat level were set by hand, not fitted to data.`,
     `Base rates come from a small survey, ${cfg.baseRatesSource}; the tails rest on about 5 launches each and may move with more data.`,
     "Only Montra is checked; launches on other Elysium launchpads are not included.",
+    `The creator-first-buy threshold (${cfg.rules.creatorFirstBuy.thresholdPct}% of supply) rests on a small sample: it is the 95th percentile of 100 launches, so about 5 launches decide it, and half of the surveyed hits were within 10% of it.`,
     "Early buyers are the first 20 buyers within one hour of launch, so counts and shares are lower bounds when a launch reached that cap.",
     "Links come from first HYPE funders, direct HYPE transfers and transaction signers; busy shared funders (exchanges, bridges, routers) are not counted as links. Wallets linked in other ways are not seen.",
   ];
@@ -447,6 +523,7 @@ export function assessCreatorBehavior(input: BehaviorInput, cfg: LaunchBehaviorC
     assessment: { label, points, bandReason, confidence, confidenceReason },
     rules,
     groups,
+    facts,
     routine,
     launches: summaries,
     coverage: {

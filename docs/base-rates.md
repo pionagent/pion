@@ -164,12 +164,15 @@ ordinary launches. They are not proof of anything.
 - Price since launch: it is 0 by construction.
 - Price "peak to now": a fall back to the launch price is normal.
 
+*Since Stage 10c, the signed-by-creator item is an evidence step of the linked rule,
+and launch-block buying is a fact with no points (see "Stage 10c changes" below).*
+
 ## Where these thresholds are used
 
 The five thresholds above are in `LAUNCH_BEHAVIOR_CONFIG` (lib/scoring/config.ts) and drive the separate
 launch-behavior assessment at `GET /api/creator-behavior/:address`. The wallet score does not use them yet.
 
-## Label distribution check (Stage 10b, config 2026-12-11.2)
+## Label distribution check (Stage 10b, config 2026-12-11.2, superseded below)
 
 The launch-behavior rules were run on the saved survey rows, with no new RPC calls
 (`scripts/label-distribution.mts`). This shows what the current weights produce on
@@ -245,6 +248,58 @@ patterns observed".
 **Caveat.** Each threshold sits at about the 95th percentile of this same sample, so
 5–6 firings per rule out of 100 is expected by construction. It is not an independent
 check. Seeing whether the labels hold up needs launches outside this sample.
+
+## Stage 10c changes (config 2026-12-11.3)
+
+Three decisions based on the check above:
+
+1. **"Signed for another wallet" is merged into "linked to the creator".** It is now
+   a stronger evidence step of that rule (+0.5 when it repeats), because a buy signed
+   by the creator is a direct on-chain fact. It is no longer a separate rule and earns
+   no bonus by itself. Each launch now shows the evidence type behind its linked buyers:
+   "funded by creator", "shares creator's funder" or "buy signed by creator". In the
+   survey, the 6 launches with linked supply showed:
+   - buy signed by creator: 5;
+   - shares creator's funder: 1;
+   - funded by creator: 0.
+2. **Launch-block buying is a plain fact with no points.** It is still shown for every
+   launch, with the 10% reference level as context (5 of 100 surveyed launches were
+   above it).
+3. **Creator first buy keeps its 6% threshold and weight 1.** The limitations now say
+   that this threshold rests on a small sample.
+
+The linked-supply rule can now earn 2 + 1 (10% step) + 0.5 (signed evidence) = 3.5.
+The early-buy group, which now holds linked supply and early-buyer supply, can earn
+at most 4. The creator's own buy can earn at most 1.
+
+**Label distribution with these rules** (same 100 survey rows, no new RPC calls):
+
+| Label by points | All 100 | 37 with outside buyers |
+|---|---|---|
+| no unusual patterns observed | 86 | 26 |
+| some unusual patterns | 13 | 10 |
+| several unusual patterns | 1 | 1 |
+
+| Points | 0 | 0.5 | 1 | 1.5 | 2 | 2.5 | 3.5 | 4 |
+|---|---|---|---|---|---|---|---|---|
+| Launches | 86 | 2 | 4 | 1 | 2 | 2 | 2 | 1 |
+
+| Rule | Fires | Close to the threshold |
+|---|---|---|
+| Linked to the creator | 6 | 0 |
+| Early buyers, above 25% | 5 | 0 |
+| Creator first buy, above 6% | 6 | 3 |
+
+- **Labels as reported:** with one measured launch each, these are 86 "no unusual
+  patterns observed" and 14 "unusual patterns in the only launch checked".
+- **Creators:** each sampled creator has one sampled launch, so the creator view
+  matches the launch view.
+- **Busiest creators:** the 5 from the repeat check all get "no unusual patterns
+  observed".
+- **Overlap:** only 1 launch now fires both rules of the early-buy group, against 7
+  under the old rule set.
+
+The circularity caveat above still applies.
 
 ## Caveats
 

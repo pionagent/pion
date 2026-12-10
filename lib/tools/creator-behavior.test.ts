@@ -42,7 +42,7 @@ vi.mock("@/lib/tools/early-buyers", () => ({
       cached,
       rpcCalls: cached ? 0 : state.callsPerLaunch,
       coverage: { selection: "early-window-ended" },
-      counts: { earlyBuyers: 1, otherBuyers: 0, linkedToCreator: 0, boughtInTransactionSignedByCreator: 0 },
+      counts: { earlyBuyers: 1, otherBuyers: 0, linkedToCreator: 0, fundedByCreator: 0, sharingCreatorFunder: 0, boughtInTransactionSignedByCreator: 0 },
       sharesOfSupplyPct: { allEarlyBuyers: 0.0002, linkedToCreator: 0, launchOrNextBlockBuyers: 0, creator: 0.0002 },
     };
   }),

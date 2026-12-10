@@ -134,7 +134,7 @@ export type ScoringConfig = typeof SCORING_CONFIG;
  */
 export const LAUNCH_BEHAVIOR_CONFIG = {
   /** Version tag so stored assessments can be compared with the rules that made them. */
-  version: "2026-12-11.2",
+  version: "2026-12-11.3",
   baseRatesSource: "docs/base-rates.md (survey of 100 Montra launches older than 24 hours, 2026-11-05 to 2026-12-09)",
 
   rules: {
@@ -147,26 +147,20 @@ export const LAUNCH_BEHAVIOR_CONFIG = {
       weight: 2,
       /** Extra weight when the second step repeats too. */
       strongWeight: 1,
+      /**
+       * Stronger evidence step: at least minCount linked buys were signed by the creator for another wallet (a
+       * direct on-chain fact, not a funding inference). Part of this rule, never a rule of its own: in the
+       * survey it never appeared without linked supply (5 of 5 launches), because such a buy counts as linked.
+       */
+      signedEvidence: {
+        minCount: 1,
+        weight: 0.5,
+        baseRate: "5 of 100 surveyed launches had a buy signed by the creator for another wallet (max 4 in one launch); all 5 also had linked supply.",
+      },
       baseRate: {
         launchesWithPatternPct: 6,
         detail:
           "94 of 100 surveyed launches had 0% (p95 0.33%, max 41.8%). Among the 37 launches with outside buyers, 84% had 0% and the p95 was 13.1%.",
-      },
-    },
-    signedForOtherWallet: {
-      label: "Buys signed by the creator for another wallet",
-      /** A launch shows the pattern with at least this many such buys. */
-      minCount: 1,
-      weight: 2,
-      baseRate: { launchesWithPatternPct: 5, detail: "95 of 100 surveyed launches had none (max 4 in one launch)." },
-    },
-    launchBlockBuying: {
-      label: "Supply bought by other wallets in the launch block or the next block",
-      thresholdPct: 10,
-      weight: 2,
-      baseRate: {
-        launchesWithPatternPct: 5,
-        detail: "p95 of all surveyed launches was 10.0%; 77 of 100 had 0%. Among launches with outside buyers the p90 was 12.4%.",
       },
     },
     earlyBuyerSupply: {
@@ -207,6 +201,19 @@ export const LAUNCH_BEHAVIOR_CONFIG = {
   },
 
   /**
+   * Facts shown with every result but worth no points. Launch-block buying never appeared on its own in the
+   * survey (always with linked supply or a large early-buyer share), so it is context, not a rule.
+   */
+  facts: {
+    launchBlockBuying: {
+      label: "Supply bought by other wallets in the launch block or the next block",
+      /** Reference level for the count of launches above it (no points). */
+      referencePct: 10,
+      baseRate: "p95 of all surveyed launches was 10.0%; 77 of 100 had 0%. Among launches with outside buyers the p90 was 12.4%.",
+    },
+  },
+
+  /**
    * Soft thresholds. A value above a percent threshold but within this margin of it (10% of the threshold: for
    * 25% of supply, above 25% up to 27.5%) is "close to the threshold" and earns closeCredit of a full hit.
    * No margin for a 0% threshold or for counts (a buy signed by the creator is either there or not).
@@ -225,10 +232,9 @@ export const LAUNCH_BEHAVIOR_CONFIG = {
     {
       id: "early-buys",
       label: "Patterns in the same early buys",
-      rules: ["linkedToCreatorSupply", "signedForOtherWallet", "launchBlockBuying", "earlyBuyerSupply"],
+      rules: ["linkedToCreatorSupply", "earlyBuyerSupply"],
       bonusPerAdditionalRule: 0.5,
-      reason:
-        "All four are measured on the same first 20 buys. Buys signed by the creator count as linked to the creator, and the same buys are often in the launch block and make up most early-buyer supply, so one set of buys can trigger all four.",
+      reason: "Both are measured on the same first 20 buys, and linked buys often make up most early-buyer supply, so one set of buys can trigger both.",
     },
     {
       id: "creator-own-buy",
@@ -240,7 +246,7 @@ export const LAUNCH_BEHAVIOR_CONFIG = {
   ] as {
     id: string;
     label: string;
-    rules: ("linkedToCreatorSupply" | "signedForOtherWallet" | "launchBlockBuying" | "earlyBuyerSupply" | "creatorFirstBuy")[];
+    rules: ("linkedToCreatorSupply" | "earlyBuyerSupply" | "creatorFirstBuy")[];
     bonusPerAdditionalRule: number;
     reason: string;
   }[],
