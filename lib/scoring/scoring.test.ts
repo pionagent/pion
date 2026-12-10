@@ -10,7 +10,7 @@ import {
   walletAgeRule,
   type ScoringInput,
 } from "@/lib/scoring/rules";
-import { scoreWallet } from "@/lib/scoring/score";
+import { bandMax, scoreWallet } from "@/lib/scoring/score";
 
 const NOW = Date.parse("2026-12-10T12:00:00Z");
 const DAY = 86_400_000;
@@ -31,6 +31,11 @@ function makeHistory(overrides: Partial<ScoringInput> = {}): ScoringInput {
     isContract: false,
     hypeBalance: "0.5",
     contractsCreatedCount: 0,
+    activeDays: 8,
+    activeDaysMin: 8,
+    activeDaysMax: 8,
+    activeDaysSource: "rpc-historical-state",
+    daysSinceFirstSent: 21,
     dataWindowStart: daysAgo(4),
     dataWindowEnd: new Date(NOW).toISOString(),
     limitations: ["data limitation from history"],
@@ -91,19 +96,41 @@ describe("walletAgeRule", () => {
 
 describe("activityRule", () => {
   it("gives zero activity zero points without inventing anything", () => {
-    const { factor } = activityRule(makeHistory({ transactionCount: 0, nonce: 0 }));
+    const { factor } = activityRule(makeHistory({ transactionCount: 0, nonce: 0, activeDays: 0 }));
     expect(factor.points).toBe(0);
     expect(factor.confidence).toBe("high");
   });
 
-  it("caps extremely high activity", () => {
-    const { factor } = activityRule(makeHistory({ transactionCount: 1_000_000 }));
+  it("counts days, not transactions: 5,000 transactions on one day earn the same as 1", () => {
+    const one = activityRule(makeHistory({ transactionCount: 1, activeDays: 1, ageDays: 60 })).factor.points;
+    const many = activityRule(makeHistory({ transactionCount: 5000, activeDays: 1, ageDays: 60 })).factor.points;
+    expect(many).toBe(one);
+  });
+
+  it("caps activity by age: a very young, very busy wallet cannot reach full points", () => {
+    const { factor } = activityRule(makeHistory({ ageDays: 3, activeDays: 4, transactionCount: 5000 }));
+    expect(factor.points).toBeCloseTo(SCORING_CONFIG.activity.maxPoints * (3 / SCORING_CONFIG.activity.fullActivityAgeDays), 1);
+    expect(factor.reason).toMatch(/Capped/);
+  });
+
+  it("gives full points to an old wallet active on many days", () => {
+    const { factor } = activityRule(makeHistory({ ageDays: 400, activeDays: 120 }));
     expect(factor.points).toBe(SCORING_CONFIG.activity.maxPoints);
   });
 
-  it("is low confidence when the count only covers Bitquery's window", () => {
-    const { factor } = activityRule(makeHistory({ transactionCountSource: "bitquery-window" }));
+  it("uses the lower bound with low confidence when active days are an estimate", () => {
+    const { factor } = activityRule(
+      makeHistory({ activeDays: 2, activeDaysMin: 2, activeDaysMax: 9, activeDaysSource: "estimate", ageDays: 60 }),
+    );
     expect(factor.confidence).toBe("low");
+    expect(factor.reason).toMatch(/estimate/);
+    expect(factor.points).toBe(activityRule(makeHistory({ activeDays: 2, ageDays: 60 })).factor.points);
+  });
+
+  it("is unknown (0 points, no penalty) when active days are unavailable", () => {
+    const { factor } = activityRule(makeHistory({ activeDays: null, activeDaysSource: "unavailable" }));
+    expect(factor.points).toBe(0);
+    expect(factor.confidence).toBe("unknown");
   });
 });
 
@@ -161,10 +188,10 @@ describe("deploymentsRule", () => {
 });
 
 describe("balanceRule", () => {
-  it("is mildly negative for a near-zero balance", () => {
+  it("treats a near-zero balance as informational: 0 points, never negative", () => {
     const { factor } = balanceRule(makeHistory({ hypeBalance: "0.00000216228" }));
-    expect(factor.points).toBe(SCORING_CONFIG.balance.nearZeroPoints);
-    expect(factor.points).toBeLessThan(0);
+    expect(factor.points).toBe(0);
+    expect(factor.reason).toMatch(/Informational/);
   });
 
   it("caps a large balance at max points", () => {
@@ -208,37 +235,75 @@ describe("scoreWallet", () => {
 
   it("puts a brand-new, empty, dust wallet in high risk", () => {
     const r = scoreWallet(
-      makeHistory({ ageDays: 0.1, firstSentAt: daysAgo(0.1), transactionCount: 1, nonce: 1, transactionCountInWindow: 1, hypeBalance: "0" }),
+      makeHistory({
+        ageDays: 0.1,
+        firstSentAt: daysAgo(0.1),
+        transactionCount: 1,
+        nonce: 1,
+        transactionCountInWindow: 1,
+        activeDays: 1,
+        hypeBalance: "0",
+      }),
       SCORING_CONFIG,
       NOW,
     );
-    expect(r.totalScore).toBe(0); // 0 age + 4 activity - 5 balance, clamped at 0
+    // 0 age + activity capped by age (0.1 / 30 * 40 = 0.1) + 0 balance
+    expect(r.totalScore).toBe(0);
     expect(r.band).toBe("high risk");
   });
 
   it("puts a very old, active, funded wallet in established", () => {
     const r = scoreWallet(
-      makeHistory({ ageDays: 400, transactionCount: 2000, hypeBalance: "25", transactionCountInWindow: 20 }),
+      makeHistory({ ageDays: 400, transactionCount: 2000, activeDays: 150, hypeBalance: "25", transactionCountInWindow: 20 }),
       SCORING_CONFIG,
       NOW,
     );
     expect(r.totalScore).toBe(100);
     expect(r.band).toBe("established");
-    expect(r.confidence).toBe("high");
+    // Never "high" while token outcomes, funding source and sniper signals are missing.
+    expect(r.confidence).toBe("medium");
+    expect(r.limitations.join(" ")).toMatch(/token outcomes, funding source, sniper patterns/);
     expect(r.flags).toHaveLength(0);
   });
 
-  it("scores extreme activity but flags it instead of penalising", () => {
-    const r = scoreWallet(makeHistory({ ageDays: 3, transactionCount: 4900, transactionCountInWindow: 4890 }), SCORING_CONFIG, NOW);
+  it("likely automated: lowers activity confidence and caps the total at the top of caution", () => {
+    // Old, busy, funded wallet that would otherwise be "established".
+    const r = scoreWallet(
+      makeHistory({ ageDays: 400, activeDays: 150, transactionCount: 400_000, transactionCountInWindow: 4000, hypeBalance: "25" }),
+      SCORING_CONFIG,
+      NOW,
+    );
     expect(r.flags.map((f) => f.id)).toContain("likely-automated");
-    expect(r.factors.find((f) => f.id === "activity-volume")?.points).toBe(SCORING_CONFIG.activity.maxPoints);
+    expect(r.totalScore).toBe(bandMax("caution", SCORING_CONFIG));
+    expect(r.band).toBe("caution");
+    expect(r.factors.find((f) => f.id === "activity-volume")?.confidence).toBe("low");
+    expect(r.confidence).toBe("low");
+    const cap = r.factors.find((f) => f.id === "automation-cap");
+    expect(cap?.points).toBeLessThan(0);
   });
 
-  it("every point is traceable: total equals the sum of factor points", () => {
-    const r = scoreWallet(makeHistory(), SCORING_CONFIG, NOW);
-    const sum = r.factors.reduce((a, f) => a + f.points, 0);
-    expect(r.totalScore).toBe(Math.round(sum));
-    for (const f of r.factors) expect(f.reason.length).toBeGreaterThan(0);
+  it("likely automated: a wallet already below the cap loses nothing", () => {
+    const r = scoreWallet(makeHistory({ ageDays: 3, activeDays: 4, transactionCount: 4900, transactionCountInWindow: 4890 }), SCORING_CONFIG, NOW);
+    expect(r.flags.map((f) => f.id)).toContain("likely-automated");
+    expect(r.factors.find((f) => f.id === "automation-cap")?.points).toBe(-0);
+  });
+
+  it("bandMax gives the top of each band", () => {
+    expect(bandMax("caution", SCORING_CONFIG)).toBe(49);
+    expect(bandMax("neutral", SCORING_CONFIG)).toBe(74);
+    expect(bandMax("established", SCORING_CONFIG)).toBe(100);
+  });
+
+  it("every point is traceable: total equals the sum of factor points, with and without the cap", () => {
+    for (const h of [
+      makeHistory(),
+      makeHistory({ ageDays: 400, activeDays: 150, transactionCount: 400_000, transactionCountInWindow: 4000, hypeBalance: "25" }),
+    ]) {
+      const r = scoreWallet(h, SCORING_CONFIG, NOW);
+      const sum = r.factors.reduce((a, f) => a + f.points, 0);
+      expect(r.totalScore).toBe(Math.round(sum));
+      for (const f of r.factors) expect(f.reason.length).toBeGreaterThan(0);
+    }
   });
 
   it("keeps the history's limitations", () => {

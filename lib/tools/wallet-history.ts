@@ -2,6 +2,12 @@ import { formatEther, getAddress, isAddress, type Address } from "viem";
 import { ELYSIUM_CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
 import { bitqueryRequest } from "@/lib/tools/bitquery";
 import { findFirstSentActivity, type FirstSentActivity } from "@/lib/tools/wallet-age";
+import {
+  countActiveDays,
+  estimateActiveDays,
+  type ActiveDays,
+  type ActiveDaysSource,
+} from "@/lib/tools/active-days";
 
 // Wallet history on Elysium, built from:
 //  - ONE Bitquery request (window start/end, first tx, tx count by type, contract creations,
@@ -59,6 +65,17 @@ export type WalletHistory = {
   ageSource: AgeSource;
   /** RPC calls the age lookup made for this request (0 when cached or skipped). */
   ageLookupRpcCalls: number;
+  /**
+   * Distinct UTC days with at least one sent transaction, over the wallet's whole life.
+   * Exact from historical state, or a proven lower bound when source is "estimate". Null if unknown.
+   */
+  activeDays: number | null;
+  activeDaysMin: number | null;
+  activeDaysMax: number | null;
+  /** Calendar UTC days from the first sent transaction's day to today, inclusive. */
+  daysSinceFirstSent: number | null;
+  activeDaysSource: ActiveDaysSource;
+  activeDaysRpcCalls: number;
   /** ISO time of the first transfer (native or token) received inside Bitquery's window, or null. */
   firstIncomingInWindowAt: string | null;
   firstIncomingInWindowTxHash: string | null;
@@ -237,10 +254,15 @@ export async function getWalletHistory(input: string): Promise<WalletHistory> {
   const agePromise: Promise<FirstSentActivity | null> = rpcPromise.then((facts) =>
     facts && !facts.isContract && facts.nonce > 0 ? findFirstSentActivity(address) : null,
   );
-  const [data, rpc, age] = await Promise.all([
+  // Active days need the first sent day; they also run while Bitquery answers.
+  const activeDaysPromise: Promise<ActiveDays | null> = Promise.all([rpcPromise, agePromise]).then(
+    ([facts, a]) => (facts && a?.status === "found" ? countActiveDays(address, a.firstSentAt, facts.nonce) : null),
+  );
+  const [data, rpc, age, activeFromRpc] = await Promise.all([
     bitqueryRequest<WalletHistoryData>(WALLET_HISTORY_QUERY, { addr, limit: MAX_CONTRACTS_LISTED }),
     rpcPromise,
     agePromise,
+    activeDaysPromise,
   ]);
   const evm = data.EVM;
 
@@ -381,6 +403,30 @@ export async function getWalletHistory(input: string): Promise<WalletHistory> {
       "firstSentAt comes from Bitquery's window, not the full chain history, so the wallet may be older than ageDays.",
     );
   }
+  // Active days: exact from the RPC when the age came from historical state, otherwise an estimate.
+  let active: ActiveDays;
+  if (activeFromRpc) {
+    active = activeFromRpc;
+  } else if (firstSentAt) {
+    const days = Math.floor(Date.now() / 86_400_000) - Math.floor(Date.parse(firstSentAt) / 86_400_000) + 1;
+    active = estimateActiveDays(
+      days,
+      transactionCount,
+      "Active days are estimated from age and transaction count because historical state was not used (lower bound used).",
+    );
+  } else {
+    active = {
+      activeDays: null,
+      activeDaysMin: null,
+      activeDaysMax: null,
+      daysSinceFirstSent: null,
+      source: "unavailable",
+      note: null,
+      rpcCalls: 0,
+    };
+  }
+  if (active.note) limitations.push(active.note);
+
   if (rpc && !rpc.isContract && rpc.nonce === 0) {
     limitations.push(
       "This wallet has never sent a transaction (nonce 0), so it has no sent-transaction age. A wallet that only receives funds is only visible through incoming transfers, and only inside Bitquery's window.",
@@ -413,6 +459,12 @@ export async function getWalletHistory(input: string): Promise<WalletHistory> {
     ageDays,
     ageSource,
     ageLookupRpcCalls: age?.rpcCalls ?? 0,
+    activeDays: active.activeDays,
+    activeDaysMin: active.activeDaysMin,
+    activeDaysMax: active.activeDaysMax,
+    daysSinceFirstSent: active.daysSinceFirstSent,
+    activeDaysSource: active.source,
+    activeDaysRpcCalls: active.rpcCalls,
     firstIncomingInWindowAt: firstIn?.Block.Time ?? null,
     firstIncomingInWindowTxHash: firstIn?.Transaction.Hash ?? null,
     incomingTransferCountInWindow: toNumber(evm.inCount[0]?.count),

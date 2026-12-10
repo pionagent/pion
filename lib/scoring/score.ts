@@ -12,24 +12,29 @@ import type { Band, Confidence, Factor, Flag, ScoreResult } from "@/lib/scoring/
 
 // Runs every rule, adds up the points, and maps the total to a band.
 // Deterministic: the same history (and `now`) always gives the same result.
+// Traceable: the total always equals the (rounded) sum of the factors' points, including caps,
+// which appear as their own factors with negative points.
 
 const RANK: Record<Confidence, number> = { unknown: 0, low: 1, medium: 2, high: 3 };
 const worst = (list: Confidence[]): Confidence =>
   list.reduce<Confidence>((acc, c) => (RANK[c] < RANK[acc] ? c : acc), "high");
+const atMost = (c: Confidence, cap: Confidence): Confidence => (RANK[c] > RANK[cap] ? cap : c);
 
 function bandFor(total: number, cfg: ScoringConfig): Band {
   for (const { min, band } of cfg.bands) if (total >= min) return band;
   return "high risk";
 }
 
-/**
- * Overall confidence: the weakest of the factors that carry the score (age, activity, address type).
- * The balance factor is minor, so when it is unknown it only caps confidence at "medium".
- */
-function overallConfidence(core: Factor[], minor: Factor[]): Confidence {
-  let c = worst(core.map((f) => f.confidence));
-  if (minor.some((f) => f.confidence === "unknown") && RANK[c] > RANK.medium) c = "medium";
-  return c;
+/** Highest total that still falls in `band` (one below the next band's minimum), or 100 for the top band. */
+export function bandMax(band: Band, cfg: ScoringConfig): number {
+  const sorted = [...cfg.bands].sort((a, b) => a.min - b.min);
+  const i = sorted.findIndex((b) => b.band === band);
+  if (i < 0) return 100;
+  return i === sorted.length - 1 ? 100 : sorted[i + 1].min - 1;
+}
+
+function missingSignalsNote(cfg: ScoringConfig): string {
+  return `Overall confidence is capped at "${cfg.maxConfidenceWhileMissing}" because signals a launch-creator score needs are not checked yet: ${cfg.missingSignals.join(", ")}. A wallet can look clean on age and activity and still have rugged tokens before.`;
 }
 
 export function scoreWallet(
@@ -62,17 +67,27 @@ export function scoreWallet(
   const activity = activityRule(history, cfg);
   const automation = automationRule(history, cfg, now);
   const balance = balanceRule(history, cfg);
+  const flags: Flag[] = [automation.flag, deployments.flag].filter((f): f is Flag => f !== undefined);
+  const automated = automation.flag?.id === "likely-automated";
+
+  // Effect 1 of "likely automated": activity says less about the person, so its confidence drops.
+  const activityFactor: Factor =
+    automated && RANK[activity.factor.confidence] > RANK[cfg.automation.activityConfidence]
+      ? {
+          ...activity.factor,
+          confidence: cfg.automation.activityConfidence,
+          reason: `${activity.factor.reason} Confidence lowered to "${cfg.automation.activityConfidence}" because the wallet looks automated.`,
+        }
+      : activity.factor;
 
   const factors: Factor[] = [
     addressType.factor,
     age.factor,
-    activity.factor,
+    activityFactor,
     balance.factor,
     automation.factor,
     deployments.factor,
   ];
-  const flags: Flag[] = [automation.flag, deployments.flag].filter((f): f is Flag => f !== undefined);
-  const confidence = overallConfidence([addressType.factor, age.factor, activity.factor], [balance.factor]);
 
   // Age carries half the score. Without it, any total would look like a penalty, so do not give one.
   if (age.factor.confidence === "unknown") {
@@ -92,20 +107,49 @@ export function scoreWallet(
     };
   }
 
-  const sum = factors.reduce((acc, f) => acc + f.points, 0);
+  let sum = factors.reduce((acc, f) => acc + f.points, 0);
+
+  // Effect 2 of "likely automated": the total cannot go above the top of the cap band.
+  if (automated) {
+    const cap = bandMax(cfg.automation.capAtBand, cfg);
+    const reduction = Math.round(sum) > cap ? Math.round((Math.round(sum) - cap) * 10) / 10 : 0;
+    factors.push({
+      id: "automation-cap",
+      label: "Automation cap",
+      points: -reduction,
+      maxPoints: 0,
+      reason:
+        reduction > 0
+          ? `The wallet is flagged "likely automated", so its total is capped at ${cap} (the top of "${cfg.automation.capAtBand}"). ${reduction} points removed.`
+          : `The wallet is flagged "likely automated", so its total is capped at ${cap} (the top of "${cfg.automation.capAtBand}"). It is already below the cap.`,
+      evidence: { capAtBand: cfg.automation.capAtBand, cap, pointsBeforeCap: Math.round(sum) },
+      confidence: automation.factor.confidence,
+    });
+    sum -= reduction;
+  }
+
   const totalScore = Math.max(0, Math.min(100, Math.round(sum)));
   const band = bandFor(totalScore, cfg);
 
+  // Overall confidence: weakest core factor; an unknown balance caps it at medium; missing
+  // launch-creator signals cap it at cfg.maxConfidenceWhileMissing.
+  let confidence = worst([addressType.factor.confidence, age.factor.confidence, activityFactor.confidence]);
+  if (balance.factor.confidence === "unknown") confidence = atMost(confidence, "medium");
+  if (cfg.missingSignals.length > 0) {
+    confidence = atMost(confidence, cfg.maxConfidenceWhileMissing);
+    limitations.push(missingSignalsNote(cfg));
+  }
   if (age.factor.confidence === "low") {
     limitations.push(
       "Age points use a lower bound from Bitquery's window, so this score may understate an older wallet.",
     );
   }
 
-  const top = [...factors]
+  const parts = factors
     .filter((f) => f.maxPoints > 0)
-    .map((f) => `${f.label.toLowerCase()} ${f.points}/${f.maxPoints}`)
-    .join(", ");
+    .map((f) => `${f.label.toLowerCase()} ${f.points}/${f.maxPoints}`);
+  const capFactor = factors.find((f) => f.id === "automation-cap" && f.points < 0);
+  if (capFactor) parts.push(`automation cap ${capFactor.points}`);
   const flagNote = flags.length ? ` Flags: ${flags.map((f) => f.label).join(", ")}.` : "";
 
   return {
@@ -113,7 +157,7 @@ export function scoreWallet(
     totalScore,
     band,
     confidence,
-    summary: `Score ${totalScore}/100 (${band}): ${top}.${flagNote}`,
+    summary: `Score ${totalScore}/100 (${band}): ${parts.join(", ")}.${flagNote}`,
     factors,
     flags,
     limitations,

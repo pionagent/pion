@@ -21,6 +21,11 @@ export type ScoringInput = Pick<
   | "isContract"
   | "hypeBalance"
   | "contractsCreatedCount"
+  | "activeDays"
+  | "activeDaysMin"
+  | "activeDaysMax"
+  | "activeDaysSource"
+  | "daysSinceFirstSent"
   | "dataWindowStart"
   | "dataWindowEnd"
   | "limitations"
@@ -138,53 +143,57 @@ export function walletAgeRule(h: ScoringInput, cfg: ScoringConfig = SCORING_CONF
 }
 
 // ---------------------------------------------------------------------------------------------
-// Activity volume: lifetime sent transactions on a log-like scale, capped.
+// Activity: distinct UTC days with a sent transaction (not raw count), capped by wallet age.
 // ---------------------------------------------------------------------------------------------
 export function activityRule(h: ScoringInput, cfg: ScoringConfig = SCORING_CONFIG): RuleOutput {
-  const { maxPoints, curve } = cfg.activity;
-  const count = h.transactionCount;
+  const { maxPoints, curve, fullActivityAgeDays } = cfg.activity;
+  const days = h.activeDays;
   const evidence = {
-    transactionCount: count,
-    transactionCountSource: h.transactionCountSource,
-    transactionCountInWindow: h.transactionCountInWindow,
+    activeDays: days,
+    activeDaysMin: h.activeDaysMin,
+    activeDaysMax: h.activeDaysMax,
+    activeDaysSource: h.activeDaysSource,
+    daysSinceFirstSent: h.daysSinceFirstSent,
+    transactionCount: h.transactionCount,
+    ageDays: h.ageDays,
   };
-  const base = { id: "activity-volume", label: "Activity volume", maxPoints, evidence };
+  const base = { id: "activity-volume", label: "Activity (active days)", maxPoints, evidence };
 
-  if (!Number.isFinite(count) || count < 0) {
+  if (h.transactionCount === 0 && h.transactionCountSource === "rpc-nonce") {
     return {
-      factor: { ...base, points: 0, confidence: "unknown", reason: "Transaction count is unavailable. No points, and no penalty." },
+      factor: { ...base, points: 0, confidence: "high", reason: "No transactions sent, so no active days and no activity points." },
+    };
+  }
+  if (days === null || h.activeDaysSource === "unavailable") {
+    return {
+      factor: { ...base, points: 0, confidence: "unknown", reason: "Active days are unavailable. No points, and no penalty." },
     };
   }
 
-  const confidence: Confidence = h.transactionCountSource === "rpc-nonce" ? "high" : "low";
-  const sourceNote =
-    h.transactionCountSource === "rpc-nonce"
-      ? "lifetime count from the wallet's nonce"
-      : "only the transactions inside Bitquery's few-day window";
+  const exact = h.activeDaysSource === "rpc-historical-state";
+  const confidence: Confidence = exact ? "high" : "low";
+  const daysText =
+    exact
+      ? `Active on ${days} of ${h.daysSinceFirstSent ?? "?"} UTC days since its first transaction (exact, from the chain's history)`
+      : `Active on at least ${days} UTC day(s)${h.activeDaysMax !== null && h.activeDaysMax !== days ? ` (at most ${h.activeDaysMax})` : ""}; this is an estimate, so the lower bound is used`;
 
-  if (count === 0) {
-    return {
-      factor: {
-        ...base,
-        points: 0,
-        confidence,
-        reason: `No transactions sent (${sourceNote}), so no activity points.`,
-      },
-    };
-  }
+  const fromDays = Math.min(maxPoints, interpolate(curve, days));
+  // Age cap: a young wallet cannot reach full activity points however busy it is.
+  const ageCap = h.ageDays === null ? 0 : maxPoints * Math.min(1, h.ageDays / fullActivityAgeDays);
+  const points = round1(Math.min(fromDays, ageCap));
+  const capped = ageCap < fromDays;
 
-  const points = round1(Math.min(maxPoints, interpolate(curve, count)));
-  const capCount = curve[curve.length - 1][0];
   return {
     factor: {
       ...base,
+      evidence: { ...evidence, pointsFromDays: round1(fromDays), ageCap: round1(ageCap) },
       points,
       confidence,
       reason:
-        `${count} transactions sent (${sourceNote}). ` +
-        (count >= capCount
-          ? `At or past the ${capCount}-transaction cap: more volume earns nothing extra.`
-          : `Points grow quickly for the first transactions and level off toward ${capCount}.`),
+        `${daysText}. Counting days, not transactions, means volume alone cannot be farmed. ` +
+        (capped
+          ? `Capped at ${fmt(round1(ageCap))} because the wallet is only ${fmt(round1(h.ageDays ?? 0))} days old (full activity points need ${fullActivityAgeDays} days of age).`
+          : `${fmt(points)} of ${maxPoints} points.`),
     },
   };
 }
@@ -308,10 +317,10 @@ export function deploymentsRule(h: ScoringInput, cfg: ScoringConfig = SCORING_CO
 }
 
 // ---------------------------------------------------------------------------------------------
-// Native balance: small weight. Near-zero is mildly negative.
+// Native balance: small weight. Near-zero is informational only (0 points, never negative).
 // ---------------------------------------------------------------------------------------------
 export function balanceRule(h: ScoringInput, cfg: ScoringConfig = SCORING_CONFIG): RuleOutput {
-  const { maxPoints, nearZeroHype, nearZeroPoints, curve } = cfg.balance;
+  const { maxPoints, nearZeroHype, curve } = cfg.balance;
   const base = { id: "native-balance", label: "HYPE balance", maxPoints };
   const balance = h.hypeBalance === null ? Number.NaN : Number(h.hypeBalance);
 
@@ -332,10 +341,10 @@ export function balanceRule(h: ScoringInput, cfg: ScoringConfig = SCORING_CONFIG
     return {
       factor: {
         ...base,
-        points: nearZeroPoints,
+        points: 0,
         evidence,
         confidence: "high",
-        reason: `Near-zero balance (${h.hypeBalance} HYPE, below ${nearZeroHype}). Typical of drained or throwaway wallets, so a small penalty.`,
+        reason: `Near-zero balance (${h.hypeBalance} HYPE, below ${nearZeroHype}). Informational only: no points and no penalty, because long-lived wallets are often emptied after use.`,
       },
     };
   }
