@@ -1,5 +1,7 @@
+import path from "node:path";
 import { getAddress, isAddress, type Address } from "viem";
-import { getPublicClient, isRpcConfigured } from "@/lib/chain";
+import { ELYSIUM_CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
+import { cacheDir, JsonChainStore } from "@/lib/tools/json-store";
 
 // Real wallet age from the Elysium RPC's historical state (archive access), independent of
 // Bitquery's short data window.
@@ -11,10 +13,15 @@ import { getPublicClient, isRpcConfigured } from "@/lib/chain";
 //
 // Verified on 2026-12-10: the RPC serves state back to block 1 (2026-10-19). For example
 // 0xbc6c…844a has nonce 8 at block 9,999 and 9 at block 10,000, matching its transaction there.
+//
+// Caching: a found first sent transaction never changes, so it is kept forever in
+// .cache/wallet-first-sent.json (keyed by chain ID and checksummed address) and survives restarts.
+// "Never sent" (nonce 0) can change with the wallet's next transaction, so it is NEVER written to
+// disk: it is only remembered in memory for a few minutes.
 
 /** Overall time budget for one lookup, so a slow RPC cannot hang the API route. */
 const LOOKUP_DEADLINE_MS = 20_000;
-/** A wallet that has never sent may send soon, so that answer is only cached briefly. */
+/** A wallet that has never sent may send soon, so that answer is only cached briefly, in memory. */
 const NEVER_SENT_TTL_MS = 5 * 60_000;
 /** After the RPC reports that historical state is missing, skip lookups for a while. */
 const ARCHIVE_UNAVAILABLE_TTL_MS = 10 * 60_000;
@@ -35,12 +42,38 @@ export type FirstSentActivity =
   | { status: "never-sent"; rpcCalls: number; fromCache: boolean }
   | { status: "unavailable"; reason: string; rpcCalls: number; fromCache: boolean };
 
-type Stored =
-  | { status: "found"; firstSentBlock: number; firstSentTxHash: string | null; firstSentAt: string }
-  | { status: "never-sent"; expiresAt: number };
+/** What is persisted for a wallet whose first sent transaction was found. */
+export type FirstSentRecord = { firstSentBlock: number; firstSentTxHash: string | null; firstSentAt: string };
 
-// In-memory, per server process. Lost on restart (and on hot reload in dev), which is fine.
-const cache = new Map<string, Stored>();
+function isFirstSentRecord(v: unknown): v is FirstSentRecord {
+  if (typeof v !== "object" || v === null) return false;
+  const r = v as Record<string, unknown>;
+  return (
+    typeof r.firstSentBlock === "number" &&
+    Number.isInteger(r.firstSentBlock) &&
+    r.firstSentBlock >= 0 &&
+    (r.firstSentTxHash === null || (typeof r.firstSentTxHash === "string" && /^0x[0-9a-fA-F]{64}$/.test(r.firstSentTxHash))) &&
+    typeof r.firstSentAt === "string" &&
+    Number.isFinite(Date.parse(r.firstSentAt))
+  );
+}
+
+/** Only checksummed addresses are keys, so one wallet can never have two entries. */
+const isChecksummedAddress = (k: string): boolean => isAddress(k) && getAddress(k) === k;
+
+export const WALLET_FIRST_SENT_FILE = path.join(cacheDir(), "wallet-first-sent.json");
+
+/** Loaded from disk once, when this module is first imported by the server. */
+const firstSentStore = new JsonChainStore<FirstSentRecord>({
+  filePath: WALLET_FIRST_SENT_FILE,
+  chainId: ELYSIUM_CHAIN_ID,
+  label: "Wallet first-sent cache",
+  isKey: isChecksummedAddress,
+  isValue: isFirstSentRecord,
+});
+
+// In memory only: "never sent" answers, keyed by checksummed address, with an expiry time.
+const neverSentUntil = new Map<string, number>();
 const inFlight = new Map<string, Promise<FirstSentActivity>>();
 let archiveUnavailableUntil = 0;
 
@@ -68,20 +101,12 @@ function ageDaysSince(iso: string): number {
   return Math.round(((Date.now() - Date.parse(iso)) / 86_400_000) * 100) / 100;
 }
 
-function remember(key: string, value: Stored) {
-  if (cache.size >= MAX_CACHE_ENTRIES) {
-    const oldest = cache.keys().next().value;
-    if (oldest !== undefined) cache.delete(oldest);
+function rememberNeverSent(key: string) {
+  if (neverSentUntil.size >= MAX_CACHE_ENTRIES) {
+    const oldest = neverSentUntil.keys().next().value;
+    if (oldest !== undefined) neverSentUntil.delete(oldest);
   }
-  cache.set(key, value);
-}
-
-function fromStored(value: Stored): FirstSentActivity | null {
-  if (value.status === "found") {
-    return { ...value, ageDays: ageDaysSince(value.firstSentAt), rpcCalls: 0, fromCache: true };
-  }
-  if (value.expiresAt > Date.now()) return { status: "never-sent", rpcCalls: 0, fromCache: true };
-  return null;
+  neverSentUntil.set(key, Date.now() + NEVER_SENT_TTL_MS);
 }
 
 class DeadlineError extends Error {
@@ -159,6 +184,20 @@ export async function findFirstSentActivity(input: string): Promise<FirstSentAct
   if (!isAddress(input, { strict: false })) {
     return { status: "unavailable", reason: "Invalid address.", rpcCalls: 0, fromCache: false };
   }
+  const address = getAddress(input);
+  const key: string = address; // checksummed
+
+  // A found first sent transaction is permanent, so the cache answers even without the RPC.
+  const stored = firstSentStore.get(key);
+  if (stored) {
+    return { status: "found", ...stored, ageDays: ageDaysSince(stored.firstSentAt), rpcCalls: 0, fromCache: true };
+  }
+  const neverSent = neverSentUntil.get(key);
+  if (neverSent !== undefined) {
+    if (neverSent > Date.now()) return { status: "never-sent", rpcCalls: 0, fromCache: true };
+    neverSentUntil.delete(key);
+  }
+
   if (!isRpcConfigured) {
     return { status: "unavailable", reason: "ELYSIUM_RPC_URL is not set.", rpcCalls: 0, fromCache: false };
   }
@@ -171,31 +210,23 @@ export async function findFirstSentActivity(input: string): Promise<FirstSentAct
     };
   }
 
-  const address = getAddress(input);
-  const key = address.toLowerCase();
-
-  const stored = cache.get(key);
-  if (stored) {
-    const hit = fromStored(stored);
-    if (hit) return hit;
-    cache.delete(key);
-  }
-
   // Two requests for the same wallet at the same time share one search.
   const pending = inFlight.get(key);
   if (pending) return pending;
 
   const job = search(address)
-    .then((result) => {
+    .then(async (result) => {
       if (result.status === "found") {
-        remember(key, {
-          status: "found",
+        // Permanent fact: keep it in memory and on disk. flush() never throws.
+        firstSentStore.set(key, {
           firstSentBlock: result.firstSentBlock,
           firstSentTxHash: result.firstSentTxHash,
           firstSentAt: result.firstSentAt,
         });
+        await firstSentStore.flush();
       } else if (result.status === "never-sent") {
-        remember(key, { status: "never-sent", expiresAt: Date.now() + NEVER_SENT_TTL_MS });
+        // Can change at any time: memory only, short expiry, never written to disk.
+        rememberNeverSent(key);
       }
       return result;
     })
