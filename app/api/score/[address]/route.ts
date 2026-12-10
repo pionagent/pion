@@ -1,0 +1,20 @@
+import { connection } from "next/server";
+import { walletErrorResponse } from "@/lib/api/errors";
+import { scoreWallet } from "@/lib/scoring/score";
+import { getWalletHistory } from "@/lib/tools/wallet-history";
+
+// GET /api/score/:address
+// Deterministic, rule-based reputation score for an Elysium wallet. No AI model is involved:
+// every point comes from a named rule in lib/scoring/rules.ts with thresholds in lib/scoring/config.ts.
+
+export async function GET(_request: Request, { params }: { params: Promise<{ address: string }> }) {
+  await connection();
+  const { address } = await params;
+
+  try {
+    const history = await getWalletHistory(decodeURIComponent(address));
+    return Response.json({ ok: true, ...scoreWallet(history) });
+  } catch (err) {
+    return walletErrorResponse(err, "wallet score");
+  }
+}
