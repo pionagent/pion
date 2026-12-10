@@ -16,16 +16,30 @@ import {
   type LaunchRecord,
   type NotALaunch,
 } from "@/lib/tools/launch-parse";
-import { LAUNCHPADS, LAUNCHPADS_NOT_CHECKED, MULTICALL3, UNISWAP_V4, ZERO_ADDRESS, type Launchpad } from "@/lib/tools/launchpads";
+import {
+  classifyPath,
+  DIRECT_PAGE_LIMIT,
+  findFromThisAddress,
+  findSignedByThisAddress,
+  INDEX_LAG,
+  mergeFound,
+  PATH_INFO,
+  SIGNED_SCAN_PAGE_LIMIT,
+  type CreatorDefinition,
+  type DiscoveryPath,
+  type FoundLaunchTx,
+  type SignedPathCoverage,
+} from "@/lib/tools/launch-discovery";
+import { LAUNCHPADS, LAUNCHPADS_NOT_CHECKED, MULTICALL3, UNISWAP_V4, ZERO_ADDRESS } from "@/lib/tools/launchpads";
 import { safeRpcReason } from "@/lib/tools/rpc-errors";
 import { parseAddress } from "@/lib/tools/wallet-history";
 
 // Token launches created by a wallet, with basic outcome data. Read-only; RPC only.
 //
-// Discovery (full history, no Bitquery): our RPC provider (Alchemy) indexes every transaction by sender
-// and recipient (alchemy_getAssetTransfers). Every Montra launch is a transaction from the creator to the
-// Montra launcher that carries HYPE, so one indexed query lists them all. eth_getLogs cannot be used:
-// the free plan allows only 10 blocks per call (~2.2M calls for the whole chain).
+// Discovery (full history, no Bitquery): see launch-discovery.ts. Every Montra launch sends HYPE to the
+// launcher, so the provider's transfer index (alchemy_getAssetTransfers) finds launches the wallet sent or
+// called itself, and launches it signed that reached the launcher through a contract or EIP-7702 wallet.
+// eth_getLogs cannot be used: the free plan allows only 10 blocks per call (~2.2M calls for the whole chain).
 //
 // Details: the launch transaction's receipt (Initialize, mint, first buy), cached on disk forever.
 // Live data: one batched Multicall3 read for current pool prices, creator balances and token metadata,
@@ -34,8 +48,6 @@ import { parseAddress } from "@/lib/tools/wallet-history";
 /** Launch receipts read per request; more are listed as pending and the result is marked partial. */
 const MAX_NEW_RECEIPTS = 150;
 const RECEIPT_CONCURRENCY = 8;
-/** Discovery pages of 1,000 transactions per launchpad. */
-const MAX_DISCOVERY_PAGES = 5;
 /** Holder concentration is rebuilt from transfers for the newest N launches only. */
 const HOLDER_LAUNCH_LIMIT = 5;
 /** ...and only when the token has at most this many transfer pages of 1,000. */
@@ -72,7 +84,10 @@ function isCacheEntry(v: unknown): v is CacheEntry {
   return (
     strings.every((k) => typeof e[k] === "string") &&
     numbers.every((k) => typeof e[k] === "number") &&
-    typeof e.tokenIsCurrency0 === "boolean"
+    typeof e.tokenIsCurrency0 === "boolean" &&
+    (e.launcherCaller === undefined || (typeof e.launcherCaller === "string" && isChecksummed(e.launcherCaller))) &&
+    (e.callerReceivedRaw === undefined || typeof e.callerReceivedRaw === "string") &&
+    (e.launchSwapsQuoteRaw === undefined || typeof e.launchSwapsQuoteRaw === "string")
   );
 }
 
@@ -115,6 +130,18 @@ export type LaunchInfo = {
   source: "rpc-full-history";
   /** Wallet that sent the launch transaction (equals the requested address for direct launches). */
   txFrom: Address;
+  /** How this launch was found, and which address counts as its creator. */
+  discovery: {
+    path: DiscoveryPath;
+    creatorDefinition: CreatorDefinition;
+    description: string;
+    /** Wallet that signed the launch transaction. */
+    signer: Address;
+    /** Address that sent HYPE to the launcher (the signer for direct launches). */
+    launcherCaller: Address;
+    /** Tokens the other of the two (signer or caller) received in the launch transaction, when they differ. */
+    otherAddressFirstBuy: { address: Address; tokens: string; shareOfSupplyPct: number | null } | null;
+  };
   /** Total supply minted at launch (token units). */
   supply: string;
   creatorFirstBuy: { tokens: string; quoteSpent: string; quoteSymbol: string; shareOfSupplyPct: number | null } | null;
@@ -154,6 +181,12 @@ export type LaunchesResult = {
     /** Bitquery is not used: its window is a few days and the full RPC index already covers it. */
     bitqueryWindowUsed: false;
     launchTransactionsFound: number;
+    /** Discovery paths checked, and whether each read everything it needed. */
+    discoveryPaths: {
+      fromThisAddress: { complete: boolean; description: string };
+      signedByThisAddress: SignedPathCoverage & { description: string };
+    };
+    launchesByPath: Partial<Record<DiscoveryPath, number>>;
     launchesDetailed: number;
     launchesPending: number;
   };
@@ -284,38 +317,35 @@ export async function findLaunchesByCreator(input: string): Promise<LaunchesResu
   const ctx: Ctx = { calls: 0 };
   const limitations: string[] = [];
 
-  // 1. Discovery: transactions from the wallet to each launcher (external and internal), full history.
-  type Found = { pad: Launchpad; hash: string; timestamp: string | null };
-  const found: Found[] = [];
-  let discoveryTruncated = false;
+  // 1. Discovery (full history): transfers from this address into the launcher, and launch transactions this
+  // address signed that reached the launcher through another address. Duplicates are merged by hash.
+  let direct: { found: FoundLaunchTx[]; truncated: boolean };
   try {
-    for (const pad of LAUNCHPADS) {
-      const res = await getAssetTransfers(
-        ctx,
-        { fromAddress: address, toAddress: pad.launcher, category: ["external", "internal"] },
-        MAX_DISCOVERY_PAGES,
-      );
-      discoveryTruncated ||= res.truncated;
-      const seen = new Set<string>();
-      for (const t of res.transfers) {
-        const hash = t.hash.toLowerCase();
-        if (seen.has(hash)) continue;
-        seen.add(hash);
-        found.push({ pad, hash, timestamp: t.metadata?.blockTimestamp?.replace(".000Z", "Z") ?? null });
-      }
-    }
+    direct = await findFromThisAddress(ctx, address);
   } catch (err) {
     throw new LaunchDataError(`Could not list the wallet's launch transactions from the RPC: ${safeRpcReason(err)}`);
   }
+  const signed = await findSignedByThisAddress(ctx, address);
+  const found = mergeFound(direct.found, signed.found);
+  const discoveryTruncated = direct.truncated;
+
+  // Receipts are parsed for the signer and, when another address called the launcher, for that caller too.
+  const needsRead = (f: FoundLaunchTx) => {
+    const e = receiptStore.get(f.hash);
+    if (!e) return true;
+    if (e.kind !== "launch") return false;
+    const caller = f.via === "signed-by-this-address" || f.transferKind === "internal" ? f.caller : e.txFrom;
+    return caller !== e.txFrom && e.launcherCaller !== caller;
+  };
 
   // 2. Launch details from receipts (cached forever), within a per-request budget.
-  const uncached = found.filter((f) => !receiptStore.get(f.hash));
+  const uncached = found.filter(needsRead);
   const toRead = uncached.slice(0, MAX_NEW_RECEIPTS);
   const pending = uncached.slice(MAX_NEW_RECEIPTS).map((f) => f.hash);
   try {
     await mapLimit(toRead, RECEIPT_CONCURRENCY, async (f) => {
       const receipt = await readReceipt(ctx, f.hash);
-      receiptStore.set(f.hash, parseLaunchReceipt(receipt, f.pad, address));
+      receiptStore.set(f.hash, parseLaunchReceipt(receipt, f.pad, getAddress(receipt.from), f.caller));
     });
   } catch (err) {
     await receiptStore.flush();
@@ -323,13 +353,14 @@ export async function findLaunchesByCreator(input: string): Promise<LaunchesResu
   }
   await receiptStore.flush();
 
-  const records: (LaunchRecord & { timestamp: string | null; padName: string })[] = [];
+  const records: (LaunchRecord & { timestamp: string | null; padName: string; found: FoundLaunchTx; path: DiscoveryPath })[] = [];
   let notLaunches = 0;
   for (const f of found) {
     const entry = receiptStore.get(f.hash);
-    if (!entry) continue;
-    if (entry.kind === "launch") records.push({ ...entry, timestamp: f.timestamp, padName: f.pad.name });
-    else notLaunches++;
+    if (!entry || (entry.kind === "launch" && pending.includes(f.hash))) continue;
+    if (entry.kind === "launch") {
+      records.push({ ...entry, timestamp: f.timestamp, padName: f.pad.name, found: f, path: classifyPath(f, entry.txFrom, address) });
+    } else notLaunches++;
   }
   records.sort((a, b) => b.blockNumber - a.blockNumber);
 
@@ -432,7 +463,15 @@ export async function findLaunchesByCreator(input: string): Promise<LaunchesResu
     const meta = metaStore.get(r.token);
     const decimals = meta?.decimals ?? 18;
     const supply = BigInt(r.mintedSupplyRaw);
-    const firstBuy = BigInt(r.creatorFirstBuyTokensRaw);
+    const info = PATH_INFO[r.path];
+    const caller = r.found.via === "signed-by-this-address" || r.found.transferKind === "internal" ? r.found.caller : r.txFrom;
+    const signerTokens = BigInt(r.creatorFirstBuyTokensRaw);
+    const callerTokens = caller !== r.txFrom && r.callerReceivedRaw !== undefined ? BigInt(r.callerReceivedRaw) : BigInt(0);
+    // The creator is the caller only for "called-by-this-address"; otherwise the signer.
+    const creatorIsCaller = info.creatorDefinition === "caller";
+    const firstBuy = creatorIsCaller ? callerTokens : signerTokens;
+    const quoteRaw = creatorIsCaller ? BigInt(r.launchSwapsQuoteRaw ?? "0") : BigInt(r.creatorFirstBuyQuoteRaw);
+    const other = caller === r.txFrom ? null : creatorIsCaller ? { address: r.txFrom, raw: signerTokens } : { address: caller, raw: callerTokens };
     const quoteSymbol = quoteSymbolOf(r.quoteCurrency);
     const quoteDecimals = r.quoteCurrency === ZERO_ADDRESS ? HYPE_DECIMALS : 18;
 
@@ -461,12 +500,20 @@ export async function findLaunchesByCreator(input: string): Promise<LaunchesResu
       poolId: r.poolId,
       source: "rpc-full-history",
       txFrom: r.txFrom,
+      discovery: {
+        path: r.path,
+        creatorDefinition: info.creatorDefinition,
+        description: info.description,
+        signer: r.txFrom,
+        launcherCaller: caller,
+        otherAddressFirstBuy: other ? { address: other.address, tokens: fmtUnits(other.raw, decimals), shareOfSupplyPct: sharePct(other.raw, supply) } : null,
+      },
       supply: fmtUnits(supply, decimals),
       creatorFirstBuy:
         firstBuy > BigInt(0)
           ? {
               tokens: fmtUnits(firstBuy, decimals),
-              quoteSpent: fmtUnits(BigInt(r.creatorFirstBuyQuoteRaw), quoteDecimals),
+              quoteSpent: fmtUnits(quoteRaw, quoteDecimals),
               quoteSymbol,
               shareOfSupplyPct: sharePct(firstBuy, supply),
             }
@@ -490,13 +537,27 @@ export async function findLaunchesByCreator(input: string): Promise<LaunchesResu
   });
 
   // Coverage and limitations: never present a partial list as complete.
-  const complete = !discoveryTruncated && pending.length === 0;
+  const sc = signed.coverage;
+  const complete = !discoveryTruncated && pending.length === 0 && sc.complete;
+  const byPath: Partial<Record<DiscoveryPath, number>> = {};
+  for (const r of records) byPath[r.path] = (byPath[r.path] ?? 0) + 1;
   limitations.unshift(
     `Only ${LAUNCHPADS.map((p) => p.name).join(", ")} is checked. Launches on other Elysium launchpads (${LAUNCHPADS_NOT_CHECKED.join(", ")}) are not included, so this is not the wallet's complete launch history.`,
-    "Launches are found from the wallet's own transactions to the launchpad (full chain history). A launch made through another contract, such as a smart-contract wallet or a third-party router that the wallet called, is not found.",
+    "Two discovery paths are checked over full chain history: (1) HYPE sent into the launcher by this address, directly or as a contract or EIP-7702 wallet; (2) launch transactions this address signed in which another address (a contract or an EIP-7702 wallet) called the launcher. Each launch shows its path and whether the creator is the signer or the caller.",
+    "Still not found: launches where this address neither signed the transaction nor called the launcher. Examples: a relayer or launch service signs for a user who is named only in call data, or another wallet of the same person signs (each wallet is checked on its own).",
+    "For launches signed through another address, the signer is treated as the creator. The address that called the launcher is shown with the tokens it received; it may be controlled by someone else (for example when the signer only paid the fee for an EIP-7702 wallet).",
   );
   if (discoveryTruncated) {
-    limitations.push(`The wallet has more than ${MAX_DISCOVERY_PAGES * 1000} launchpad transactions; only the first ${MAX_DISCOVERY_PAGES * 1000} were read. The list is partial.`);
+    limitations.push(`The wallet has more than ${DIRECT_PAGE_LIMIT} transfers into the launchpad; only the first ${DIRECT_PAGE_LIMIT} were read. The list is partial.`);
+  }
+  if (sc.error) {
+    limitations.push(`${sc.error} The list is partial.`);
+  } else if (!sc.complete) {
+    limitations.push(
+      `Launches signed through a contract were checked through block ${sc.scannedThroughBlock} only (at most ${SIGNED_SCAN_PAGE_LIMIT} signed transactions per request). The list is partial; call again to continue.`,
+    );
+  } else {
+    limitations.push(`Launches made through a contract in the last ~${INDEX_LAG} blocks (a few seconds) may only appear on the next request.`);
   }
   if (pending.length > 0) {
     limitations.push(
@@ -507,7 +568,7 @@ export async function findLaunchesByCreator(input: string): Promise<LaunchesResu
     limitations.push(`${notLaunches} transaction(s) to the launchpad were not launches (failed, or no pool created) and are excluded.`);
   }
   limitations.push(
-    "Share of supply uses the amount minted at launch. price.atLaunch is the pool's starting price before the creator's first buy; prices are in HYPE per token, not USD.",
+    "Share of supply uses the amount minted at launch. price.atLaunch is the pool's starting price before the creator's first buy; prices are in HYPE per token, not USD. For launches made through another address, quoteSpent is the total of all pool swaps in the launch transaction.",
     "creatorAfterLaunch counts transfers to the PoolManager, Uniswap routers or the launcher as sells. Tokens moved to another wallet (movedOutTokens) may be sold from there and are not followed.",
     "Bitquery is not used here: its data covers only a few recent days, and the RPC index already covers full history.",
   );
@@ -523,6 +584,11 @@ export async function findLaunchesByCreator(input: string): Promise<LaunchesResu
       source: "rpc-full-history",
       bitqueryWindowUsed: false,
       launchTransactionsFound: found.length,
+      discoveryPaths: {
+        fromThisAddress: { complete: !discoveryTruncated, description: "HYPE sent into the launcher by this address (external or internal transfer)" },
+        signedByThisAddress: { ...sc, description: "launch transactions signed by this address in which another address called the launcher" },
+      },
+      launchesByPath: byPath,
       launchesDetailed: records.length,
       launchesPending: pending.length,
     },

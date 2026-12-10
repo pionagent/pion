@@ -36,6 +36,14 @@ export type LaunchRecord = {
   creatorFirstBuyTokensRaw: string;
   /** Quote currency the launch's swap took in (raw units), or "0" when there was no first buy. */
   creatorFirstBuyQuoteRaw: string;
+  /**
+   * Set when a contract or EIP-7702 wallet other than the signer called the launcher: that address, and the
+   * tokens it received in the launch transaction (raw units). Absent in records cached before Stage 8.
+   */
+  launcherCaller?: Address;
+  callerReceivedRaw?: string;
+  /** Quote currency taken in by all pool swaps of the launch transaction (set together with launcherCaller). */
+  launchSwapsQuoteRaw?: string;
 };
 
 export type NotALaunch = { kind: "not-launch"; txHash: string; reason: string };
@@ -44,11 +52,13 @@ const topicAddress = (topic: string): Address => getAddress(`0x${topic.slice(26)
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 
 /**
- * Reads a launch from a transaction receipt. `creator` is the wallet whose launches are being listed.
+ * Reads a launch from a transaction receipt. `creator` is the wallet whose tokens count as the first buy
+ * (the transaction signer). `caller`, when given and different, is the address that called the launcher
+ * (a contract or EIP-7702 wallet); the tokens it received are recorded separately.
  * Returns NotALaunch (with a reason) for failed transactions or transactions without the launchpad's
  * Initialize event.
  */
-export function parseLaunchReceipt(receipt: LaunchReceipt, pad: Launchpad, creator: Address): LaunchRecord | NotALaunch {
+export function parseLaunchReceipt(receipt: LaunchReceipt, pad: Launchpad, creator: Address, caller?: Address): LaunchRecord | NotALaunch {
   const txHash = receipt.transactionHash;
   if (receipt.status !== "success") return { kind: "not-launch", txHash, reason: "transaction failed" };
 
@@ -74,11 +84,14 @@ export function parseLaunchReceipt(receipt: LaunchReceipt, pad: Launchpad, creat
 
     let mintedSupply = BigInt(0);
     let creatorReceived = BigInt(0);
+    let callerReceived = BigInt(0);
+    const trackCaller = caller !== undefined && !same(caller, creator);
     for (const l of receipt.logs) {
       if (!same(l.address, token) || l.topics[0] !== TOPICS.erc20Transfer || l.topics.length < 3) continue;
       const amount = BigInt(l.data);
       if (same(topicAddress(l.topics[1]), ZERO_ADDRESS)) mintedSupply += amount;
       if (same(topicAddress(l.topics[2]), creator)) creatorReceived += amount;
+      if (trackCaller && same(topicAddress(l.topics[2]), caller)) callerReceived += amount;
     }
 
     // The first buy's cost: the quote side of the pool's Swap event in this tx (absolute value).
@@ -107,6 +120,9 @@ export function parseLaunchReceipt(receipt: LaunchReceipt, pad: Launchpad, creat
       mintedSupplyRaw: mintedSupply.toString(),
       creatorFirstBuyTokensRaw: creatorReceived.toString(),
       creatorFirstBuyQuoteRaw: creatorReceived > BigInt(0) ? quoteIn.toString() : "0",
+      ...(trackCaller
+        ? { launcherCaller: getAddress(caller), callerReceivedRaw: callerReceived.toString(), launchSwapsQuoteRaw: quoteIn.toString() }
+        : {}),
     };
   }
   return { kind: "not-launch", txHash, reason: `no Initialize event with the ${pad.name} hook` };
