@@ -42,7 +42,10 @@ export class JsonChainStore<V> {
   private tempCounter = 0;
   private readonly warn: (message: string) => void;
 
-  constructor(private readonly opts: JsonStoreOptions<V>) {
+  private readonly opts: JsonStoreOptions<V>;
+
+  constructor(opts: JsonStoreOptions<V>) {
+    this.opts = opts;
     this.warn = opts.warn ?? ((m) => console.warn(m));
     let text: string;
     try {

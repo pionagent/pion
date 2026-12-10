@@ -331,6 +331,19 @@ export async function findSignedByThisAddress(ctx: Ctx, wallet: Address): Promis
   }
 }
 
+/**
+ * Every launch on the chain that reached a launcher through an internal call (the cached index, brought up
+ * to date). Used by the base-rate survey script. Throws on RPC failure.
+ */
+export async function launcherInternalCalls(ctx: Ctx): Promise<{ pad: Launchpad; txHash: string; caller: Address; block: number; timestamp: string | null }[]> {
+  const out: { pad: Launchpad; txHash: string; caller: Address; block: number; timestamp: string | null }[] = [];
+  for (const pad of LAUNCHPADS) {
+    const { index } = await refreshIndex(ctx, pad);
+    for (const [txHash, caller, block, timestamp] of index.calls) out.push({ pad, txHash, caller: getAddress(caller), block, timestamp });
+  }
+  return out;
+}
+
 export const SIGNED_SCAN_PAGE_LIMIT = MAX_SIGNED_PAGES * 1000;
 export const DIRECT_PAGE_LIMIT = DIRECT_PAGES * 1000;
 export const INDEX_LAG = INDEX_LAG_BLOCKS;

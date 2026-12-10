@@ -56,8 +56,10 @@ const MAX_FANOUT_LOOKUPS = 10;
 
 export class EarlyBuyersError extends Error {
   /** HTTP status for the API: 400 bad request, 404 not a launch, 502 RPC failure, 503 not configured. */
-  constructor(message: string, readonly status: 400 | 404 | 502 | 503 = 502) {
+  readonly status: 400 | 404 | 502 | 503;
+  constructor(message: string, status: 400 | 404 | 502 | 503 = 502) {
     super(message);
+    this.status = status;
     this.name = "EarlyBuyersError";
   }
 }
