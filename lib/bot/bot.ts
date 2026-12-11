@@ -1,0 +1,182 @@
+import type { CheckOutcome } from "@/lib/bot/check";
+import { isAllowed, parseMessage, splitMessage, type RateLimiter } from "@/lib/bot/input";
+import { formatReport } from "@/lib/bot/report";
+import { plural } from "@/lib/plural";
+import { safeErrorText } from "@/lib/bot/safe-error";
+import { TelegramError, type TelegramClient, type TelegramUpdate } from "@/lib/bot/telegram";
+import { BOT_TEXT } from "@/lib/bot/texts";
+import { shortenAddress } from "@/lib/ui/format";
+
+// Update handling and the long-polling loop. Logs never contain message text, user IDs, chat IDs or the
+// token: only what happened and secret-free error reasons.
+
+export type Logger = (line: string) => void;
+
+export type HandlerDeps = {
+  client: TelegramClient;
+  allowed: ReadonlySet<number>;
+  limiter: RateLimiter;
+  checksPerMinute: number;
+  runCheck: (address: string) => Promise<CheckOutcome>;
+  log: Logger;
+  /** Secrets to strip from any error text (the bot token). */
+  secrets?: readonly string[];
+  now?: () => number;
+};
+
+/** Handles one update. Never throws: one failed check must not stop the loop. */
+export function createHandler(deps: HandlerDeps): (update: TelegramUpdate) => Promise<void> {
+  const running = new Set<number>(); // users with a check in progress
+  const safe = (err: unknown) => safeErrorText(err, deps.secrets);
+
+  const reply = async (chatId: number, text: string) => {
+    for (const part of splitMessage(text)) await deps.client.sendMessage(chatId, part);
+  };
+
+  return async (update) => {
+    const msg = update.message;
+    if (!msg || typeof msg.text !== "string" || !msg.from || msg.from.is_bot) return;
+    const chatId = msg.chat.id;
+    const userId = msg.from.id;
+    try {
+      if (!isAllowed(deps.allowed, userId)) {
+        deps.log("Refused a message from a user who is not on the allowlist.");
+        await deps.client.sendMessage(chatId, BOT_TEXT.private);
+        return;
+      }
+      const parsed = parseMessage(msg.text);
+      if (parsed.kind === "help") return void (await reply(chatId, BOT_TEXT.help));
+      if (parsed.kind === "check-missing-address") return void (await reply(chatId, BOT_TEXT.checkMissingAddress));
+      if (parsed.kind === "invalid-address") return void (await reply(chatId, BOT_TEXT.invalidAddress));
+      if (parsed.kind === "unknown") return void (await reply(chatId, BOT_TEXT.unknown));
+
+      if (running.has(userId)) return void (await reply(chatId, BOT_TEXT.busy));
+      const slot = deps.limiter.take(userId, deps.now?.());
+      if (!slot.ok) return void (await reply(chatId, BOT_TEXT.rateLimited(deps.checksPerMinute, slot.retryInSeconds)));
+
+      running.add(userId);
+      try {
+        const checking = await deps.client.sendMessage(chatId, BOT_TEXT.checking(shortenAddress(parsed.address)));
+        deps.log("Check started.");
+        let text: string;
+        try {
+          const outcome = await deps.runCheck(parsed.address);
+          text = formatReport(outcome);
+          const states = [outcome.wallet, outcome.funding, outcome.launches, outcome.behavior].map((p) => p.state);
+          deps.log(`Check finished in ${(outcome.totalMs / 1000).toFixed(1)} s (${states.join(", ")}).`);
+        } catch (err) {
+          deps.log(`Check failed: ${safe(err)}`);
+          text = BOT_TEXT.failed(safe(err));
+        }
+        const [first, ...more] = splitMessage(text);
+        try {
+          await deps.client.editMessageText(chatId, checking.message_id, first);
+        } catch (err) {
+          deps.log(`Could not edit the "Checking..." message, sending a new one: ${safe(err)}`);
+          await deps.client.sendMessage(chatId, first);
+        }
+        for (const part of more) await deps.client.sendMessage(chatId, part);
+      } finally {
+        running.delete(userId);
+      }
+    } catch (err) {
+      deps.log(`Could not answer a message: ${safe(err)}`);
+    }
+  };
+}
+
+export type LoopDeps = {
+  client: TelegramClient;
+  handle: (update: TelegramUpdate) => Promise<void>;
+  log: Logger;
+  signal: AbortSignal;
+  secrets?: readonly string[];
+  /** Abortable wait (tests pass a fake). */
+  sleep?: (ms: number, signal: AbortSignal) => Promise<void>;
+  pollTimeoutSeconds?: number;
+  /** How long shutdown waits for checks in progress. */
+  drainMs?: number;
+};
+
+export function abortableSleep(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    if (signal.aborted) return resolve();
+    const t = setTimeout(done, ms);
+    function done() {
+      clearTimeout(t);
+      signal.removeEventListener("abort", done);
+      resolve();
+    }
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
+
+/**
+ * Long-polls getUpdates until `signal` aborts. Network drops back off 1, 2, 4 ... 60 s; 429 waits
+ * retry_after; 409 (another poller or a webhook) waits 30 s; a rejected token stops the loop.
+ * Returns "stopped" on a clean shutdown and "fatal" when the token was rejected.
+ */
+export async function pollLoop(deps: LoopDeps): Promise<"stopped" | "fatal"> {
+  const sleep = deps.sleep ?? abortableSleep;
+  const pollTimeout = deps.pollTimeoutSeconds ?? 30;
+  const inflight = new Set<Promise<void>>();
+  let offset = 0;
+  let failures = 0;
+  let result: "stopped" | "fatal" = "stopped";
+
+  while (!deps.signal.aborted) {
+    let updates: TelegramUpdate[];
+    try {
+      updates = await deps.client.getUpdates({ offset, timeout: pollTimeout }, deps.signal);
+      failures = 0;
+    } catch (err) {
+      if (deps.signal.aborted) break;
+      const reason = safeErrorText(err, deps.secrets);
+      if (err instanceof TelegramError && err.kind === "unauthorized") {
+        deps.log("Telegram rejected the bot token (401/404). Check TELEGRAM_BOT_TOKEN in .env.local. Stopping.");
+        result = "fatal";
+        break;
+      }
+      if (err instanceof TelegramError && err.kind === "rate-limit") {
+        const s = Math.min(60, Math.max(1, err.retryAfter ?? 5));
+        deps.log(`Telegram asked to slow down; waiting ${s} s.`);
+        await sleep(s * 1000, deps.signal);
+        continue;
+      }
+      if (err instanceof TelegramError && err.kind === "conflict") {
+        deps.log("Telegram reports a conflict: another copy of this bot is polling, or a webhook is set. Waiting 30 s.");
+        await sleep(30_000, deps.signal);
+        continue;
+      }
+      failures++;
+      const wait = Math.min(60, 2 ** (failures - 1));
+      deps.log(`Polling failed (${reason}); retrying in ${wait} s.`);
+      await sleep(wait * 1000, deps.signal);
+      continue;
+    }
+    for (const u of updates) {
+      offset = Math.max(offset, u.update_id + 1);
+      const p: Promise<void> = deps
+        .handle(u)
+        .catch((err) => deps.log(`Handler error: ${safeErrorText(err, deps.secrets)}`))
+        .finally(() => inflight.delete(p));
+      inflight.add(p);
+    }
+  }
+
+  // Confirm the updates already received, so a restart does not answer them twice.
+  if (offset > 0 && result === "stopped") {
+    try {
+      await deps.client.getUpdates({ offset, timeout: 0 });
+    } catch {
+      /* best effort */
+    }
+  }
+  if (inflight.size) {
+    deps.log(`Waiting up to ${Math.round((deps.drainMs ?? 5000) / 1000)} s for ${plural(inflight.size, "check")} in progress.`);
+    const drain = new AbortController();
+    await Promise.race([Promise.allSettled([...inflight]), sleep(deps.drainMs ?? 5000, drain.signal)]);
+    drain.abort();
+  }
+  return result;
+}

@@ -64,6 +64,23 @@ npm.cmd test
 the uppercase drive path, which avoids a test-runner startup error in VS Code terminals. Type checks and lint:
 `npx tsc --noEmit` and `npx eslint .`.
 
+## Telegram bot
+
+A private Telegram bot that replies to a wallet address with a short report (score, launch behavior, first
+funder, Montra launches, observations, limitations). It runs on your computer with long polling, so no
+server or webhook is needed, and it reuses the same code and `.cache/` as the web app (no AI calls,
+read-only).
+
+1. Create a bot with @BotFather and put its token in `.env.local` as `TELEGRAM_BOT_TOKEN`.
+2. Put your numeric Telegram user ID in `TELEGRAM_ALLOWED_USER_IDS` (comma-separated for several people).
+   If it is empty, the bot refuses everyone.
+3. Optional: `TELEGRAM_CHECKS_PER_MINUTE` (default 3 per user) and `TELEGRAM_CHECK_TIMEOUT_SECONDS`
+   (default 60).
+4. Start it with `npm.cmd run bot` (Windows) or `npm run bot`, and stop it with Ctrl+C.
+
+In Telegram, send `/help`, `/check 0x...` or just a wallet address. The bot needs Node.js 22.18 or newer
+(it runs the TypeScript sources directly). Only one copy of the bot can poll at a time.
+
 ## API
 
 The web page only calls these routes. All are `GET` and read-only.

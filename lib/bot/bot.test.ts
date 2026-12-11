@@ -1,0 +1,505 @@
+import { readdirSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import { createHandler, pollLoop } from "@/lib/bot/bot";
+import { runCheck, type CheckDeps, type CheckOutcome } from "@/lib/bot/check";
+import { isAllowed, parseAllowedIds, parseMessage, RateLimiter, readBotSettings, splitMessage } from "@/lib/bot/input";
+import { formatReport } from "@/lib/bot/report";
+import { redactSecrets, safeErrorText } from "@/lib/bot/safe-error";
+import { createTelegramClient, TelegramError, type FetchLike, type TelegramUpdate } from "@/lib/bot/telegram";
+import { BOT_TEXT, EXAMPLE_ADDRESS } from "@/lib/bot/texts";
+import { NEUTRAL_NOTE } from "@/lib/ui/strings";
+
+// No test talks to the real Telegram API: a fake fetch answers like the Bot API does.
+// The token below is a made-up value in the Telegram token shape.
+const TOKEN = "123456789:FAKE-test-token_abcdefghijklmnopqrstu";
+const FORBIDDEN = /scam|rug|fraud|risky|high risk/i;
+const ADDR = EXAMPLE_ADDRESS;
+const USER = 4242;
+const OTHER = 777;
+
+type Sent = { method: string; params: Record<string, unknown>; url: string };
+
+/** Fake Bot API. `answer` may return a body, a Response, or throw (network error). */
+function fakeTelegram(answer?: (method: string, params: Record<string, unknown>, n: number) => unknown) {
+  const calls: Sent[] = [];
+  let messageId = 100;
+  const fetchFn: FetchLike = async (url, init) => {
+    const method = url.split("/").pop() as string;
+    const params = JSON.parse(String(init.body ?? "{}"));
+    calls.push({ method, params, url });
+    const custom = answer?.(method, params, calls.filter((c) => c.method === method).length);
+    if (custom instanceof Response) return custom;
+    if (custom !== undefined) return new Response(JSON.stringify(custom), { status: 200 });
+    if (method === "sendMessage") return Response.json({ ok: true, result: { message_id: ++messageId, chat: { id: params.chat_id, type: "private" }, text: params.text } });
+    if (method === "editMessageText") return Response.json({ ok: true, result: true });
+    if (method === "getMe") return Response.json({ ok: true, result: { id: 1, is_bot: true, username: "PionTestBot" } });
+    return Response.json({ ok: true, result: [] });
+  };
+  const client = createTelegramClient(TOKEN, { fetch: fetchFn, sleep: async () => {} });
+  const texts = () => calls.filter((c) => c.method === "sendMessage" || c.method === "editMessageText").map((c) => String(c.params.text));
+  return { client, calls, texts };
+}
+
+const message = (text: string, from = USER, updateId = 1): TelegramUpdate => ({
+  update_id: updateId,
+  message: { message_id: 10, from: { id: from }, chat: { id: from, type: "private" }, text },
+});
+
+// ---------------------------------------------------------------------------------------------
+// Check result fixtures (only the fields the report reads).
+// ---------------------------------------------------------------------------------------------
+const history = {
+  address: ADDR,
+  ageDays: 31.42,
+  transactionCount: 214,
+  activeDays: 12,
+  activeDaysMin: 12,
+  activeDaysMax: 12,
+  daysSinceFirstSent: 32,
+  isContract: false,
+  contractsCreatedCount: 81,
+  contractsCreatedComplete: true,
+  dataWindowStart: "2026-12-07T00:00:00.000Z",
+  dataWindowEnd: "2026-12-11T19:12:00.000Z",
+  limitations: [],
+};
+const score = {
+  totalScore: 70,
+  band: "neutral",
+  confidence: "medium",
+  bandReason: null,
+  flags: [{ id: "serial-deployer", label: "serial deployer", reason: "81 contracts created in the last 4.8 days." }],
+  limitations: ["Age and activity say nothing about how the wallet's earlier token launches went."],
+  missingSignals: ["token outcomes"],
+};
+const funding = {
+  status: "found",
+  funding: {
+    funder: "0xbC4000000000000000000000000000000000Ab68",
+    amountHype: "0.014969290294836671",
+    time: "2026-11-10T09:01:00.000Z",
+    funderType: "eoa",
+    funderFanOut: { distinctRecipients: 1, transfersScanned: 1, isLowerBound: false, high: false },
+    parentChain: { description: "parent-chain deposit", parentChainSender: ADDR, sameAddressAsRecipient: true },
+  },
+  limitations: ["Only native HYPE is considered."],
+};
+const launches = (complete: boolean) => ({
+  coverage: { completeForCheckedLaunchpads: complete, launchTransactionsFound: 148, launchesDetailed: complete ? 148 : 120, launchesPending: complete ? 0 : 28 },
+  limitations: ["Only Montra is checked."],
+});
+const behavior = (status: "complete" | "partial", repeats = false) => ({
+  status,
+  assessment: { label: repeats ? "some unusual patterns" : "no unusual patterns observed", points: repeats ? 1 : 0, confidence: "medium", bandReason: "", confidenceReason: "" },
+  rules: [
+    {
+      id: "earlyBuyerSupply",
+      label: "Supply bought by all early buyers",
+      repeats,
+      launchesWithPattern: repeats ? 4 : 0,
+      launchesChecked: 10,
+      baseRate: { launchesWithPatternPct: 5, detail: "", source: "" },
+    },
+  ],
+  routine: { note: "This wallet has 148 launches in total on the checked launchpads. The result describes the wallet's routine over its most recent launches, not any one token.", description: "", serialLauncher: true },
+  coverage: { launchTransactionsFound: 148, launchesSelected: 10, launchesMeasured: 10 },
+  limitations: ["Thresholds come from one small survey."],
+});
+
+const ok = <T,>(value: T) => ({ state: "ok" as const, value, ms: 5 });
+
+function outcome(parts: Partial<CheckOutcome> = {}): CheckOutcome {
+  return {
+    address: ADDR,
+    wallet: ok({ history, score }),
+    funding: ok(funding),
+    launches: ok(launches(true)),
+    behavior: ok(behavior("complete")),
+    timeoutSeconds: 60,
+    totalMs: 1234,
+    ...parts,
+  } as unknown as CheckOutcome;
+}
+
+function handlerWith(opts: { allowed?: number[]; perMinute?: number; check?: () => Promise<CheckOutcome> } = {}) {
+  const tg = fakeTelegram();
+  const logs: string[] = [];
+  const runCheckFn = vi.fn(opts.check ?? (async () => outcome()));
+  const handle = createHandler({
+    client: tg.client,
+    allowed: new Set(opts.allowed ?? [USER]),
+    limiter: new RateLimiter(opts.perMinute ?? 3),
+    checksPerMinute: opts.perMinute ?? 3,
+    runCheck: runCheckFn,
+    log: (l) => logs.push(l),
+    secrets: [TOKEN],
+  });
+  return { ...tg, handle, logs, runCheckFn };
+}
+
+// ---------------------------------------------------------------------------------------------
+describe("command parsing and address detection", () => {
+  it("reads /start, /help and the bot-name form", () => {
+    expect(parseMessage("/start")).toEqual({ kind: "help" });
+    expect(parseMessage("/help")).toEqual({ kind: "help" });
+    expect(parseMessage("/HELP@PionTestBot")).toEqual({ kind: "help" });
+  });
+  it("reads /check with an address, normalizing case and spaces", () => {
+    expect(parseMessage(`/check ${ADDR}`)).toEqual({ kind: "check", address: ADDR });
+    expect(parseMessage(`/check@PionTestBot   ${ADDR.toUpperCase().replace("0X", "0x")}  `)).toEqual({ kind: "check", address: ADDR });
+  });
+  it("treats a message that is just an address as a check", () => {
+    expect(parseMessage(`  ${ADDR}\n`)).toEqual({ kind: "check", address: ADDR });
+  });
+  it("says what is wrong with missing or invalid addresses", () => {
+    expect(parseMessage("/check")).toEqual({ kind: "check-missing-address" });
+    expect(parseMessage("/check 0x123")).toEqual({ kind: "invalid-address" });
+    expect(parseMessage(`/check ${ADDR}00`)).toEqual({ kind: "invalid-address" });
+    expect(parseMessage("0xnothex")).toEqual({ kind: "invalid-address" });
+  });
+  it("does not treat other text or an address inside a sentence as a check", () => {
+    expect(parseMessage("hello")).toEqual({ kind: "unknown" });
+    expect(parseMessage(`please check ${ADDR}`)).toEqual({ kind: "unknown" });
+    expect(parseMessage("/unknowncommand")).toEqual({ kind: "unknown" });
+    expect(parseMessage(undefined)).toEqual({ kind: "unknown" });
+  });
+});
+
+describe("allowlist", () => {
+  it("parses numeric IDs and skips anything else without echoing it", () => {
+    const r = parseAllowedIds(" 123, 456 ,abc,, -5, 7.5 ");
+    expect([...r.ids]).toEqual([123, 456]);
+    expect(r.skipped).toBe(3);
+  });
+  it("an empty or missing value allows nobody", () => {
+    expect(parseAllowedIds("").ids.size).toBe(0);
+    expect(parseAllowedIds(undefined).ids.size).toBe(0);
+    expect(isAllowed(new Set(), USER)).toBe(false);
+    expect(isAllowed(new Set([USER]), undefined)).toBe(false);
+  });
+  it("refuses users who are not on the list with one polite line and runs no check", async () => {
+    const t = handlerWith({ allowed: [USER] });
+    await t.handle(message(ADDR, OTHER));
+    expect(t.texts()).toEqual([BOT_TEXT.private]);
+    expect(t.runCheckFn).not.toHaveBeenCalled();
+  });
+  it("with an empty list, refuses everyone", async () => {
+    const t = handlerWith({ allowed: [] });
+    await t.handle(message(ADDR, USER));
+    await t.handle(message("/help", USER));
+    expect(t.texts()).toEqual([BOT_TEXT.private, BOT_TEXT.private]);
+    expect(t.runCheckFn).not.toHaveBeenCalled();
+  });
+  it("never puts user IDs or message text in replies or logs", async () => {
+    const t = handlerWith({ allowed: [USER] });
+    await t.handle(message(ADDR, OTHER));
+    await t.handle(message(ADDR, USER));
+    for (const line of [...t.logs, ...t.texts()]) {
+      expect(line).not.toContain(String(OTHER));
+      expect(line).not.toContain(String(USER));
+    }
+    expect(t.logs.join(" ")).not.toContain(ADDR);
+  });
+});
+
+describe("rate limiting", () => {
+  it("allows N checks per minute per user, then says when to try again", () => {
+    const l = new RateLimiter(2);
+    expect(l.take(1, 0).ok).toBe(true);
+    expect(l.take(1, 1000).ok).toBe(true);
+    expect(l.take(1, 2000)).toEqual({ ok: false, retryInSeconds: 58 });
+    expect(l.take(2, 2000).ok).toBe(true); // other users are separate
+    expect(l.take(1, 60_001).ok).toBe(true); // the first check left the window
+  });
+  it("the handler replies with the limit instead of running a check", async () => {
+    const t = handlerWith({ perMinute: 1 });
+    await t.handle(message(ADDR));
+    await t.handle(message(ADDR));
+    expect(t.runCheckFn).toHaveBeenCalledTimes(1);
+    expect(t.texts().at(-1)).toMatch(/^You can run 1 check per minute\. Please try again in about \d+ seconds?\.$/);
+  });
+  it("reads the configurable limits with safe defaults", () => {
+    expect(readBotSettings({})).toEqual({ checksPerMinute: 3, checkTimeoutSeconds: 60 });
+    expect(readBotSettings({ TELEGRAM_CHECKS_PER_MINUTE: "5", TELEGRAM_CHECK_TIMEOUT_SECONDS: "90" })).toEqual({ checksPerMinute: 5, checkTimeoutSeconds: 90 });
+    expect(readBotSettings({ TELEGRAM_CHECKS_PER_MINUTE: "0", TELEGRAM_CHECK_TIMEOUT_SECONDS: "lots" })).toEqual({ checksPerMinute: 3, checkTimeoutSeconds: 60 });
+  });
+});
+
+describe("message splitting", () => {
+  it("keeps short text in one part", () => {
+    expect(splitMessage("hello\n\nworld")).toEqual(["hello\n\nworld"]);
+  });
+  it("splits long text at paragraph breaks, every part within the limit, nothing lost", () => {
+    const paras = Array.from({ length: 40 }, (_, i) => `Paragraph ${i} ` + "word ".repeat(40));
+    const text = paras.join("\n\n");
+    const parts = splitMessage(text, 1000);
+    expect(parts.length).toBeGreaterThan(1);
+    for (const p of parts) expect(p.length).toBeLessThanOrEqual(1000);
+    expect(parts.join(" ").replace(/\s+/g, " ")).toBe(text.replace(/\s+/g, " ").trim());
+    expect(parts[1].startsWith("Paragraph")).toBe(true);
+  });
+  it("cuts a single overlong word", () => {
+    const parts = splitMessage("x".repeat(2500), 1000);
+    expect(parts.map((p) => p.length)).toEqual([1000, 1000, 500]);
+  });
+});
+
+describe("error sanitizing", () => {
+  it("removes the token, URLs and key-like strings from any error text", () => {
+    const err = new Error(`request to https://api.telegram.org/bot${TOKEN}/getUpdates failed, reason: ECONNRESET`);
+    const text = safeErrorText(err, [TOKEN]);
+    expect(text).not.toContain(TOKEN);
+    expect(text).not.toContain("FAKE-test-token");
+    expect(text).not.toContain("api.telegram.org");
+    expect(text).toContain("ECONNRESET");
+    expect(redactSecrets(`token ${TOKEN} here`)).not.toContain(TOKEN); // token shape, even when not passed in
+  });
+  it("Telegram network errors never contain the API URL or token", async () => {
+    const fetchFn: FetchLike = async (url) => {
+      throw new TypeError(`fetch failed for ${url}`);
+    };
+    const client = createTelegramClient(TOKEN, { fetch: fetchFn, sleep: async () => {} });
+    const err = await client.getMe().catch((e) => e);
+    expect(err).toBeInstanceOf(TelegramError);
+    expect(err.kind).toBe("network");
+    expect(`${err.message} ${err.stack}`).not.toContain(TOKEN);
+    expect(err.message).not.toContain("api.telegram.org/bot");
+  });
+  it("Telegram API errors (401) are reported without the token, even if Telegram echoes it", async () => {
+    const tg = fakeTelegram((method) =>
+      method === "getMe" ? new Response(JSON.stringify({ ok: false, error_code: 401, description: `Unauthorized: bot${TOKEN}` }), { status: 401 }) : undefined,
+    );
+    const err = await tg.client.getMe().catch((e) => e);
+    expect(err.kind).toBe("unauthorized");
+    expect(err.message).toContain("401");
+    expect(err.message).not.toContain(TOKEN);
+  });
+  it("refuses to build a client without a token in the expected shape", () => {
+    expect(() => createTelegramClient("")).toThrow(/TELEGRAM_BOT_TOKEN/);
+    expect(() => createTelegramClient("not-a-token")).toThrow(/TELEGRAM_BOT_TOKEN/);
+  });
+  it("a failing lookup becomes a safe reason in the reply, and the handler keeps going", async () => {
+    const deps: CheckDeps = {
+      getWalletHistory: async () => {
+        throw new Error(`HTTP request failed. URL: https://elysium.example/v2/${"k".repeat(32)} Details: boom`);
+      },
+      scoreWallet: () => score as never,
+      findFundingSource: async () => funding as never,
+      findLaunchesByCreator: async () => launches(true) as never,
+      getCreatorBehavior: async () => behavior("complete") as never,
+    };
+    const o = await runCheck(ADDR, deps, { timeoutMs: 1000 });
+    expect(o.wallet.state).toBe("error");
+    const text = formatReport(o);
+    expect(text).toContain("Could not load: wallet score and facts");
+    expect(text).not.toContain("elysium.example");
+    expect(text).not.toContain("k".repeat(32));
+  });
+  it("no log line from the polling loop contains the token, even on network errors", async () => {
+    const logs: string[] = [];
+    const controller = new AbortController();
+    let n = 0;
+    const fetchFn: FetchLike = async (url) => {
+      n++;
+      if (n <= 2) throw new TypeError(`connect ECONNREFUSED ${url}`);
+      controller.abort();
+      return Response.json({ ok: true, result: [] });
+    };
+    const client = createTelegramClient(TOKEN, { fetch: fetchFn, sleep: async () => {} });
+    await pollLoop({ client, handle: async () => {}, log: (l) => logs.push(l), signal: controller.signal, secrets: [TOKEN], sleep: async () => {} });
+    expect(logs.join("\n")).toMatch(/Polling failed .*retrying in 1 s/);
+    expect(logs.join("\n")).toMatch(/retrying in 2 s/);
+    for (const l of logs) {
+      expect(l).not.toContain(TOKEN);
+      expect(l).not.toContain("/bot");
+    }
+  });
+});
+
+describe("Telegram client retries", () => {
+  it("waits retry_after on 429 and then sends", async () => {
+    const waits: number[] = [];
+    let first = true;
+    const fetchFn: FetchLike = async () => {
+      if (first) {
+        first = false;
+        return new Response(JSON.stringify({ ok: false, error_code: 429, description: "Too Many Requests: retry after 7", parameters: { retry_after: 7 } }), { status: 429 });
+      }
+      return Response.json({ ok: true, result: { message_id: 5, chat: { id: 1, type: "private" } } });
+    };
+    const client = createTelegramClient(TOKEN, { fetch: fetchFn, sleep: async (ms) => void waits.push(ms) });
+    const m = await client.sendMessage(1, "hi");
+    expect(m.message_id).toBe(5);
+    expect(waits).toEqual([7000]);
+  });
+  it("the polling loop stops on a rejected token instead of retrying forever", async () => {
+    const tg = fakeTelegram((method) =>
+      method === "getUpdates" ? new Response(JSON.stringify({ ok: false, error_code: 401, description: "Unauthorized" }), { status: 401 }) : undefined,
+    );
+    const logs: string[] = [];
+    const r = await pollLoop({ client: tg.client, handle: async () => {}, log: (l) => logs.push(l), signal: new AbortController().signal, sleep: async () => {} });
+    expect(r).toBe("fatal");
+    expect(logs.join(" ")).toMatch(/rejected the bot token/);
+  });
+  it("handles updates, survives a failing handler, and confirms the offset when stopping", async () => {
+    const controller = new AbortController();
+    const tg = fakeTelegram((method, params, n) => {
+      if (method !== "getUpdates") return undefined;
+      if (n === 1) return { ok: true, result: [message("/help", USER, 41), message("/help", USER, 42)] };
+      if (params.timeout !== 0) controller.abort();
+      return { ok: true, result: [] };
+    });
+    const seen: number[] = [];
+    const logs: string[] = [];
+    const r = await pollLoop({
+      client: tg.client,
+      handle: async (u) => {
+        seen.push(u.update_id);
+        if (u.update_id === 41) throw new Error("one bad update");
+      },
+      log: (l) => logs.push(l),
+      signal: controller.signal,
+      sleep: async () => {},
+    });
+    expect(r).toBe("stopped");
+    expect(seen).toEqual([41, 42]);
+    expect(logs.join(" ")).toMatch(/Handler error: Error: one bad update/);
+    const confirm = tg.calls.filter((c) => c.method === "getUpdates").at(-1);
+    expect(confirm?.params).toMatchObject({ offset: 43, timeout: 0 });
+  });
+});
+
+describe("check flow and replies", () => {
+  it("replies Checking... at once, then edits that message with the report", async () => {
+    const t = handlerWith();
+    await t.handle(message(`/check ${ADDR}`));
+    const [checking, edit] = t.calls.filter((c) => c.method !== "getUpdates");
+    expect(checking.method).toBe("sendMessage");
+    expect(checking.params.text).toBe("Checking 0xab2f...4557... This can take up to a minute.");
+    expect(edit.method).toBe("editMessageText");
+    expect(edit.params.message_id).toBe(101);
+    const report = String(edit.params.text);
+    expect(report).toContain("Wallet score: 70/100, neutral (confidence: medium)");
+    expect(report).toContain("Launch behavior: no unusual patterns observed (confidence: medium)");
+    expect(report).toContain("Age: 31.4 days");
+    expect(report).toContain("Transactions sent: 214 in total");
+    expect(report).toContain("Active days: 12 of 32 calendar days");
+    expect(report).toContain("First funder: 0xbC40...Ab68 (wallet, came from the parent chain), 0.01497 HYPE on 10 Nov 2026, 09:01 UTC");
+    expect(report).toContain("Montra launches: 148 found in total; 10 most recent launches checked, 10 measured");
+    expect(report).toContain('Flag "serial deployer": 81 contracts and launches created in the last 4.8 days.');
+    expect(report).not.toContain("Partial result");
+    expect(report.endsWith(NEUTRAL_NOTE)).toBe(true);
+    expect(report.length).toBeLessThan(4096);
+  });
+  it("a partial result says which parts and asks to send the address again", async () => {
+    const t = handlerWith({
+      check: async () => outcome({ launches: ok(launches(false)) as never, behavior: { state: "timeout" } }),
+    });
+    await t.handle(message(ADDR));
+    const report = t.texts().at(-1) as string;
+    expect(report).toContain("Launch behavior: not finished in time");
+    expect(report).toContain(
+      "⚠ Partial result: launch behavior did not finish within 60 seconds; not all launches are read yet. Send the address again to continue.",
+    );
+    expect(report).toContain("Montra launches: 148 found in total; launch behavior not finished in time");
+    expect(report).toContain(NEUTRAL_NOTE);
+  });
+  it("runCheck turns a slow part into a timeout and keeps the finished ones", async () => {
+    vi.useFakeTimers();
+    try {
+      const deps: CheckDeps = {
+        getWalletHistory: async () => history as never,
+        scoreWallet: () => score as never,
+        findFundingSource: async () => funding as never,
+        findLaunchesByCreator: () => new Promise(() => {}), // never settles
+        getCreatorBehavior: async () => behavior("partial") as never,
+      };
+      const pending = runCheck(ADDR, deps, { timeoutMs: 60_000 });
+      await vi.advanceTimersByTimeAsync(60_000);
+      const o = await pending;
+      expect(o.launches.state).toBe("timeout");
+      expect(o.wallet.state).toBe("ok");
+      expect(formatReport(o)).toMatch(/launches did not finish within 60 seconds; launch behavior is not complete yet\. Send the address again to continue\./);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+  it("runCheck refuses an invalid address before any lookup", async () => {
+    const getWalletHistory = vi.fn();
+    await expect(runCheck("0x123", { getWalletHistory } as never, { timeoutMs: 1000 })).rejects.toThrow();
+    expect(getWalletHistory).not.toHaveBeenCalled();
+  });
+  it("shows repeating patterns in plain words, with the base rate", () => {
+    const text = formatReport(outcome({ behavior: ok(behavior("complete", true)) as never }));
+    expect(text).toContain("- Supply bought by all early buyers: seen in 4 of 10 checked launches; ordinary launches show this in about 5%.");
+  });
+  it("answers help, missing and invalid addresses without running a check", async () => {
+    const t = handlerWith();
+    await t.handle(message("/start"));
+    await t.handle(message("/check"));
+    await t.handle(message("/check 0x123"));
+    await t.handle(message("what is this"));
+    expect(t.texts()).toEqual([BOT_TEXT.help, BOT_TEXT.checkMissingAddress, BOT_TEXT.invalidAddress, BOT_TEXT.unknown]);
+    expect(t.runCheckFn).not.toHaveBeenCalled();
+  });
+  it("sends the report as a new message when the edit fails, and splits long reports", async () => {
+    const long = outcome();
+    (long.wallet as { value: { score: { bandReason: string } } }).value.score = { ...score, bandReason: "word ".repeat(1200) } as never;
+    const tg = fakeTelegram((method) =>
+      method === "editMessageText" ? new Response(JSON.stringify({ ok: false, error_code: 400, description: "Bad Request: message to edit not found" }), { status: 400 }) : undefined,
+    );
+    const logs: string[] = [];
+    const handle = createHandler({ client: tg.client, allowed: new Set([USER]), limiter: new RateLimiter(3), checksPerMinute: 3, runCheck: async () => long, log: (l) => logs.push(l), secrets: [TOKEN] });
+    await handle(message(ADDR));
+    const sends = tg.calls.filter((c) => c.method === "sendMessage").map((c) => String(c.params.text));
+    expect(sends.length).toBeGreaterThanOrEqual(3); // Checking..., then the report in 2+ parts
+    for (const s of sends) expect(s.length).toBeLessThanOrEqual(4096);
+    expect(sends.at(-1)?.endsWith(NEUTRAL_NOTE)).toBe(true);
+    expect(logs.join(" ")).toMatch(/Could not edit the "Checking\.\.\." message/);
+  });
+  it("one user cannot start a second check while the first is running", async () => {
+    let release: () => void = () => {};
+    const t = handlerWith({ check: () => new Promise((r) => (release = () => r(outcome()))) });
+    const first = t.handle(message(ADDR));
+    await vi.waitFor(() => expect(t.runCheckFn).toHaveBeenCalledTimes(1));
+    await t.handle(message(ADDR));
+    expect(t.texts()).toContain(BOT_TEXT.busy);
+    release();
+    await first;
+  });
+});
+
+describe("wording", () => {
+  const templates = [
+    ...Object.values(BOT_TEXT).filter((v): v is string => typeof v === "string"),
+    BOT_TEXT.rateLimited(3, 20),
+    BOT_TEXT.checking("0xab2f...4557"),
+    BOT_TEXT.failed("Error: something"),
+  ];
+  it("no bot message template contains a forbidden word", () => {
+    expect(templates.length).toBeGreaterThan(8);
+    for (const t of templates) expect(t, t).not.toMatch(FORBIDDEN);
+  });
+  it("no bot source file contains a forbidden word", () => {
+    const dir = path.join(process.cwd(), "lib", "bot");
+    const files = readdirSync(dir).filter((f) => f.endsWith(".ts") && !f.endsWith(".test.ts")).map((f) => path.join(dir, f));
+    files.push(path.join(process.cwd(), "scripts", "bot.mts"));
+    expect(files.length).toBeGreaterThanOrEqual(8);
+    for (const f of files) expect(readFileSync(f, "utf8").match(FORBIDDEN)?.[0], path.basename(f)).toBeUndefined();
+  });
+  it("reports built from every kind of result stay neutral", () => {
+    const variants = [
+      outcome(),
+      outcome({ behavior: ok(behavior("complete", true)) as never }),
+      outcome({ launches: ok(launches(false)) as never, behavior: { state: "timeout" } }),
+      outcome({ wallet: { state: "error", reason: "Error: boom", ms: 1 }, funding: { state: "timeout" } }),
+    ];
+    for (const o of variants) {
+      const text = formatReport(o);
+      expect(text).not.toMatch(FORBIDDEN);
+      expect(text).toContain(NEUTRAL_NOTE);
+      expect(text.length).toBeLessThan(4096);
+    }
+  });
+});
