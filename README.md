@@ -1,14 +1,20 @@
 # Pion
 
-Pion (Pion Agent) is a **read-only** monitoring agent for token launches on the
-**Elysium** network (Kinetiq's Hyperliquid L2, chain ID `99901`).
+Pion checks a wallet on **Elysium** (Kinetiq's Hyperliquid L2, chain ID `99901`) and shows a readable
+report: a wallet score, where the wallet's first HYPE came from, the tokens it launched on Montra, and how
+those launches compare with ordinary launches.
 
-Pion scores creator wallets using rule-based factors, then an AI explains the result
-in plain language. It never holds funds, never uses private keys, and never sends
-transactions.
+- **Read-only.** Pion only reads public chain data. It never holds funds, never uses private keys and never
+  sends transactions.
+- **Rule-based, no AI calls.** Every number and sentence comes from fixed rules over chain data. The rules
+  and thresholds are in `lib/scoring/config.ts`; the base-rate survey behind the launch thresholds is
+  summarized in `docs/base-rates.md`.
+- **Neutral wording.** "Unusual" means rare compared with ordinary launches. It is not a judgment of intent
+  and not financial advice.
+- **Honest about gaps.** Each result lists its limitations and missing signals, and a result that could not
+  be finished in one request is marked "Partial result".
 
-> **Status: Stage 1.** The project is scaffolded and can read the latest block from
-> Elysium. Scoring, AI explanations, alerts and storage come in later stages.
+Only the Montra launchpad is checked so far; the report says which launchpads are not.
 
 ## Requirements
 
@@ -23,43 +29,63 @@ transactions.
    npm install
    ```
 
-2. Copy `.env.example` to `.env.local` (if `.env.local` does not exist yet) and set your RPC URL:
+2. Copy `.env.example` to `.env.local` and fill in the values:
 
-   ```bash
-   ELYSIUM_RPC_URL=https://your-elysium-rpc-url
-   ```
+   | Variable | Required | What it is |
+   |---|---|---|
+   | `ELYSIUM_RPC_URL` | yes | Elysium RPC endpoint. Alchemy is recommended: Pion also uses its transfer index. |
+   | `BITQUERY_TOKEN` | no | Optional extra data source. Without it, every report still works. |
+   | `PION_CACHE_DIR` | no | Where cached chain facts are stored. Default: `.cache/` in the project folder. |
 
-   `.env.local` is git-ignored, so your URL and API key stay on your machine.
+   `.env.local` and `.cache/` are git-ignored. No keys, tokens or RPC URLs are stored in this repository.
 
-## Run the dev server
+## Run
 
-```bash
-npm run dev
+On Windows (PowerShell or Command Prompt):
+
+```
+npm.cmd run dev
 ```
 
-Open http://localhost:3000. You should see the Pion logo, name, tagline, and a status
-line with the latest Elysium block number.
+On macOS or Linux: `npm run dev`.
+
+Open http://localhost:3000, enter a wallet address (0x followed by 40 hexadecimal characters) and choose
+**Check wallet**. The **Method** page explains the data sources, the scores and the known limits.
 
 If you change `.env.local`, stop the server (Ctrl+C) and start it again.
 
-## Health check
+## Test
 
-`GET /api/health` returns the chain ID reported by the RPC, the latest block number,
-and a timestamp. If `ELYSIUM_RPC_URL` is missing or the RPC call fails, it returns
-`ok: false` with a clear error message.
+```
+npm.cmd test
+```
+
+(`npm test` on macOS or Linux.) Use `npm test` rather than `npx vitest`: on Windows it starts the tests from
+the uppercase drive path, which avoids a test-runner startup error in VS Code terminals. Type checks and lint:
+`npx tsc --noEmit` and `npx eslint .`.
+
+## API
+
+The web page only calls these routes. All are `GET` and read-only.
+
+| Route | Returns |
+|---|---|
+| `/api/health` | Chain ID and latest block |
+| `/api/wallet/[address]` | Age, transactions, active days, balance, contract or wallet |
+| `/api/score/[address]` | Wallet score, band, factors, flags, limitations |
+| `/api/funding/[address]` | First funder of the wallet and its type |
+| `/api/launches/[address]` | Tokens the wallet launched on Montra |
+| `/api/early-buyers/[token]` | Early buyers of one launched token |
+| `/api/creator-behavior/[address]` | Launch-behavior assessment for a creator wallet |
 
 ## Project structure
 
 ```
-app/
-  api/health/route.ts   Health check: reads chain ID and latest block from Elysium
-  page.tsx              Homepage
-  status-line.tsx       Client component that calls /api/health
-lib/
-  chain.ts              Elysium chain definition and read-only viem client
-  tools/                (later) on-chain data tools
-  scoring/              (later) rule-based wallet scoring
-  agent/                (later) AI explanations
-public/
-  pion-logo.svg
+app/            Pages (home, wallet report, method) and API routes
+lib/chain.ts    Elysium chain definition and read-only client
+lib/tools/      Chain data: wallet history, funding, launches, early buyers
+lib/scoring/    Rule-based wallet score and launch-behavior assessment
+lib/ui/         Formatting helpers and all page texts
+docs/           Base-rate survey summary
+scripts/        Survey and test helper scripts
 ```
