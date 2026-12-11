@@ -450,7 +450,7 @@ export function assessCreatorBehavior(input: BehaviorInput, cfg: LaunchBehaviorC
     checkedLaunches: n,
     serialLauncher: serial,
     note: serial
-      ? `This wallet has ${plural(totalLaunches, "launch", "launches")} on the checked launchpads. The result describes the wallet's routine over its most recent launches, not any one token.`
+      ? `This wallet has ${plural(totalLaunches, "launch", "launches")} in total on the checked launchpads. The result describes the wallet's routine over its most recent launches, not any one token.`
       : null,
   };
 
@@ -472,7 +472,7 @@ export function assessCreatorBehavior(input: BehaviorInput, cfg: LaunchBehaviorC
   const scope =
     totalLaunches === 0
       ? "No launches were found on the checked launchpads."
-      : `Checked the ${plural(selected, "most recent launch", "most recent launches")} older than one hour, out of ${plural(totalLaunches, "launch", "launches")} found; ${n} could be measured.`;
+      : `Checked the ${plural(selected, "most recent launch", "most recent launches")} older than one hour, out of ${plural(totalLaunches, "launch", "launches")} found in total; ${n} could be measured.`;
   let bandReason: string;
   if (n === 0) bandReason = `${scope} There is not enough data to describe this wallet's launch behavior.`;
   else {

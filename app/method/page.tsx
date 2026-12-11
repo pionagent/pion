@@ -29,8 +29,8 @@ export default function MethodPage() {
             transfers. It finds a wallet&apos;s first funder, its launches on Montra and each token&apos;s first buyers.
           </li>
           <li>
-            Bitquery is optional. Its data covers only a few recent days, so it never replaces the full-history RPC data; when its quota is reached,
-            the report still works.
+            Bitquery is optional. Its data covers only a few recent days, so it never replaces the full-history RPC data; when it is unavailable,
+            the report still works. Reports call it &quot;an optional data source&quot;.
           </li>
           <li>Nothing is guessed: every number on a report comes from these sources through Pion&apos;s own API, and read-only.</li>
         </ul>
@@ -56,7 +56,7 @@ export default function MethodPage() {
             Bands: {bands}. A wallet younger than {SC.insufficientHistory.minAgeDays} day or with fewer than {SC.insufficientHistory.minTransactions}{" "}
             sent transactions is &quot;insufficient history&quot;: being new is not evidence of anything.
           </li>
-          <li>Confidence is at most medium while signals are missing ({SC.missingSignals.join(", ")}).</li>
+          <li>Confidence is at most medium while these signals are not part of the wallet score: {SC.missingSignals.join("; ")}.</li>
         </ul>
 
         <h2>Launch behavior</h2>

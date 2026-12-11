@@ -24,6 +24,14 @@ const MAX_SENT_PAGES = 3;
 const MAX_DEPLOY_RECEIPTS = 10;
 const DAY_S = 86_400;
 
+/** Plain limitation text when the optional enrichment source is not used; never names the provider. */
+const OPTIONAL_SOURCE_NOTE: Record<string, string> = {
+  "not-configured": "An optional data source is not set up; the rest of this result does not use it.",
+  empty: "An optional data source returned no data for this wallet; the rest of this result does not use it.",
+  unavailable: "An optional data source was unavailable; the rest of this result does not use it.",
+  skipped: "An optional data source was unavailable (paused after a recent error); the rest of this result does not use it.",
+};
+
 export class InvalidAddressError extends Error {
   constructor(input: string) {
     super(`"${input.slice(0, 100)}" is not a valid EVM address.`);
@@ -293,7 +301,7 @@ export async function getWalletHistory(input: string): Promise<WalletHistory> {
     limitations.push("The Elysium RPC was unavailable, so balance, nonce, age and activity are unknown.");
   } else if (rpc.isContract) {
     limitations.push(
-      "This address is a contract, not a wallet. transactionCount is its nonce, which only counts contracts it created; contracts do not send transactions, so the window counts do not apply.",
+      "This address is a contract, not a wallet. Its transaction count only counts contracts it created; contracts do not send transactions, so the recent-window counts do not apply.",
     );
   }
   if (rpc && !win) {
@@ -319,15 +327,15 @@ export async function getWalletHistory(input: string): Promise<WalletHistory> {
   }
   if (sent && rpc && !rpc.isContract) {
     limitations.push(
-      "contractsCreated covers direct deployments and launches sent to known launchpads (Montra) in the window. Contracts created by other factories inside the wallet's transactions are not visible without Bitquery.",
+      "Contracts created in the recent window cover direct deployments and launches sent to known launchpads (Montra). Contracts created by other factories inside the wallet's transactions are not visible.",
     );
   }
   if (incoming?.truncated) {
-    limitations.push("More than 1,000 transfers were received in the window; incomingTransferCountInWindow is a lower bound.");
+    limitations.push("More than 1,000 transfers were received in the recent window; the received-transfer count is a lower bound.");
   }
   if (bitquery.status !== "ok") {
     limitations.push(
-      `${bitquery.reason}. Optional enrichment only (transaction types, factory-created contracts); the rest of this result does not use Bitquery.`,
+      OPTIONAL_SOURCE_NOTE[bitquery.status] ?? OPTIONAL_SOURCE_NOTE.unavailable,
     );
   }
 

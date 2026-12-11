@@ -12,7 +12,7 @@ export type Curve = ReadonlyArray<readonly [number, number]>;
 
 export const SCORING_CONFIG = {
   /** Version tag so stored scores can be compared with the rules that made them. */
-  version: "2026-12-10.3",
+  version: "2026-12-12.1",
 
   age: {
     /** Max points. Age is the strongest signal: a wallet cannot fake having existed for weeks. */
@@ -97,10 +97,15 @@ export const SCORING_CONFIG = {
   },
 
   /**
-   * Signals a launch-creator score needs but Pion does not have yet. While any is missing, overall
+   * Signals a launch-creator score needs that are not part of the wallet score yet (some are shown as their
+   * own report sections). While any is missing, overall
    * confidence is capped at maxConfidenceWhileMissing and the limitations say why.
    */
-  missingSignals: ["token outcomes", "funding source", "sniper patterns"],
+  missingSignals: [
+    "token outcomes",
+    "funding source (shown in the report, but not yet part of the wallet score)",
+    "sniper patterns (early buyers are shown in the report, but are not yet part of the wallet score)",
+  ],
   maxConfidenceWhileMissing: "medium" as "medium" | "low",
 
   /**
@@ -118,7 +123,7 @@ export const SCORING_CONFIG = {
     { min: 75, band: "established" },
     { min: 50, band: "neutral" },
     { min: 25, band: "caution" },
-    { min: 0, band: "high risk" },
+    { min: 0, band: "weak signals" },
   ] as { min: number; band: Exclude<Band, "insufficient data" | "insufficient history" | "not a wallet"> }[],
 };
 

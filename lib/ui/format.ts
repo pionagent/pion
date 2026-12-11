@@ -60,8 +60,35 @@ export function formatAgeDays(days: number | null | undefined): string {
     const h = Math.round(days * 24);
     return `${h} hour${h === 1 ? "" : "s"}`;
   }
-  const d = days < 10 ? Math.round(days * 10) / 10 : Math.round(days);
+  const d = days < 100 ? Math.round(days * 10) / 10 : Math.round(days);
   return `${d} day${d === 1 ? "" : "s"}`;
+}
+
+/**
+ * Length of a time window in days, rounded like the score's texts ("4.8 days", "1 day"), or null.
+ */
+export function formatWindowDays(startIso: string | null | undefined, endIso: string | null | undefined): string | null {
+  if (!startIso || !endIso) return null;
+  const days = (Date.parse(endIso) - Date.parse(startIso)) / 86_400_000;
+  if (!Number.isFinite(days) || days <= 0) return null;
+  const d = Math.round(days * 10) / 10;
+  return `${Number.isInteger(d) ? d : d.toFixed(1)} day${d === 1 ? "" : "s"}`;
+}
+
+/**
+ * Share of supply for a buy. The API cuts shares to 4 decimals, so a real but tiny buy can come back as 0:
+ * when tokens were bought, show "<0.01%" instead of "0%".
+ */
+export function formatShareOfSupply(pct: number | null | undefined, tokens: string | null | undefined): string {
+  if (pct === 0 && tokens !== null && tokens !== undefined && Number(tokens) > 0) return "<0.01%";
+  return formatPct(pct);
+}
+
+/** A token price as a plain decimal with 4 significant digits: 4.2271e-8 -> "0.00000004227 HYPE per token". */
+export function formatPrice(price: number | null | undefined, symbol: string): string {
+  if (price === null || price === undefined || !Number.isFinite(price) || price < 0) return "n/a";
+  if (price === 0) return `0 ${symbol} per token`;
+  return `${price.toLocaleString("en-US", { maximumSignificantDigits: 4, maximumFractionDigits: 20 })} ${symbol} per token`;
 }
 
 /** Whole numbers with thousands separators: "1,234". */

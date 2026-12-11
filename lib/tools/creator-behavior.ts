@@ -1,4 +1,5 @@
 import { type Address } from "viem";
+import { plural } from "@/lib/plural";
 import { ELYSIUM_CHAIN_ID, isRpcConfigured } from "@/lib/chain";
 import { LAUNCH_BEHAVIOR_CONFIG, type LaunchBehaviorConfig } from "@/lib/scoring/config";
 import { assessCreatorBehavior, type CreatorBehaviorAssessment, type LaunchFacts } from "@/lib/scoring/launch-behavior";
@@ -91,9 +92,9 @@ export async function getCreatorBehavior(
   const pendingFound = d.found.filter((f) => d.pending.includes(f.hash));
   const unreadNewer = pendingFound.filter((f) => oldestSelected === null || selected.length < recent || (f.timestamp ?? "") > oldestSelected).length;
   if (unreadNewer > 0) {
-    gaps.push(`${unreadNewer} launch transaction(s) that may be among the most recent were not read yet in this request; call again to continue.`);
+    gaps.push(`${plural(unreadNewer, "launch transaction")} that may be among the most recent ${unreadNewer === 1 ? "was" : "were"} not read yet in this request; call again to continue.`);
   } else if (pendingFound.length > 0) {
-    notes.push(`${pendingFound.length} older launch transaction(s) were not read yet, so the total launch count is approximate (they are counted but may include failed launches).`);
+    notes.push(`${plural(pendingFound.length, "older launch transaction")} ${pendingFound.length === 1 ? "was" : "were"} not read yet, so the total launch count is approximate (they are counted but may include failed launches).`);
   }
 
   // 2. Early-buyer facts: cached ones cost nothing; cold ones are computed until the call budget is spent.

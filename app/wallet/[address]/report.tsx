@@ -11,6 +11,9 @@ import {
   formatDateTime,
   formatPct,
   formatPoints,
+  formatPrice,
+  formatShareOfSupply,
+  formatWindowDays,
 } from "@/lib/ui/format";
 import {
   BEHAVIOR,
@@ -200,18 +203,39 @@ function FactsBody({ w, score }: { w: WalletResponse; score: Load<ScoreResponse>
   const activeRange = w.activeDaysMin !== null && w.activeDaysMax !== null && w.activeDaysMin !== w.activeDaysMax;
   return (
     <dl className="facts">
-      <Fact label={FACTS.age}>{formatAgeDays(w.ageDays)}</Fact>
+      <Fact label={FACTS.age}>
+        {formatAgeDays(w.ageDays)}
+        {w.ageDays !== null && <span className="muted"> {FACTS.sinceFirstSent}</span>}
+      </Fact>
       <Fact label={FACTS.firstSent}>{formatDateTime(w.firstSentAt)}</Fact>
-      <Fact label={FACTS.transactions}>{formatCount(w.transactionCount)}</Fact>
+      <Fact label={FACTS.transactions}>
+        {formatCount(w.transactionCount)} <span className="muted">{FACTS.allTime}</span>
+      </Fact>
       <Fact label={FACTS.activeDays}>
         {activeRange ? `${w.activeDaysMin}-${w.activeDaysMax}` : formatCount(w.activeDays)}
-        {w.daysSinceFirstSent !== null && <span className="muted"> of {formatCount(w.daysSinceFirstSent)} days since the first sent transaction</span>}
+        {w.daysSinceFirstSent !== null && (
+          <span className="muted">
+            {" "}
+            of the {formatCountOf(w.daysSinceFirstSent, "UTC calendar day", "UTC calendar days")} since the first sent transaction
+          </span>
+        )}
+        {w.daysSinceFirstSent !== null && w.ageDays !== null && (
+          <p className="small muted" style={{ marginTop: 4 }}>
+            {FACTS.calendarNote}
+          </p>
+        )}
       </Fact>
       <Fact label={FACTS.balance}>{formatAmount(w.hypeBalance, "HYPE")}</Fact>
       <Fact label={FACTS.addressType}>{w.isContract ? FACTS.contract : FACTS.wallet}</Fact>
       <Fact label={FACTS.contractsCreated}>
         {formatCount(w.contractsCreatedCount)}
-        {w.dataWindowStart && <span className="muted"> since {formatDateTime(w.dataWindowStart)}</span>}
+        {formatWindowDays(w.dataWindowStart, w.dataWindowEnd) && (
+          <>
+            {" "}
+            {FACTS.inTheLast} {formatWindowDays(w.dataWindowStart, w.dataWindowEnd)}
+          </>
+        )}
+        {w.dataWindowStart && <span className="muted"> (since {formatDateTime(w.dataWindowStart)})</span>}
         {!w.contractsCreatedComplete && <span className="badge badge-partial" style={{ marginLeft: 8 }}>⚠ {STATE.partial}</span>}
       </Fact>
       <Fact label={FACTS.flags}>
@@ -279,8 +303,14 @@ function FundingBody({ f }: { f: FundingResponse }) {
         {x.funderEip7702Delegated && ` (${FUNDING.delegated})`}
       </Fact>
       <Fact label={FUNDING.fanOut}>
-        {formatCount(x.funderFanOut.distinctRecipients)}
-        {x.funderFanOut.isLowerBound ? " or more" : ""} addresses
+        {formatCountOf(x.funderFanOut.distinctRecipients, "address", "addresses")}
+        {x.funderFanOut.isLowerBound ? " or more" : ""}
+        <span className="muted">
+          {" "}
+          {x.funderFanOut.isLowerBound
+            ? `(${FUNDING.fanOutWindow} ${formatCountOf(x.funderFanOut.transfersScanned, "outgoing HYPE transfer")})`
+            : `(${FUNDING.fanOutAll}: ${formatCountOf(x.funderFanOut.transfersScanned, "outgoing HYPE transfer")})`}
+        </span>
         <p className="small" style={{ marginTop: 4 }}>
           {x.funderFanOut.high ? `⚠ ${FUNDING.highVolume}` : FUNDING.notHighVolume}
         </p>
@@ -355,11 +385,19 @@ function LaunchItem({ x }: { x: Launch }) {
             {LAUNCHES.launchedAt}: <strong>{formatDateTime(x.launchedAt)}</strong>
           </span>
           <span>
-            {LAUNCHES.creatorFirstBuy}: <strong>{x.creatorFirstBuy ? formatPct(x.creatorFirstBuy.shareOfSupplyPct) : LAUNCHES.noFirstBuy}</strong>
+            {LAUNCHES.creatorFirstBuy}:{" "}
+            <strong>{x.creatorFirstBuy ? formatShareOfSupply(x.creatorFirstBuy.shareOfSupplyPct, x.creatorFirstBuy.tokens) : LAUNCHES.noFirstBuy}</strong>
           </span>
-          <span>
-            {LAUNCHES.priceChange}: <strong>{formatChangePct(x.price?.changeSinceLaunchPct)}</strong>
-          </span>
+          {x.launchpad !== "Montra" && (
+            <span>
+              {LAUNCHES.priceChange}: <strong>{formatChangePct(x.price?.changeSinceLaunchPct)}</strong>
+            </span>
+          )}
+          {x.price?.now !== null && x.price?.now !== undefined && (
+            <span>
+              {LAUNCHES.priceNow}: <strong>{formatPrice(x.price.now, x.price.quoteSymbol)}</strong>
+            </span>
+          )}
           <span>
             {LAUNCHES.path}: <strong>{DISCOVERY_PATH[x.discovery.path] ?? x.discovery.description}</strong>
           </span>
@@ -385,7 +423,7 @@ function LaunchDetails({ x }: { x: Launch }) {
         </Fact>
         {x.creatorFirstBuy && (
           <Fact label={LAUNCHES.creatorFirstBuy}>
-            {formatAmount(x.creatorFirstBuy.tokens)} tokens ({formatPct(x.creatorFirstBuy.shareOfSupplyPct)} of supply) for{" "}
+            {formatAmount(x.creatorFirstBuy.tokens)} tokens ({formatShareOfSupply(x.creatorFirstBuy.shareOfSupplyPct, x.creatorFirstBuy.tokens)} of supply) for{" "}
             {formatAmount(x.creatorFirstBuy.quoteSpent, x.creatorFirstBuy.quoteSymbol)}
           </Fact>
         )}
@@ -513,11 +551,11 @@ function BehaviorBody({ b }: { b: BehaviorResponse }) {
     <>
       <p className="band">{b.assessment.label}</p>
       <p className="small">
-        {formatPoints(b.assessment.points)} points · confidence {b.assessment.confidence}
+        {formatPoints(b.assessment.points)} {b.assessment.points === 1 ? "point" : "points"} · confidence {b.assessment.confidence}
       </p>
       <p className="small" style={{ marginTop: 6 }}>
         <strong>{BEHAVIOR.coverage}:</strong> {formatCountOf(c.launchesSelected, "most recent launch", "most recent launches")} checked, {formatCount(c.launchesMeasured)} measured, out of{" "}
-        {formatCount(c.launchTransactionsFound)} found
+        {formatCount(c.launchTransactionsFound)} found in total
         {c.launchesNotComputedYet > 0 && ` · ${formatCount(c.launchesNotComputedYet)} not computed yet`}
         {c.launchesTooRecent > 0 && ` · ${formatCount(c.launchesTooRecent)} younger than one hour`}
         {!c.discoveryComplete && " · discovery incomplete"}

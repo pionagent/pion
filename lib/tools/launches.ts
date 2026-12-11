@@ -1,4 +1,5 @@
 import path from "node:path";
+import { plural } from "@/lib/plural";
 import { erc20Abi, getAddress, parseAbi, type Address } from "viem";
 import { ELYSIUM_CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
 import { cacheDir, JsonChainStore } from "@/lib/tools/json-store";
@@ -599,16 +600,16 @@ export async function findLaunchesByCreator(input: string): Promise<LaunchesResu
   }
   if (pending.length > 0) {
     limitations.push(
-      `${pending.length} launch transaction(s) were found but not read in this request (limit ${MAX_NEW_RECEIPTS} per request). The list is partial; call again and the cached part grows until it is complete.`,
+      `${plural(pending.length, "launch transaction")} ${pending.length === 1 ? "was" : "were"} found but not read in this request (limit ${MAX_NEW_RECEIPTS} per request). The list is partial; call again and the cached part grows until it is complete.`,
     );
   }
   if (notLaunches > 0) {
-    limitations.push(`${notLaunches} transaction(s) to the launchpad were not launches (failed, or no pool created) and are excluded.`);
+    limitations.push(`${plural(notLaunches, "transaction")} to the launchpad ${notLaunches === 1 ? "was not a launch" : "were not launches"} (failed, or no pool created) and ${notLaunches === 1 ? "is" : "are"} excluded.`);
   }
   limitations.push(
-    "Share of supply uses the amount minted at launch. price.atLaunch is the pool's starting price before the creator's first buy; prices are in HYPE per token, not USD. For launches made through another address, quoteSpent is the total of all pool swaps in the launch transaction.",
-    "creatorAfterLaunch counts transfers to the PoolManager, Uniswap routers or the launcher as sells. Tokens moved to another wallet (movedOutTokens) may be sold from there and are not followed.",
-    "Bitquery is not used here: its data covers only a few recent days, and the RPC index already covers full history.",
+    "Share of supply uses the amount minted at launch. The launch price is the pool's starting price before the creator's first buy; prices are in HYPE per token, not USD. For launches made through another address, the HYPE spent is the total of all pool swaps in the launch transaction.",
+    "After the launch, the creator's transfers to the Uniswap pool, Uniswap routers or the launcher count as sells. Tokens the creator moved to another wallet may be sold from there and are not followed.",
+    "An optional data source that covers only a few recent days is not used here; the full-history RPC index is used instead.",
   );
 
   return {

@@ -251,11 +251,11 @@ describe("scoreWallet", () => {
     expect(r.totalScore).toBe(0);
     expect(r.band).toBe("insufficient history");
     expect(r.confidence).toBe("low");
-    expect(r.bandReason).toMatch(/only 2 hour\(s\) ago/);
+    expect(r.bandReason).toMatch(/only 2 hours ago/);
   });
 
   // Real case, 2026-12-10: 0xfd51… sent its first transaction ~45 minutes before it was scored (7 transactions,
-  // all on one day, near-zero balance). It used to show "0/100 high risk".
+  // all on one day, near-zero balance). It used to show "0/100" in the lowest band.
   it("0xfd51 case: a wallet under 24 hours old gets insufficient history and low confidence", () => {
     const r = scoreWallet(
       makeHistory({
@@ -277,10 +277,10 @@ describe("scoreWallet", () => {
     );
     expect(r.totalScore).toBe(0); // numeric score kept
     expect(r.band).toBe("insufficient history");
-    expect(r.band).not.toBe("high risk");
+    expect(r.band).not.toBe("weak signals");
     expect(r.confidence).toBe("low");
     expect(r.bandReason).toMatch(/Too little history to judge/);
-    expect(r.bandReason).toMatch(/1 hour\(s\) ago/);
+    expect(r.bandReason).toMatch(/only 1 hour ago/);
     expect(r.summary).toMatch(/insufficient history/);
     expect(r.factors.map((f) => f.id)).toEqual(["address-type", "wallet-age", "activity-volume", "native-balance", "automation-pattern", "contract-deployments"]);
     expect(r.limitations.join(" ")).toMatch(/numeric score and factors are kept/);
@@ -296,7 +296,7 @@ describe("scoreWallet", () => {
 
   it("just past the thresholds the normal band applies", () => {
     const r = scoreWallet(makeHistory({ ageDays: 1.01, transactionCount: 2, nonce: 2, activeDays: 1, hypeBalance: "0" }), SCORING_CONFIG, NOW);
-    expect(r.band).toBe("high risk");
+    expect(r.band).toBe("weak signals");
     expect(r.bandReason).toBeNull();
   });
 
@@ -310,7 +310,9 @@ describe("scoreWallet", () => {
     expect(r.band).toBe("established");
     // Never "high" while token outcomes, funding source and sniper signals are missing.
     expect(r.confidence).toBe("medium");
-    expect(r.limitations.join(" ")).toMatch(/token outcomes, funding source, sniper patterns/);
+    const text = r.limitations.join(" ");
+    expect(text).toMatch(/token outcomes; funding source \(shown in the report, but not yet part of the wallet score\); sniper patterns/);
+    expect(r.missingSignals).toContain("token outcomes");
     expect(r.flags).toHaveLength(0);
   });
 

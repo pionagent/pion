@@ -30,7 +30,7 @@ export type Band =
   | "insufficient data"
   /** Scored, but too young or too little activity to judge: shown instead of a risk band. */
   | "insufficient history"
-  | "high risk"
+  | "weak signals"
   | "caution"
   | "neutral"
   | "established"

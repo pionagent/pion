@@ -1,3 +1,4 @@
+import { plural } from "@/lib/plural";
 import { SCORING_CONFIG, type ScoringConfig } from "@/lib/scoring/config";
 import {
   activityRule,
@@ -22,7 +23,7 @@ const atMost = (c: Confidence, cap: Confidence): Confidence => (RANK[c] > RANK[c
 
 function bandFor(total: number, cfg: ScoringConfig): Band {
   for (const { min, band } of cfg.bands) if (total >= min) return band;
-  return "high risk";
+  return "weak signals";
 }
 
 /** Highest total that still falls in `band` (one below the next band's minimum), or 100 for the top band. */
@@ -39,12 +40,12 @@ export function bandMax(band: Band, cfg: ScoringConfig): number {
  */
 function insufficientHistoryReason(h: ScoringInput, cfg: ScoringConfig): string | null {
   const { minAgeDays, minTransactions } = cfg.insufficientHistory;
-  const fmtAge = (d: number) => (d < 1 ? `${Math.max(1, Math.round(d * 24))} hour(s)` : `${Math.round(d * 10) / 10} days`);
+  const fmtAge = (d: number) => (d < 1 ? plural(Math.max(1, Math.round(d * 24)), "hour") : plural(Math.round(d * 10) / 10, "day"));
   if (h.ageDays !== null && h.ageDays < minAgeDays) {
     return `Too little history to judge: the wallet's first transaction was only ${fmtAge(h.ageDays)} ago (less than ${minAgeDays * 24} hours). A low score here means "new", nothing more.`;
   }
   if (h.transactionCount < minTransactions) {
-    return `Too little history to judge: the wallet has sent only ${h.transactionCount} transaction(s) in its life (fewer than ${minTransactions}). A low score here means "little activity", nothing more.`;
+    return `Too little history to judge: the wallet has sent only ${plural(h.transactionCount, "transaction")} in its life (fewer than ${minTransactions}). A low score here means "little activity", nothing more.`;
   }
   return null;
 }
@@ -67,7 +68,7 @@ function unmeasuredSignals(factors: Factor[]): string[] {
 }
 
 function missingSignalsNote(cfg: ScoringConfig): string {
-  return `Overall confidence is capped at "${cfg.maxConfidenceWhileMissing}" because signals a launch-creator score needs are not checked yet: ${cfg.missingSignals.join(", ")}. Age and activity say nothing about how the wallet's earlier token launches went.`;
+  return `Overall confidence is capped at "${cfg.maxConfidenceWhileMissing}" because signals a launch-creator score needs are not part of the wallet score yet: ${cfg.missingSignals.join("; ")}. Age and activity say nothing about how the wallet's earlier token launches went.`;
 }
 
 export function scoreWallet(

@@ -77,10 +77,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// The page shows limitations, so they describe the optional source in plain words and never name it.
 const REASONS: Record<Mode, RegExp> = {
-  "429": /Bitquery unavailable: quota reached/,
-  empty: /Bitquery returned no data/,
-  timeout: /Bitquery unavailable: timed out/,
+  "429": /An optional data source was unavailable; the rest of this result does not use it\./,
+  empty: /An optional data source returned no data for this wallet; the rest of this result does not use it\./,
+  timeout: /An optional data source was unavailable; the rest of this result does not use it\./,
 };
 
 describe.each(["429", "empty", "timeout"] as Mode[])("Bitquery %s", (mode) => {
@@ -91,7 +92,9 @@ describe.each(["429", "empty", "timeout"] as Mode[])("Bitquery %s", (mode) => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(body.ok).toBe(true);
     expect(body.bitquery.status).toBe(mode === "empty" ? "empty" : "unavailable");
+    expect(body.bitquery.reason).not.toMatch(/bitquery/i);
     expect(body.limitations.join(" ")).toMatch(REASONS[mode]);
+    expect(body.limitations.join(" ")).not.toMatch(/bitquery|contractsCreated|incomingTransferCountInWindow|transactionCount/i);
     // RPC data is all there.
     expect(body.nonce).toBe(27);
     expect(body.transactionCountInWindow).toBe(2);

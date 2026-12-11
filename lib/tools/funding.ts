@@ -1,4 +1,5 @@
 import path from "node:path";
+import { plural } from "@/lib/plural";
 import { getAddress, type Address } from "viem";
 import { ELYSIUM_CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
 import {
@@ -312,7 +313,7 @@ export function buildLimitations(facts: FundingFacts | null, live: FunderLiveFac
     );
   }
   if (facts.first.kind === "internal" && facts.first.txFrom !== facts.first.from) {
-    l.push(`The first HYPE was sent by a contract during a transaction signed by ${facts.first.txFrom}; that signer is shown as txFrom, not as the funder.`);
+    l.push(`The first HYPE was sent by a contract during a transaction signed by ${facts.first.txFrom}; that signer is shown as the transaction's signer, not as the funder.`);
   }
   if (BigInt(facts.first.amountWei) < SMALL_FUNDING_WEI) {
     l.push(
@@ -459,7 +460,7 @@ export async function findSharedFunders(inputs: string[]): Promise<SharedFunderR
       limitations.push(`Funders that sent HYPE to ${HIGH_FAN_OUT} or more addresses are marked high fan-out; sharing them says little about common ownership.`);
     }
     if (notChecked.length) {
-      limitations.push(`${notChecked.length} wallet(s) were not looked up to keep RPC calls low (at most ${MAX_UNCACHED_IN_COMPARE} uncached per request); call again.`);
+      limitations.push(`${plural(notChecked.length, "wallet")} ${notChecked.length === 1 ? "was" : "were"} not looked up to keep RPC calls low (at most ${MAX_UNCACHED_IN_COMPARE} uncached per request); call again.`);
     }
     return {
       chainId: ELYSIUM_CHAIN_ID,

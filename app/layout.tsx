@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Image from "next/image";
 import Link from "next/link";
-import { NEUTRAL_NOTE, SITE } from "@/lib/ui/strings";
+import { SITE } from "@/lib/ui/strings";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -41,8 +41,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </header>
         {children}
         <footer className="site-footer">
-          <p>{NEUTRAL_NOTE}</p>
-          <p style={{ marginTop: 6 }}>Read-only. Every number comes from the Elysium chain through Pion&apos;s own API.</p>
+          <p>Read-only. Every number comes from the Elysium chain through Pion&apos;s own API.</p>
         </footer>
       </body>
     </html>

@@ -1,4 +1,15 @@
 import path from "node:path";
+import { plural } from "@/lib/plural";
+
+/** "2026-12-11T18:27:41.505Z" -> "11 Dec 2026, 18:27 UTC" (plain text for limitations). */
+function utcText(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "earlier";
+  const month = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"][d.getUTCMonth()];
+  const hh = String(d.getUTCHours()).padStart(2, "0");
+  const mm = String(d.getUTCMinutes()).padStart(2, "0");
+  return `${d.getUTCDate()} ${month} ${d.getUTCFullYear()}, ${hh}:${mm} UTC`;
+}
 import { formatUnits, getAddress, type Address } from "viem";
 import { ELYSIUM_CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
 import {
@@ -373,7 +384,7 @@ function served(hit: Stored, ctx: Ctx): EarlyBuyersResult {
   void schemaVersion;
   return {
     ...rest,
-    limitations: [...rest.limitations, `Served from the disk cache (computed ${computedAt}); the early buys of a launch older than one hour do not change.`],
+    limitations: [...rest.limitations, `Served from the disk cache (computed ${utcText(computedAt)}); the early buys of a launch older than one hour do not change.`],
     cached: true,
     rpcCalls: ctx.calls,
     fetchedAt: new Date().toISOString(),
@@ -490,15 +501,15 @@ async function compute(ctx: Ctx, launch: EarlyBuyerLaunch, maxBuyers: number, fi
     limitations.push("The launch is less than one hour old: more early buyers can still arrive. This result is not cached.");
   }
   if (!collected.launchedAt) limitations.push("The launch transaction was not found among the token transfers, so the early window could not be timed.");
-  if (unknownTypes) limitations.push(`${unknownTypes} recipient(s) could not be checked for contract code; they are treated as the buyer.`);
+  if (unknownTypes) limitations.push(`${plural(unknownTypes, "recipient")} could not be checked for contract code; ${unknownTypes === 1 ? "it is" : "they are"} treated as the buyer.`);
   if (fundingNotChecked) {
     limitations.push(
-      `${fundingNotChecked} wallet(s) were not checked for their first funder` +
-        (fundingErrors ? ` (${fundingErrors} lookup(s) failed)` : ` (at most ${MAX_FUNDING_LOOKUPS} new lookups per request)`) +
+      `${plural(fundingNotChecked, "wallet")} ${fundingNotChecked === 1 ? "was" : "were"} not checked for their first funder` +
+        (fundingErrors ? ` (${plural(fundingErrors, "lookup")} failed)` : ` (at most ${MAX_FUNDING_LOOKUPS} new lookups per request)`) +
         ". Link counts are lower bounds; call again, cached wallets are free.",
     );
   }
-  if (fanOutNotChecked) limitations.push(`${fanOutNotChecked} shared funder(s) were not checked for fan-out and are not counted as links.`);
+  if (fanOutNotChecked) limitations.push(`${plural(fanOutNotChecked, "shared funder")} ${fanOutNotChecked === 1 ? "was" : "were"} not checked for fan-out and ${fanOutNotChecked === 1 ? "is" : "are"} not counted as links.`);
   if (creatorLowerBound) limitations.push("The creator has more than 1,000 HYPE transfers before the last early buy; only the first 1,000 were checked for direct funding.");
   if (decimalsCached === null) limitations.push("Token decimals were not in the cache; 18 is assumed (Montra tokens use 18).");
 

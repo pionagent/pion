@@ -1,4 +1,5 @@
 import type { WalletHistory } from "@/lib/tools/wallet-history";
+import { plural } from "@/lib/plural";
 import { SCORING_CONFIG, type Curve, type ScoringConfig } from "@/lib/scoring/config";
 import type { Confidence, Factor, Flag } from "@/lib/scoring/types";
 
@@ -121,7 +122,7 @@ export function walletAgeRule(h: ScoringInput, cfg: ScoringConfig = SCORING_CONF
         ...base,
         points: 0,
         confidence,
-        reason: `Very new: first transaction ${fmt(h.ageDays * 24)} hours ago (${sourceNote}). Brand-new wallets are the cheapest to throw away, so they get no age points.`,
+        reason: `Very new: first transaction ${plural(Number(fmt(h.ageDays * 24)), "hour", "hours", fmt(h.ageDays * 24))} ago (${sourceNote}). Brand-new wallets are the cheapest to throw away, so they get no age points.`,
       },
     };
   }
@@ -134,7 +135,7 @@ export function walletAgeRule(h: ScoringInput, cfg: ScoringConfig = SCORING_CONF
       points,
       confidence,
       reason:
-        `First transaction ${fmt(round1(h.ageDays))} days ago (${sourceNote}). ` +
+        `First transaction ${plural(round1(h.ageDays), "day", "days", fmt(round1(h.ageDays)))} ago (${sourceNote}). ` +
         (h.ageDays >= capDays
           ? `At or past the ${capDays}-day cap, so full age points.`
           : `Age points grow until ${capDays} days.`),
@@ -174,8 +175,8 @@ export function activityRule(h: ScoringInput, cfg: ScoringConfig = SCORING_CONFI
   const confidence: Confidence = exact ? "high" : "low";
   const daysText =
     exact
-      ? `Active on ${days} of ${h.daysSinceFirstSent ?? "?"} UTC days since its first transaction (exact, from the chain's history)`
-      : `Active on at least ${days} UTC day(s)${h.activeDaysMax !== null && h.activeDaysMax !== days ? ` (at most ${h.activeDaysMax})` : ""}; this is an estimate, so the lower bound is used`;
+      ? `Active on ${days} of the ${plural(h.daysSinceFirstSent ?? 0, "UTC calendar day", "UTC calendar days", String(h.daysSinceFirstSent ?? "?"))} from its first transaction through today (exact, from the chain's history; calendar days count the first and the current day whole, so this can be one more than the age)`
+      : `Active on at least ${plural(days, "UTC calendar day")}${h.activeDaysMax !== null && h.activeDaysMax !== days ? ` (at most ${h.activeDaysMax})` : ""}; this is an estimate, so the lower bound is used`;
 
   const fromDays = Math.min(maxPoints, interpolate(curve, days));
   // Age cap: a young wallet cannot reach full activity points however busy it is.
@@ -291,7 +292,7 @@ export function deploymentsRule(h: ScoringInput, cfg: ScoringConfig = SCORING_CO
         ...base,
         evidence: { contractsCreatedCount: count, windowDays: null },
         confidence: "unknown",
-        reason: `${count} contract(s) created, but the data window length is unknown. Informational only.`,
+        reason: `${plural(count, "contract")} created in the recent window, whose length is unknown. Informational only.`,
       },
     };
   }
@@ -304,7 +305,7 @@ export function deploymentsRule(h: ScoringInput, cfg: ScoringConfig = SCORING_CO
     serialMinCount,
     serialMinPerDay,
   };
-  const windowNote = `in the last ${fmt(round1(windowDays))} days (direct deployments and launches on known launchpads; contracts made by other factories are not visible)`;
+  const windowNote = `in the last ${plural(round1(windowDays), "day", "days", fmt(round1(windowDays)))} (direct deployments and launches on known launchpads; contracts made by other factories are not visible)`;
 
   if (count >= serialMinCount && perDay >= serialMinPerDay) {
     const reason = `${count} contracts created ${windowNote}, about ${fmt(round1(perDay))} per day. Many deployments in a short time is a "serial deployer" pattern. Flag only: deploying is not good or bad by itself.`;
@@ -321,7 +322,7 @@ export function deploymentsRule(h: ScoringInput, cfg: ScoringConfig = SCORING_CO
       reason:
         count === 0
           ? `No contracts created ${windowNote}. Informational only.`
-          : `${count} contract(s) created ${windowNote}. Informational only: a deployment is not scored as good or bad.`,
+          : `${plural(count, "contract")} created ${windowNote}. Informational only: a deployment is not scored as good or bad.`,
     },
   };
 }

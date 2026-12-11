@@ -14,7 +14,7 @@ const BACKOFF_MS = 10 * 60_000;
 
 export type BitqueryEnrichment = {
   status: "ok" | "empty" | "unavailable" | "skipped" | "not-configured";
-  /** Short fixed reason when status is not "ok", e.g. "Bitquery unavailable: quota reached". */
+  /** Short fixed reason when status is not "ok", e.g. "Optional data source unavailable: quota reached". Never names the provider. */
   reason: string | null;
   dataWindowStart: string | null;
   dataWindowEnd: string | null;
@@ -61,12 +61,12 @@ type Data = {
 };
 
 const REASON_BY_KIND: Record<BitqueryErrorKind, string> = {
-  config: "Bitquery not configured",
-  auth: "Bitquery unavailable: access refused",
-  rate_limit: "Bitquery unavailable: quota reached",
-  timeout: "Bitquery unavailable: timed out",
-  upstream: "Bitquery unavailable: upstream error",
-  query: "Bitquery unavailable: query error",
+  config: "Optional data source not set up",
+  auth: "Optional data source unavailable: access refused",
+  rate_limit: "Optional data source unavailable: quota reached",
+  timeout: "Optional data source unavailable: timed out",
+  upstream: "Optional data source unavailable: upstream error",
+  query: "Optional data source unavailable: query error",
 };
 
 let backoff: { until: number; reason: string } | null = null;
@@ -107,7 +107,7 @@ export async function getBitqueryEnrichment(addressLower: string): Promise<Bitqu
   const evm = data?.EVM;
   const windowStart = evm?.window?.[0]?.Block?.Time ?? null;
   if (!evm || !windowStart || !Array.isArray(evm.sentByType)) {
-    return empty("empty", "Bitquery returned no data", 1);
+    return empty("empty", "Optional data source returned no data", 1);
   }
   backoff = null;
   const types: Record<string, number> = {};

@@ -8,9 +8,12 @@ export default defineConfig({
     environment: "node",
     include: ["**/*.test.ts"],
     exclude: ["node_modules/**", ".next/**"],
-    // The on-disk module cache (node_modules/.vitest-cache) went stale after source edits on this machine and
-    // made every test file fail to start ("Cannot read properties of undefined (reading 'config')"). The test
-    // suite is small, so transforming on each run costs little.
+    // No on-disk module cache (node_modules/.vitest-cache): the suite is small, so transforming on each run
+    // costs little, and one less cache means one less thing that can go stale.
     fsModuleCache: false,
+    // Start tests with "npm test" (scripts/run-vitest.mjs), not "npx vitest". On Windows, a run started from a
+    // lowercase drive path ("c:\\...", as VS Code terminals do) loads two copies of the vitest runner, and
+    // every file fails with "Cannot read properties of undefined (reading 'config')". The script starts
+    // vitest from the uppercase drive path.
   },
 });

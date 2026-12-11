@@ -33,6 +33,7 @@ export type WalletResponse = {
   daysSinceFirstSent: number | null;
   transactionCount: number;
   dataWindowStart: string | null;
+  dataWindowEnd: string | null;
   contractsCreatedCount: number;
   contractsCreatedComplete: boolean;
   hypeBalance: string;
@@ -82,7 +83,7 @@ export type Launch = {
   supply: string;
   creatorFirstBuy: { tokens: string; quoteSpent: string; quoteSymbol: string; shareOfSupplyPct: number | null } | null;
   creatorAfterLaunch: { soldShareOfFirstBuyPct: number | null; sellCount: number; currentShareOfSupplyPct: number | null } | null;
-  price: { changeSinceLaunchPct: number | null } | null;
+  price: { quoteSymbol: string; atLaunch: number | null; now: number | null; changeSinceLaunchPct: number | null } | null;
   holders:
     | { status: "computed"; holderCount: number; top10SharePct: number; poolSharePct: number; transfersScanned: number }
     | { status: "skipped" | "too-many-transfers" | "unavailable"; reason: string };

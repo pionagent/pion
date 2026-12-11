@@ -11,11 +11,34 @@ import {
   formatDateTime,
   formatPct,
   formatPoints,
+  formatPrice,
+  formatShareOfSupply,
+  formatWindowDays,
   isValidAddressInput,
   normalizeAddress,
   shortenAddress,
 } from "@/lib/ui/format";
 import * as STRINGS from "@/lib/ui/strings";
+
+describe("launch numbers", () => {
+  it("shows tiny but real buys as <0.01%, and a real zero as 0%", () => {
+    expect(formatShareOfSupply(0, "702.59")).toBe("<0.01%");
+    expect(formatShareOfSupply(0, "0")).toBe("0%");
+    expect(formatShareOfSupply(1.4696, "14696260.23")).toBe("1.47%");
+    expect(formatShareOfSupply(null, "1")).toBe("n/a");
+  });
+  it("formats prices as plain decimals", () => {
+    expect(formatPrice(4.2271630426395516e-8, "HYPE")).toBe("0.00000004227 HYPE per token");
+    expect(formatPrice(1234.5, "HYPE")).toBe("1,235 HYPE per token");
+    expect(formatPrice(0, "HYPE")).toBe("0 HYPE per token");
+    expect(formatPrice(null, "HYPE")).toBe("n/a");
+  });
+  it("formats window lengths like the score texts", () => {
+    expect(formatWindowDays("2026-12-06T00:00:00Z", "2026-12-10T19:12:00Z")).toBe("4.8 days");
+    expect(formatWindowDays("2026-12-06T00:00:00Z", "2026-12-07T00:00:00Z")).toBe("1 day");
+    expect(formatWindowDays(null, "2026-12-07T00:00:00Z")).toBeNull();
+  });
+});
 
 describe("formatCountOf", () => {
   it("uses the singular for exactly one and the plural otherwise", () => {
@@ -106,7 +129,8 @@ describe("dates", () => {
     expect(formatAgeDays(0.2)).toBe("5 hours");
     expect(formatAgeDays(1)).toBe("1 day");
     expect(formatAgeDays(5.46)).toBe("5.5 days");
-    expect(formatAgeDays(30.46)).toBe("30 days");
+    expect(formatAgeDays(30.46)).toBe("30.5 days");
+    expect(formatAgeDays(120.4)).toBe("120 days");
     expect(formatAgeDays(null)).toBe("n/a");
   });
 });

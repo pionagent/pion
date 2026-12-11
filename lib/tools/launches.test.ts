@@ -127,7 +127,7 @@ describe("findLaunchesByCreator coverage", () => {
     expect(first.launchCount).toBe(150);
     expect(first.coverage).toMatchObject({ completeForCheckedLaunchpads: false, launchTransactionsFound: 151, launchesPending: 1 });
     expect(first.pendingTxHashes).toHaveLength(1);
-    expect(first.limitations.join(" ")).toMatch(/1 launch transaction\(s\) were found but not read.*partial/);
+    expect(first.limitations.join(" ")).toMatch(/1 launch transaction was found but not read.*partial/);
 
     vi.clearAllMocks();
     const second = await launches.findLaunchesByCreator(CREATOR);
