@@ -44,3 +44,6 @@ next-env.d.ts
 
 # local caches (day-start blocks per chain; rebuilt automatically if deleted)
 /.cache/
+
+# local Claude Code settings
+.claude/
