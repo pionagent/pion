@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { getAddress } from "viem";
@@ -140,6 +140,19 @@ describe("applyTransfers", () => {
     for (const id of ["6h", "24h", "7d"] as const) expect(BigInt(s.horizonsOutRaw[id]!)).toBe(M * BigInt(40));
   });
 
+  it("keeps the peak up to each horizon, not a later one", () => {
+    // A later, higher peak after day 7 must not change the day-7 peak.
+    const late = parseTokenRows([...allRows(), row(PM, FAR, M * BigInt(500), 1000 + 8 * 86400, 7, 1)]);
+    const s = applyTransfers(emptyState(1000), late, CTX(true));
+    expect(BigInt(s.horizonsPeak["7d"]!.outRaw)).toBe(M * BigInt(160));
+    expect(BigInt(s.peakOutRaw)).toBe(M * BigInt(540));
+    const p = summarizePrice(s, S0, launchTime);
+    const d7 = p.horizons.find((x) => x.id === "7d")!;
+    expect(d7.peakSoFarMultiple).toBeCloseTo(priceMultiple(M * BigInt(160), S0)!, 3);
+    expect(d7.minutesToPeakSoFar).toBe(10);
+    expect(p.peakMultiple!).toBeGreaterThan(d7.peakSoFarMultiple!);
+  });
+
   it("does not set horizons that have not passed yet", () => {
     const now = new Date(Date.parse(launchTime) + 3 * 3600 * 1000).toISOString();
     const s = applyTransfers(emptyState(1000), parsed(), CTX(true, now));
@@ -231,6 +244,24 @@ describe("getTokenOutcomeForToken", () => {
     expect(cachedOutcome(TOKEN)).toMatchObject({ stillHeldPctOfPeak: 25, launchedAt: "2026-11-01T00:00:00Z" });
     expect(cachedOutcome(a(0x1234))).toBeNull();
     expect(cachedOutcome("not an address")).toBeNull();
+  });
+
+  it("ignores entries from an older cache schema without reporting the file as damaged, and rebuilds them", async () => {
+    await (await startServer()).getTokenOutcomeForToken(TOKEN, { earlyBuyers: "skip" });
+    const file = path.join(dir, "token-outcomes.json");
+    const data = JSON.parse(readFileSync(file, "utf8"));
+    const entry = data.chains["99901"][TOKEN];
+    entry.schemaVersion = 1;
+    delete entry.state.horizonsPeak;
+    writeFileSync(file, JSON.stringify(data));
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const mod = await startServer();
+    expect(mod.cachedOutcome(TOKEN)).toBeNull();
+    const again = await mod.getTokenOutcomeForToken(TOKEN, { earlyBuyers: "skip" });
+    expect(again.cached).toBe(false);
+    expect(again.price.horizons.find((x) => x.id === "7d")?.peakSoFarMultiple).not.toBeNull();
+    expect(warn.mock.calls.join(" ")).not.toContain("corrupted");
+    warn.mockRestore();
   });
 
   it("stores only the horizons that have passed for a young launch, and says so", async () => {

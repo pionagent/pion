@@ -60,16 +60,20 @@ type StoredLaunch = {
 type Stored = { schemaVersion: number; launch: StoredLaunch; state: OutcomeState; updatedAt: string };
 
 /** Bump when the stored shape or the computation changes: older entries are then ignored and rebuilt. */
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2; // 2: per-horizon peaks (Stage 14)
 
 const isStored = (v: unknown): v is Stored => {
   const s = v as Stored;
   return (
-    typeof s === "object" && s !== null && s.schemaVersion === SCHEMA_VERSION &&
+    typeof s === "object" && s !== null && typeof s.schemaVersion === "number" &&
     typeof s.launch?.token === "string" && typeof s.launch.launchedAt === "string" && typeof s.launch.sqrtPrice0 === "string" &&
     typeof s.state?.cursorBlock === "number" && typeof s.state.depositedRaw === "string" && typeof s.state.senders === "object"
   );
 };
+
+// Entries from an older schema stay valid in the file (so it is not reported as damaged), but they are not
+// used: the token is rebuilt from its first transfer on the next request.
+const currentEntry = (s: Stored | undefined): Stored | undefined => (s && s.schemaVersion === SCHEMA_VERSION && typeof s.state.horizonsPeak === "object" ? s : undefined);
 
 const store = new JsonChainStore<Stored>({
   filePath: path.join(cacheDir(), "token-outcomes.json"),
@@ -193,7 +197,7 @@ export async function getTokenOutcome(
   const ctx: Ctx = { calls: 0 };
   const now = (opts.now ?? (() => new Date()))();
   const token = getAddress(record.token);
-  const prior = store.get(token);
+  const prior = currentEntry(store.get(token));
   const usable = prior && prior.launch.txHash === record.txHash ? prior : null;
 
   let launch = usable?.launch ?? null;
@@ -352,7 +356,7 @@ export async function getTokenOutcomeForToken(input: string, opts: OutcomeOption
   const ctx: Ctx = { calls: 0 };
   let record: Awaited<ReturnType<typeof loadLaunchRecord>>;
   let first: { rows: TokenRow[]; pageKey?: string } | undefined;
-  const prior = store.get(token);
+  const prior = currentEntry(store.get(token));
   try {
     if (prior) {
       record = await loadLaunchRecord(ctx, prior.launch.txHash);
@@ -381,7 +385,7 @@ export type CachedOutcome = { peakMultiple: number | null; nowMultiple: number |
 /** Cache only, no RPC call: the outcome as last read, or null when the token was never read. */
 export function cachedOutcome(token: string): CachedOutcome | null {
   if (!isAddress(token, { strict: false })) return null;
-  const s = store.get(getAddress(token));
+  const s = currentEntry(store.get(getAddress(token)));
   if (!s) return null;
   const price = summarizePrice(s.state, BigInt(s.launch.sqrtPrice0), s.launch.launchedAt);
   return {

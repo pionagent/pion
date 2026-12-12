@@ -81,6 +81,34 @@ read-only).
 In Telegram, send `/help`, `/check 0x...` or just a wallet address. The bot needs Node.js 22.18 or newer
 (it runs the TypeScript sources directly). Only one copy of the bot can poll at a time.
 
+## Forward test
+
+Checks, without hindsight, whether the launch-behavior patterns relate to what happens to a token
+afterwards. New launches are recorded as they happen and measured 7 days later. The metrics and thresholds
+are fixed in advance in [docs/forward-test.md](docs/forward-test.md). Read-only, no AI calls.
+
+In Windows PowerShell use `npm.cmd`, because `npm` may be blocked by the script execution policy:
+
+```
+npm.cmd run forward -- record    # new Montra launches at least 1 hour old: freeze one assessment each
+npm.cmd run forward -- measure   # outcomes for records at least 7 days old (retries reads that are not complete)
+npm.cmd run forward -- report    # rewrite docs/forward-test.md from the records and outcomes (no network)
+```
+
+On macOS or Linux use `npm run forward -- <command>`. Run `record` at least once a day (for example with
+Task Scheduler), then `measure` and `report` whenever you like. Every command is safe to run again: a
+launch is recorded only once, records are never edited, and an interrupted run continues where it stopped.
+
+- `record` keeps a cursor, so each run looks only at launches since the last run (the first run looks back
+  one day). It takes the newest launches first, up to `FORWARD_MAX_LAUNCHES_PER_DAY` per local day
+  (default 100). The rest of the window is skipped.
+- Each run logs its estimated compute units, and `.cache/forward/usage.json` keeps a total per month.
+  Recording stops once the month's forward-test usage reaches `FORWARD_MONTHLY_CU_BUDGET` (default
+  6,000,000). A cold assessment can cost several thousand CU, so 100 launches a day can reach the default
+  budget in the second half of a month.
+- Files are kept in `.cache/forward/` (git-ignored): `records.jsonl` (append-only), `outcomes.json`,
+  `state.json` and `usage.json`.
+
 ## API
 
 The web page only calls these routes. All are `GET` and read-only.
@@ -103,7 +131,9 @@ app/            Pages (home, wallet report, method) and API routes
 lib/chain.ts    Elysium chain definition and read-only client
 lib/tools/      Chain data: wallet history, funding, launches, early buyers
 lib/scoring/    Rule-based wallet score and launch-behavior assessment
+lib/forward/    Forward test: selection, metrics, files and report
+lib/bot/        Telegram bot
 lib/ui/         Formatting helpers and all page texts
-docs/           Base-rate survey summary
+docs/           Base-rate survey summary and forward-test results
 scripts/        Survey and test helper scripts
 ```

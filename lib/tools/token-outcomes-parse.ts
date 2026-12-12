@@ -39,6 +39,8 @@ export type OutcomeState = {
   peakBlock: number | null;
   /** Tokens out of the pool at each horizon; set only once the horizon has passed. */
   horizonsOutRaw: Partial<Record<HorizonId, string>>;
+  /** Highest tokens out (and when) up to each horizon; set together with horizonsOutRaw. */
+  horizonsPeak: Partial<Record<HorizonId, { outRaw: string; at: string | null }>>;
   /** Outgoing totals per sender (lowercase address): to trading contracts (sold) or elsewhere (moved). */
   senders: Record<string, SenderTotals>;
 };
@@ -53,6 +55,7 @@ export function emptyState(launchBlock: number): OutcomeState {
     peakAt: null,
     peakBlock: null,
     horizonsOutRaw: {},
+    horizonsPeak: {},
     senders: {},
   };
 }
@@ -83,13 +86,17 @@ export function applyTransfers(
   let peakAt = prev.peakAt;
   let peakBlock = prev.peakBlock;
   const horizons = { ...prev.horizonsOutRaw };
+  const horizonPeaks = { ...prev.horizonsPeak };
   const senders: Record<string, SenderTotals> = { ...prev.senders };
 
   const settleHorizons = (untilTs: number) => {
     // Horizons that ended before `untilTs` keep the tokens-out value from before it.
     for (const h of HORIZONS) {
       if (horizons[h.id] !== undefined) continue;
-      if (launchTs + h.seconds * 1000 < untilTs) horizons[h.id] = (deposited - balance).toString();
+      if (launchTs + h.seconds * 1000 < untilTs) {
+        horizons[h.id] = (deposited - balance).toString();
+        horizonPeaks[h.id] = { outRaw: peakOut.toString(), at: peakAt };
+      }
     }
   };
 
@@ -126,6 +133,7 @@ export function applyTransfers(
     peakAt,
     peakBlock,
     horizonsOutRaw: horizons,
+    horizonsPeak: horizonPeaks,
     senders,
   };
 }
@@ -183,7 +191,16 @@ export type PriceSummary = {
   changeFromPeakPct: number | null;
   /** The largest fall possible for this peak: the price cannot go below the launch price. */
   largestPossibleFallPct: number | null;
-  horizons: { id: HorizonId; label: string; status: "sampled" | "not reached yet"; multiple: number | null; vsPeakPct: number | null }[];
+  horizons: {
+    id: HorizonId;
+    label: string;
+    status: "sampled" | "not reached yet";
+    multiple: number | null;
+    vsPeakPct: number | null;
+    /** Highest price up to this horizon (not after it), and minutes from launch to it. */
+    peakSoFarMultiple: number | null;
+    minutesToPeakSoFar: number | null;
+  }[];
 };
 
 export function summarizePrice(state: OutcomeState, sqrtPrice0: bigint, launchedAt: string): PriceSummary {
@@ -201,9 +218,21 @@ export function summarizePrice(state: OutcomeState, sqrtPrice0: bigint, launched
     largestPossibleFallPct: peak ? round((1 / peak - 1) * 100, 2) : null,
     horizons: HORIZONS.map((h) => {
       const raw = state.horizonsOutRaw[h.id];
-      if (raw === undefined) return { id: h.id, label: h.label, status: "not reached yet" as const, multiple: null, vsPeakPct: null };
+      if (raw === undefined) {
+        return { id: h.id, label: h.label, status: "not reached yet" as const, multiple: null, vsPeakPct: null, peakSoFarMultiple: null, minutesToPeakSoFar: null };
+      }
       const m = priceMultiple(big(raw), sqrtPrice0);
-      return { id: h.id, label: h.label, status: "sampled" as const, multiple: m === null ? null : round(m), vsPeakPct: vsPeak(m) };
+      const hp = state.horizonsPeak[h.id];
+      const pm = hp ? priceMultiple(big(hp.outRaw), sqrtPrice0) : null;
+      return {
+        id: h.id,
+        label: h.label,
+        status: "sampled" as const,
+        multiple: m === null ? null : round(m),
+        vsPeakPct: vsPeak(m),
+        peakSoFarMultiple: pm === null ? null : round(pm),
+        minutesToPeakSoFar: hp?.at ? round((Date.parse(hp.at) - Date.parse(launchedAt)) / 60_000, 1) : null,
+      };
     }),
   };
 }
