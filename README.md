@@ -109,6 +109,33 @@ launch is recorded only once, records are never edited, and an interrupted run c
 - Files are kept in `.cache/forward/` (git-ignored): `records.jsonl` (append-only), `outcomes.json`,
   `state.json` and `usage.json`.
 
+### Run it daily on Windows
+
+`scripts/forward-daily.cmd` runs `record`, then `measure`, then `report`. Each step runs even if an earlier
+one failed. It writes a timestamped log with each step's output and exit code to `.cache/forward/daily.log`.
+At about 1 MB the log moves to `daily.log.1` and a new log starts. The script finds the project folder from
+its own location, so it still works if the folder moves. You can also run it by hand (double-click it, or
+run `scripts\forward-daily.cmd`).
+
+Pion does not create the scheduled task. To register it yourself:
+
+1. Open **Task Scheduler** and choose **Create Task...** (not "Create Basic Task").
+2. **General:** give it a name such as "Pion forward test" and leave "Run only when user is logged on"
+   selected.
+3. **Triggers:** add two triggers:
+   - **At log on**, for your user;
+   - **Daily**, starting today at **12:00**, recurring every 1 day.
+4. **Actions:** add **Start a program**. In **Program/script**, enter the full path to the script, for
+   example `C:\Users\LENOVO\token-page\scripts\forward-daily.cmd`. In **Start in**, enter the project
+   folder, for example `C:\Users\LENOVO\token-page`.
+5. **Settings:** tick **Run task as soon as possible after a scheduled start is missed**.
+6. **Conditions:** optional: "Start the task only if the computer is on AC power". Untick it if the task
+   should also run on battery.
+
+Running it twice in a day is harmless: the daily cap and the cursor stop duplicate records. Check
+`.cache/forward/daily.log` after the first scheduled run. A non-zero "Last Run Result" in Task Scheduler means
+at least one step failed, and the log shows which one.
+
 ## API
 
 The web page only calls these routes. All are `GET` and read-only.
