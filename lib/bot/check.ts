@@ -2,6 +2,7 @@ import type { ScoreResult } from "@/lib/scoring/types";
 import type { CreatorBehaviorResult } from "@/lib/tools/creator-behavior";
 import type { FundingResult } from "@/lib/tools/funding";
 import type { LaunchesResult } from "@/lib/tools/launches";
+import type { CachedOutcome } from "@/lib/tools/token-outcomes";
 import type { WalletHistory } from "@/lib/tools/wallet-history";
 import { safeErrorText } from "@/lib/bot/safe-error";
 import { isValidAddressInput } from "@/lib/ui/format";
@@ -15,7 +16,12 @@ export type CheckDeps = {
   findFundingSource(address: string): Promise<FundingResult>;
   findLaunchesByCreator(address: string): Promise<LaunchesResult>;
   getCreatorBehavior(address: string): Promise<CreatorBehaviorResult>;
+  /** Optional, cache only (never a network call): what happened after a launch, as last read. */
+  cachedOutcome?(token: string): CachedOutcome | null;
 };
+
+/** Cached outcome of the wallet's most recent launch that has one, and how many launches have one. */
+export type OutcomeLine = { latest: CachedOutcome; cachedLaunches: number; launches: number };
 
 export type PartState<T> =
   | { state: "ok"; value: T; ms: number }
@@ -28,6 +34,7 @@ export type CheckOutcome = {
   funding: PartState<FundingResult>;
   launches: PartState<LaunchesResult>;
   behavior: PartState<CreatorBehaviorResult>;
+  outcome?: OutcomeLine | null;
   timeoutSeconds: number;
   totalMs: number;
 };
@@ -72,5 +79,23 @@ export async function runCheck(
     part(() => deps.getCreatorBehavior(address)),
   ]);
   clearTimeout(timer);
-  return { address, wallet, funding, launches, behavior, timeoutSeconds: Math.round(opts.timeoutMs / 1000), totalMs: now() - started };
+  const outcome = launches.state === "ok" ? outcomeLine(launches.value, deps) : null;
+  return { address, wallet, funding, launches, behavior, outcome, timeoutSeconds: Math.round(opts.timeoutMs / 1000), totalMs: now() - started };
+}
+
+function outcomeLine(l: LaunchesResult, deps: CheckDeps): OutcomeLine | null {
+  const list = l.launches ?? [];
+  if (!deps.cachedOutcome || list.length === 0) return null;
+  const found: CachedOutcome[] = [];
+  for (const x of list) {
+    try {
+      const o = deps.cachedOutcome(x.token);
+      if (o) found.push(o);
+    } catch {
+      // A cache read problem only hides this optional line.
+    }
+  }
+  if (found.length === 0) return null;
+  found.sort((a, b) => b.launchedAt.localeCompare(a.launchedAt));
+  return { latest: found[0], cachedLaunches: found.length, launches: list.length };
 }

@@ -645,3 +645,9 @@ export function cachedEarlyBuyerSummary(token: Address): EarlyBuyerSummary {
     details,
   };
 }
+
+/** The cached early-buyer result for a token (disk cache only, no RPC call), or null when not computed yet. */
+export function peekCachedEarlyBuyers(token: Address): Pick<EarlyBuyersResult, "status" | "buyers"> | null {
+  const s = store.get(token);
+  return s ? { status: s.status, buyers: s.buyers } : null;
+}

@@ -7,6 +7,7 @@ import {
   formatCount,
   formatCountOf,
   formatDateTime,
+  formatMultiple,
   formatPct,
   formatWindowDays,
   shortenAddress,
@@ -79,6 +80,8 @@ export function formatReport(o: CheckOutcome): string {
       : `launch behavior ${unavailable(o.behavior)}`;
     facts.push(`Montra launches: ${formatCount(found)} found in total; ${checked}`);
   }
+  const ol = outcomeText(o);
+  if (ol) facts.push(ol);
   lines.push(facts.join("\n"));
 
   // The most important observations, in plain words.
@@ -139,4 +142,12 @@ export function partialParts(o: CheckOutcome): string[] {
   if (o.behavior.state === "ok" && o.behavior.value.status === "partial") out.push("launch behavior is not complete yet");
   if (o.wallet.state === "ok" && !o.wallet.value.history.contractsCreatedComplete) out.push("the recent contract count is a lower bound");
   return out;
+}
+
+/** One short line from the outcome cache (no extra calls), or null when nothing is cached. */
+export function outcomeText(o: CheckOutcome): string | null {
+  const x = o.outcome;
+  if (!x) return null;
+  const held = x.latest.stillHeldPctOfPeak === null ? "" : `, ${formatPct(x.latest.stillHeldPctOfPeak)} of the most bought supply still held`;
+  return `After launch (cached for ${x.cachedLaunches} of ${plural(x.launches, "launch", "launches")}, most recent): highest price ${formatMultiple(x.latest.peakMultiple)}, now ${formatMultiple(x.latest.nowMultiple)}${held}`;
 }

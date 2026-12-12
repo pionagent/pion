@@ -3,6 +3,7 @@ import { CreatorBehaviorError } from "@/lib/tools/creator-behavior";
 import { EarlyBuyersError } from "@/lib/tools/early-buyers";
 import { FundingDataError } from "@/lib/tools/funding";
 import { LaunchDataError } from "@/lib/tools/launches";
+import { TokenOutcomeError } from "@/lib/tools/token-outcomes";
 import { InvalidAddressError } from "@/lib/tools/wallet-history";
 
 // Shared error-to-HTTP mapping for routes that load wallet history.
@@ -38,6 +39,10 @@ export function walletErrorResponse(err: unknown, what = "wallet history"): Resp
     return Response.json({ ok: false, error: err.message, source: "rpc" }, { status: 502 });
   }
   if (err instanceof EarlyBuyersError) {
+    // Message is already secret-free (built with safeRpcReason).
+    return Response.json({ ok: false, error: err.message, source: "rpc" }, { status: err.status });
+  }
+  if (err instanceof TokenOutcomeError) {
     // Message is already secret-free (built with safeRpcReason).
     return Response.json({ ok: false, error: err.message, source: "rpc" }, { status: err.status });
   }

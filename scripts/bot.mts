@@ -12,6 +12,7 @@ import { scoreWallet } from "@/lib/scoring/score";
 import { getCreatorBehavior } from "@/lib/tools/creator-behavior";
 import { findFundingSource } from "@/lib/tools/funding";
 import { findLaunchesByCreator } from "@/lib/tools/launches";
+import { cachedOutcome } from "@/lib/tools/token-outcomes";
 import { getWalletHistory } from "@/lib/tools/wallet-history";
 
 const log = (line: string) => console.log(`${new Date().toISOString().slice(11, 19)} ${line}`);
@@ -67,7 +68,7 @@ const handle = createHandler({
   runCheck: (address) =>
     runCheck(
       address,
-      { getWalletHistory, scoreWallet, findFundingSource, findLaunchesByCreator, getCreatorBehavior },
+      { getWalletHistory, scoreWallet, findFundingSource, findLaunchesByCreator, getCreatorBehavior, cachedOutcome },
       { timeoutMs: settings.checkTimeoutSeconds * 1000, secrets },
     ),
   log,

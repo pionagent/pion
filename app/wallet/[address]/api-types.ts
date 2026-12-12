@@ -178,3 +178,30 @@ export type BehaviorResponse = {
   limitations: string[];
   rpcCalls: number;
 };
+
+type Sells = { soldPctOfSupply: number | null; movedPctOfSupply: number | null; sells: number };
+
+export type OutcomeResponse = {
+  token: string;
+  launch: { txHash: string; block: number; launchedAt: string; creator: string; supply: string };
+  status: "complete" | "partial";
+  price: {
+    peakMultiple: number | null;
+    peakAt: string | null;
+    minutesFromLaunchToPeak: number | null;
+    nowMultiple: number | null;
+    changeFromPeakPct: number | null;
+    largestPossibleFallPct: number | null;
+    horizons: { id: string; label: string; status: "sampled" | "not reached yet"; multiple: number | null; vsPeakPct: number | null }[];
+    check: { status: "agrees" | "differs" | "not-checked"; poolMultipleNow: number | null; note: string };
+  };
+  supply: { boughtAtPeakPctOfSupply: number | null; boughtNowPctOfSupply: number | null; stillHeldPctOfPeak: number | null };
+  creator: Sells;
+  earlyBuyers:
+    | ({ status: "computed"; buyers: number; boughtPctOfSupply: number | null; soldPctOfTheirBuys: number | null } & Sells)
+    | { status: "not-available"; reason: string };
+  coverage: { transfersApplied: number; readToChainHead: boolean; throughBlock: number };
+  limitations: string[];
+  rpcCalls: number;
+  cached: boolean;
+};

@@ -75,7 +75,8 @@ below keeps only the 37 launches with at least one early buyer other than the cr
   (0 against 100). On this curve, a 90% fall needs a peak at least 10 times the
   launch price, which is a rise of more than 900%. The highest peak in the sample
   was +630%. This comparison cannot be filled with a random sample of 100. It would
-  need a targeted sample of launches with large peaks.
+  need a targeted sample of launches with large peaks. *Filled in Stage 13: see
+  "Outcomes after launch (Stage 13)" below.*
 - **Bought supply sold back (at most 10% still held), 60 launches, against the other 40:**
 
   | Metric | sold back: median / p90 / non-zero | rest: median / p90 / non-zero |
@@ -160,7 +161,8 @@ ordinary launches. They are not proof of anything.
 **Not ready to use:**
 
 - Funded by the creator: it never occurred, so its rate is unknown.
-- The fall of more than 90%: no data.
+- The fall of more than 90%: no data here. Stage 13 measured it (about 1.3% of random
+  launches; see "Outcomes after launch (Stage 13)" below).
 - Price since launch: it is 0 by construction.
 - Price "peak to now": a fall back to the launch price is normal.
 
@@ -318,3 +320,163 @@ The circularity caveat above still applies.
   changed launcher would break it.
 - **No causation:** nothing here shows that any metric causes, or predicts, a later
   loss. Links are facts about funding and signing, not statements about intent.
+
+## Outcomes after launch (Stage 13)
+
+Survey run on 2026-12-12 with `scripts/survey-outcomes.mts` (code in
+`lib/tools/token-outcomes.ts`). Rows are saved in `.cache/survey/` (not committed).
+The scoring rules were not changed.
+
+### How outcomes are measured
+
+- **Price path:** on Montra the pool starts with the whole supply in one range, at
+  the lowest possible price. Inside that range the price depends only on how many
+  tokens have left the pool. Rebuilding the pool's token balance from the token's
+  transfers therefore gives the price after every transfer, including the true peak.
+  The result was checked against the pool's own current price (getSlot0) for 173
+  launches and agreed every time. The 2 partly read launches could not be checked. Earlier, in Phase A, it was
+  also checked against getSlot0 at historical blocks.
+- **Peak multiple:** the highest price after any transfer, divided by the launch
+  price. A peak that happens inside a single transaction is not seen.
+- **Fall from peak:** the price now compared with the peak. The launch price is a
+  floor, so the largest possible fall is 1 - 1/peak. A fall of more than 90% is
+  only possible after a peak above ×10.
+- **Horizons:** the price at 1 hour, 6 hours, 24 hours and 7 days after launch. These
+  are samples at fixed times, **not the peak**. Peaks usually happen within minutes,
+  and most prices are back near the launch price long before the first sample.
+- **Bought supply:** tokens out of the pool, at the peak and now, as a share of
+  supply. This includes the creator's own buys. *Still held* is the amount out of the
+  pool now divided by the most that was ever out.
+- **Sells:** tokens a wallet sent to the pool, a Uniswap router or the launcher, as a
+  share of supply. Tokens moved to another wallet are counted separately as moved
+  and are not followed.
+  - *Creator sells* cover the launch signer and, if different, the contract that
+    called the launcher.
+  - *Early-buyer sells* cover the early buyers from Stage 7, without the creator.
+    They are also shown as a share of the early buyers' own buys, capped at 100%.
+
+### Samples
+
+| Group | Launches | How chosen | Calls |
+|---|---|---|---|
+| Random | 100 | The Stage 9 sample (launches 2026-11-05 to 2026-12-09) | about 200 |
+| Scan | 1,200 | Random, fixed seed, from the 49,000 launches older than 8 days, excluding the Stage 9 sample | about 2,400 |
+| Targeted | 75 | From the scan: the 50 highest peaks, then 25 of the 50 largest falls among the rest | about 3,100 |
+
+- **Scan:** one receipt and one transfer page (1,000 transfers) per launch, with no
+  early buyers. A launch with more transfers was later read in full when it was
+  picked for the targeted sample, and the scan tables below use those full figures.
+- **Targeted:** planned with 100 launches but stopped at 75 by the survey's call cap.
+  Traded launches needed a median of 43 calls each for early buyers, against the 13
+  estimated.
+- **Not fully read:** 2 very busy launches (about 21,000 transfers each) are partial,
+  with figures as far as read. 2 scanned launches had tokens out beyond the launch
+  range, so their price could not be computed.
+- **Totals:** 5,711 calls and 404,538 compute units (about 1.3% of the free plan's
+  30M CU a month), with no retries.
+
+### How often prices collapse (scan, 1,198 launches measured)
+
+| | Launches | Share |
+|---|---|---|
+| Peak at least ×2 | 99 | 8.3% |
+| Peak at least ×5 | 35 | 2.9% |
+| Peak at least ×10 | 16 | 1.3% |
+| Fell more than 50% from peak | 98 | 8.2% |
+| Fell more than 80% from peak | 33 | 2.8% |
+| **Fell more than 90% from peak** | **15** | **1.3%** |
+
+Peak multiple: median ×1.03, p90 ×1.72, p99 ×14.0, max ×243.7. 810 of 1,198 launches
+had some outside buying.
+
+| Peak | Launches | Fell >50% | Fell >80% | Fell >90% | Median fall |
+|---|---|---|---|---|---|
+| ×2 or more | 99 | 98 | 33 | 15 | -68% |
+| ×5 or more | 35 | 34 | 33 | 15 | -88% |
+| ×10 or more | 16 | 15 | 15 | 15 | -94% |
+
+**In plain words:**
+
+- A large rise is almost always followed by a large fall. Of the 16 launches that
+  went above ×10, 15 fell more than 90%. The 16th is one of the 2 busy launches that
+  were not read to the end.
+- The random sample of 100 had no fall of more than 90% because only about 1 launch
+  in 75 reaches the ×10 a fall that large needs.
+
+### Random sample (100 launches): outcomes
+
+| Metric | median | p90 | max |
+|---|---|---|---|
+| Peak multiple | ×1.02 | ×1.27 | ×7.30 |
+| Fall from peak | -1.6% | (p10: -21.5%) | -86.3% |
+| Bought supply still held, % of most bought | 0% | 100% | 100% |
+| Creator sells, % of supply | 0.1% | 3.3% | 41.3% |
+| Early-buyer sells, % of their buys (37 launches with outside buyers) | 100% | 100% | 100% |
+
+- **Still held:** 51 of 100 launches have none of the bought supply still held. All 38
+  launches at 100% had no outside buyers and a peak of at most ×1.001: only the
+  creator's own buy, never sold.
+- **Horizon samples miss the peak.** At 1 hour, 90 of 100 launches were back at the
+  launch price; at 24 hours, 95 of 100; at 7 days, 84 of the 87 old enough. The
+  highest 1-hour sample was ×2.88, against a highest true peak of ×7.30.
+- **Targeted launches show the same:** the median time to peak was 3.1 minutes
+  (p10 6 seconds, p90 3 hours). The median 24-hour sample was ×1.00, against a
+  median peak of ×4.65.
+
+### Unusual patterns (Stage 10 rules) against the rest
+
+A launch "has a pattern" when it crosses at least one Stage 10 threshold:
+
+- buyers linked to the creator hold more than 0% of supply;
+- early buyers hold more than 25% of supply;
+- the creator's first buy is more than 6% of supply.
+
+The patterns use the current config (2026-12-11.3) and are measured on the first 20
+buyers.
+
+**Random sample (base rates):**
+
+| | Launches | Median peak | Median fall | Fell >50% | Fell >90% | Median still held | Median creator sells | Median early-buyer sells, % of buys |
+|---|---|---|---|---|---|---|---|---|
+| With a pattern | 14 | ×1.38 | -27.8% | 5 of 14 | 0 | 0% | 3.6% | 100% (n=11) |
+| Without | 86 | ×1.00 | -0.1% | 0 of 86 | 0 | 0.02% | 0% | 100% (n=26) |
+
+By rule (random sample; a launch can have more than one pattern):
+
+| Rule | Launches | Median peak | Median fall | Fell >50% |
+|---|---|---|---|---|
+| Linked to the creator | 6 | ×1.38 | -27.8% | 1 of 6 |
+| Early-buyer supply above 25% | 5 | ×5.96 | -83.1% | 5 of 5 |
+| Creator first buy above 6% | 6 | ×1.19 | -15.9% | 2 of 6 |
+
+**Targeted sample (selected for extremes, so it says nothing about rates):** 74 of 75
+launches have at least one pattern, mostly early-buyer supply above 25% (73 of 75),
+with linked buyers in 28. Of the 16 targeted launches that peaked above ×10, 15 have
+a pattern and 15 fell more than 90%.
+
+**How to read this (honest caveats):**
+
+- **Part of the link is mechanical.** On Montra, the price rises only when tokens
+  leave the pool, and early buyers who take more than 25% of supply are exactly what
+  makes a high peak. A big fall needs a big peak first, so launches with large early
+  buys will fall further almost by construction. This says nothing about intent.
+- **Early buyers sell almost everything.** The median is 100% of their buys in every
+  group, so early-buyer sells do not separate launches with patterns from the rest.
+- **The creator-first-buy pattern goes with larger creator sells:** a median of 6.8%
+  of supply against 0% (6 launches in the random sample). The creator has more
+  tokens to sell, so this too is partly mechanical.
+- **Sample sizes are small:** 14 launches with patterns in the random sample, and 5
+  or 6 per rule. One more launch can move a median a lot.
+- **No causation, and no prediction tested yet.** These are descriptions of the same
+  launches the patterns were measured on. Whether a pattern predicts a later collapse
+  has not been tested on fresh launches.
+
+### What this means for scoring (not changed in this stage)
+
+- **Outcomes describe tokens, not creators.** A serial creator's launches would need
+  outcomes across many launches before outcome data could say anything about the
+  creator.
+- **Fall from peak alone is a poor signal.** Most launches never rise, so they cannot
+  fall. A rule would need to condition on the peak, for example "fell more than 90%
+  after a peak above ×10", and that happens to about 1 launch in 80.
+

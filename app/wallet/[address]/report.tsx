@@ -9,6 +9,7 @@ import {
   formatCount,
   formatCountOf,
   formatDateTime,
+  formatMultiple,
   formatPct,
   formatPoints,
   formatPrice,
@@ -24,11 +25,12 @@ import {
   LAUNCHES,
   LIMITS,
   NEUTRAL_NOTE,
+  OUTCOME,
   SECTION,
   STATE,
   SUMMARY,
 } from "@/lib/ui/strings";
-import type { BehaviorResponse, EarlyBuyersResponse, FundingResponse, Launch, LaunchesResponse, ScoreResponse, WalletResponse } from "./api-types";
+import type { BehaviorResponse, EarlyBuyersResponse, FundingResponse, Launch, LaunchesResponse, OutcomeResponse, ScoreResponse, WalletResponse } from "./api-types";
 import { CopyValue, dataOf, ErrorBox, Fact, PartialBadge, Section, Skeleton, useApi, type Load } from "./ui";
 
 const LAUNCH_PAGE = 20;
@@ -459,7 +461,99 @@ function LaunchDetails({ x }: { x: Launch }) {
       ) : (
         <EarlyBuyers e={e} reload={reloadEb} refreshing={eb.state === "loading"} />
       )}
+
+      <Outcome token={x.token} ready={e !== null} />
     </div>
+  );
+}
+
+/** What happened after the launch. Requested only once the early buyers are loaded (they share a cache). */
+function Outcome({ token, ready }: { token: string; ready: boolean }) {
+  const [load, reload] = useApi<OutcomeResponse>(ready ? `/api/outcome/${token}` : null);
+  const o = dataOf(load);
+  return (
+    <>
+      <h3>
+        {OUTCOME.title} {o && <PartialBadge partial={o.status === "partial"} />}
+      </h3>
+      {!ready ? (
+        <p className="small muted">{OUTCOME.waiting}</p>
+      ) : load.state === "error" ? (
+        <ErrorBox message={load.message} onRetry={reload} />
+      ) : !o ? (
+        <Skeleton label={OUTCOME.loading} />
+      ) : (
+        <OutcomeBody o={o} reload={reload} refreshing={load.state === "loading"} />
+      )}
+    </>
+  );
+}
+
+function OutcomeBody({ o, reload, refreshing }: { o: OutcomeResponse; reload: () => void; refreshing: boolean }) {
+  const p = o.price;
+  const eb = o.earlyBuyers;
+  return (
+    <>
+      <p className="small muted">{OUTCOME.samplesNote}</p>
+      <dl className="facts">
+        <Fact label={OUTCOME.peak}>
+          {formatMultiple(p.peakMultiple)}
+          {p.minutesFromLaunchToPeak !== null && (
+            <span className="muted"> {p.minutesFromLaunchToPeak < 1 ? "within the first minute" : `${formatCountOf(Math.round(p.minutesFromLaunchToPeak), "minute")} after launch`}</span>
+          )}
+        </Fact>
+        <Fact label={OUTCOME.now}>
+          {formatMultiple(p.nowMultiple)}
+          {p.changeFromPeakPct !== null && p.changeFromPeakPct < 0 && <span className="muted"> ({formatPct(-p.changeFromPeakPct)} below the highest price)</span>}
+          <p className="small muted" style={{ marginTop: 4 }}>
+            {OUTCOME.floorNote}
+          </p>
+        </Fact>
+        <Fact label={OUTCOME.samples}>
+          {p.horizons.map((h) => `${h.label}: ${h.status === "sampled" ? formatMultiple(h.multiple) : "not reached yet"}`).join(" · ")}
+        </Fact>
+        <Fact label={OUTCOME.bought}>
+          {formatPct(o.supply.boughtAtPeakPctOfSupply)} of supply at the highest point, {formatPct(o.supply.boughtNowPctOfSupply)} now
+          {o.supply.stillHeldPctOfPeak !== null && <span className="muted"> ({formatPct(o.supply.stillHeldPctOfPeak)} of the highest amount still held)</span>}
+        </Fact>
+        <Fact label={OUTCOME.creatorSold}>
+          {formatPct(o.creator.soldPctOfSupply)} of supply
+          {(o.creator.movedPctOfSupply ?? 0) > 0 && <span className="muted"> · moved to other addresses: {formatPct(o.creator.movedPctOfSupply)}</span>}
+        </Fact>
+        <Fact label={OUTCOME.earlyBuyersSold}>
+          {eb.status === "computed" ? (
+            <>
+              {formatPct(eb.soldPctOfSupply)} of supply by {formatCountOf(eb.buyers, "early buyer")} other than the creator
+              {(eb.movedPctOfSupply ?? 0) > 0 && <span className="muted"> · moved to other addresses: {formatPct(eb.movedPctOfSupply)}</span>}
+            </>
+          ) : (
+            <span className="muted">{eb.reason}</span>
+          )}
+        </Fact>
+        <Fact label={OUTCOME.check}>
+          <span className={p.check.status === "differs" ? "" : "muted"}>
+            {p.check.status === "differs" ? "⚠ " : ""}
+            {p.check.note}
+          </span>
+        </Fact>
+      </dl>
+      {o.status === "partial" && (
+        <button type="button" className="btn btn-quiet btn-tiny" onClick={reload} disabled={refreshing}>
+          {STATE.checkAgain}
+        </button>
+      )}
+      <h4 className="small" style={{ marginTop: 8 }}>
+        {OUTCOME.limitations}
+      </h4>
+      <ul className="list small">
+        {o.limitations.map((l) => (
+          <li key={l}>{l}</li>
+        ))}
+      </ul>
+      <p className="small muted">
+        {o.cached ? "Continued from the cache" : "Computed now"} · {formatCountOf(o.rpcCalls, "RPC call")}
+      </p>
+    </>
   );
 }
 

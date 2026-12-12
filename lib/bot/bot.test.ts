@@ -470,6 +470,43 @@ describe("check flow and replies", () => {
   });
 });
 
+describe("cached outcome line", () => {
+  const withTokens = { ...launches(true), launches: [{ token: "0xA" }, { token: "0xB" }, { token: "0xC" }] };
+  const depsWith = (cachedOutcome: CheckDeps["cachedOutcome"]): CheckDeps => ({
+    getWalletHistory: async () => history as never,
+    scoreWallet: () => score as never,
+    findFundingSource: async () => funding as never,
+    findLaunchesByCreator: async () => withTokens as never,
+    getCreatorBehavior: async () => behavior("complete") as never,
+    cachedOutcome,
+  });
+  const cache: Record<string, ReturnType<NonNullable<CheckDeps["cachedOutcome"]>>> = {
+    "0xA": { peakMultiple: 1.2, nowMultiple: 1.1, stillHeldPctOfPeak: 60, launchedAt: "2026-11-01T00:00:00Z" },
+    "0xB": { peakMultiple: 7.3, nowMultiple: 1, stillHeldPctOfPeak: 0, launchedAt: "2026-11-30T20:07:00Z" },
+  };
+
+  it("adds one line from the cache only, for the most recent launch that has one", async () => {
+    const lookups: string[] = [];
+    const o = await runCheck(ADDR, depsWith((t) => (lookups.push(t), cache[t] ?? null)), { timeoutMs: 1000 });
+    expect(lookups).toEqual(["0xA", "0xB", "0xC"]);
+    const line = formatReport(o).split("\n").filter((l) => l.startsWith("After launch"));
+    expect(line).toEqual(["After launch (cached for 2 of 3 launches, most recent): highest price ×7.30, now ×1.00, 0% of the most bought supply still held"]);
+  });
+
+  it("adds no line when nothing is cached, when the cache is not given, or when it fails", async () => {
+    for (const deps of [depsWith(() => null), depsWith(undefined), depsWith(() => { throw new Error("bad file"); })]) {
+      const text = formatReport(await runCheck(ADDR, deps, { timeoutMs: 1000 }));
+      expect(text).not.toContain("After launch");
+      expect(text).toContain("Montra launches: 148 found in total");
+    }
+  });
+
+  it("stays neutral", async () => {
+    const o = await runCheck(ADDR, depsWith((t) => cache[t] ?? null), { timeoutMs: 1000 });
+    expect(formatReport(o)).not.toMatch(FORBIDDEN);
+  });
+});
+
 describe("wording", () => {
   const templates = [
     ...Object.values(BOT_TEXT).filter((v): v is string => typeof v === "string"),

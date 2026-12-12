@@ -128,3 +128,9 @@ export function formatPoints(n: number | null | undefined): string {
 function trimZeros(s: string): string {
   return s.includes(".") ? s.replace(/\.?0+$/, "") : s;
 }
+
+/** A price multiple of the launch price: 7.303 -> "×7.30", 12.4 -> "×12.4", 1 -> "×1.00". */
+export function formatMultiple(m: number | null | undefined): string {
+  if (m === null || m === undefined || !Number.isFinite(m) || m < 0) return "n/a";
+  return `×${m >= 10 ? m.toFixed(1) : m.toFixed(2)}`;
+}

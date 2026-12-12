@@ -9,6 +9,7 @@ import {
   formatCountOf,
   formatDate,
   formatDateTime,
+  formatMultiple,
   formatPct,
   formatPoints,
   formatPrice,
@@ -37,6 +38,16 @@ describe("launch numbers", () => {
     expect(formatWindowDays("2026-12-06T00:00:00Z", "2026-12-10T19:12:00Z")).toBe("4.8 days");
     expect(formatWindowDays("2026-12-06T00:00:00Z", "2026-12-07T00:00:00Z")).toBe("1 day");
     expect(formatWindowDays(null, "2026-12-07T00:00:00Z")).toBeNull();
+  });
+});
+
+describe("formatMultiple", () => {
+  it("shows a price multiple with two decimals, one above 10", () => {
+    expect(formatMultiple(1)).toBe("×1.00");
+    expect(formatMultiple(7.303)).toBe("×7.30");
+    expect(formatMultiple(12.345)).toBe("×12.3");
+    expect(formatMultiple(null)).toBe("n/a");
+    expect(formatMultiple(Number.NaN)).toBe("n/a");
   });
 });
 

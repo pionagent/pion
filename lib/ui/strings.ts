@@ -182,6 +182,23 @@ export const DISCOVERY_PATH: Record<string, string> = {
   "signed-via-contract": "Signed by this wallet through a contract",
 };
 
+export const OUTCOME = {
+  title: "After the launch",
+  loading: "Loading what happened after the launch (usually 2-3 RPC calls, more the first time)…",
+  waiting: "Shown after the early buyers have loaded.",
+  peak: "Highest price",
+  now: "Price now",
+  samples: "Price at fixed times",
+  samplesNote:
+    "Fixed times are samples, not the peak: on Montra most peaks happen within minutes and last only seconds. Prices are multiples of the launch price, in HYPE.",
+  floorNote: "The launch price is the lowest possible price, so the price can fall back to it but not below it.",
+  bought: "Supply bought by traders",
+  creatorSold: "Creator sold",
+  earlyBuyersSold: "Early buyers sold",
+  check: "Price check",
+  limitations: "Limitations",
+};
+
 /** Launch-behavior labels the page can show (from /api/creator-behavior). */
 export const BEHAVIOR_LABELS = [
   "no unusual patterns observed",

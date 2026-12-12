@@ -93,6 +93,7 @@ The web page only calls these routes. All are `GET` and read-only.
 | `/api/funding/[address]` | First funder of the wallet and its type |
 | `/api/launches/[address]` | Tokens the wallet launched on Montra |
 | `/api/early-buyers/[token]` | Early buyers of one launched token |
+| `/api/outcome/[token]` | What happened to a launched token afterwards: true price peak, fall from peak, sampled horizons, supply bought and still held, creator and early-buyer sells |
 | `/api/creator-behavior/[address]` | Launch-behavior assessment for a creator wallet |
 
 ## Project structure
