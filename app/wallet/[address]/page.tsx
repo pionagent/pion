@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { isValidAddressInput, normalizeAddress } from "@/lib/ui/format";
 import Hero from "../../hero";
 import WalletReport, { ReportSkeleton } from "./report";
+import ScrollToReport from "./scroll-to-report";
 
 export const metadata: Metadata = {
   title: "Wallet report",
@@ -19,9 +20,14 @@ export default function Page({ params }: PageProps<"/wallet/[address]">) {
   return (
     <main className="page">
       <Hero />
-      <Suspense fallback={<ReportSkeleton />}>
-        <Report params={params} />
-      </Suspense>
+      {/* At least one screen tall, so the report heading can reach the top while the sections are still loading. */}
+      <div className="report-area">
+        {/* Scrolls the report heading into view after a wallet is submitted or a report link is opened. */}
+        <ScrollToReport />
+        <Suspense fallback={<ReportSkeleton />}>
+          <Report params={params} />
+        </Suspense>
+      </div>
     </main>
   );
 }

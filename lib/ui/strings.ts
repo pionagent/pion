@@ -88,6 +88,9 @@ export const LAYOUT = {
   theme: { toDay: "Day mode", toNight: "Night mode", toDayLabel: "Switch to day mode", toNightLabel: "Switch to night mode" },
   infoBar: "A comprehensive view of this wallet on Elysium, powered by on-chain data from Montra.",
   tabsLabel: "Report sections",
+  /** Short tab label for the "Limitations and missing signals" section (the heading keeps the full text). */
+  tabLimits: "Limitations",
+  checking: "Checking wallet…",
 };
 
 export const SUMMARY = {

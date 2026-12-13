@@ -648,6 +648,28 @@ a:hover {
   letter-spacing: -0.015em;
 }
 
+/* Where the page scrolls after a wallet is submitted: just above the report heading, with a little air. */
+.report-anchor {
+  scroll-margin-top: 16px;
+}
+
+.report-area {
+  min-height: 100vh;
+  min-height: 100svh;
+}
+
+/* "Checking wallet…" while any section is still loading; an empty live region once done. */
+.report-status {
+  color: var(--acc);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* Room between the tab bar and the note under it. */
+.tabs + .neutral-note {
+  margin-top: 24px;
+}
+
 .tabs {
   display: flex;
   flex-wrap: wrap;
@@ -1384,7 +1406,20 @@ th {
     width: 100%;
   }
 
+  /* Phones: the tabs stay on one line and the bar scrolls sideways. */
+  .tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+
+  .tabs::-webkit-scrollbar {
+    display: none;
+  }
+
   .tab {
+    flex: none;
     padding: 8px 10px;
     font-size: 13px;
   }
@@ -1660,32 +1695,6 @@ th {
 
 .expand-all {
   justify-self: start;
-}
-
-/* Home page: the text links to the information pages, under the latest launches. */
-.page-links {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px 10px;
-  padding: 4px 0 8px;
-  font-size: 14px;
-}
-
-.page-links a {
-  color: var(--muted);
-  text-decoration: none;
-}
-
-.page-links a:hover,
-.page-links a:focus-visible {
-  color: var(--acc);
-  filter: none;
-}
-
-.page-links-sep {
-  color: var(--muted);
-  opacity: 0.6;
 }
 
 /* The footer's current page. */

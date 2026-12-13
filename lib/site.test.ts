@@ -145,10 +145,12 @@ describe("home page", () => {
     expect(() => readFileSync(path.join(process.cwd(), "app/page-content/section-nav.tsx"))).toThrow();
   });
 
-  it("links to every information page under the latest launches", () => {
+  it("has no inline link row above the footer; the footer columns hold every information page", () => {
     const page = read("app/page.tsx");
-    expect(page).toContain("const PAGE_LINKS = [NAV.about, NAV.docs, NAV.faq, NAV.litepaper, NAV.privacy, NAV.terms, NAV.disclaimer]");
-    expect(page.indexOf("<LatestLaunches />")).toBeLessThan(page.indexOf('className="page-links"'));
+    expect(page).not.toMatch(/page-links|PAGE_LINKS/);
+    expect(read("app/globals.css")).not.toContain(".page-links");
+    const footerHrefs = LINK_GROUPS.flatMap((g) => g.links.map((l) => l.href));
+    for (const href of ["/about", "/docs", "/faq", "/litepaper", "/privacy", "/terms", "/disclaimer"]) expect(footerHrefs, href).toContain(href);
   });
 
   it("old anchors forward to the matching page; other hashes stay", () => {

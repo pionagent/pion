@@ -45,6 +45,7 @@ export default function WalletReport({ address }: { address: string }) {
   const [funding, reloadFunding] = useApi<FundingResponse>(`/api/funding/${address}`);
   const [launches, reloadLaunches] = useApi<LaunchesResponse>(`/api/launches/${address}`);
   const [behavior, reloadBehavior] = useApi<BehaviorResponse>(`/api/creator-behavior/${address}`);
+  const checking = [score, wallet, funding, launches, behavior].some((l) => l.state === "loading");
 
   return (
     <>
@@ -54,6 +55,9 @@ export default function WalletReport({ address }: { address: string }) {
         <Link href="/" className="small">
           Check another wallet
         </Link>
+        <span className="report-status" role="status">
+          {checking ? LAYOUT.checking : ""}
+        </span>
       </div>
       <ReportTabs />
       <p className="neutral-note">{NEUTRAL_NOTE}</p>
@@ -104,6 +108,9 @@ export function ReportSkeleton() {
     <>
       <div className="report-head">
         <h2>Wallet report</h2>
+        <span className="report-status" role="status">
+          {LAYOUT.checking}
+        </span>
       </div>
       <section className="section">
         <Skeleton lines={4} label={STATE.loading} />
@@ -125,7 +132,7 @@ const TABS: [id: string, title: string][] = [
   ["funding", SECTION.funding],
   ["launches", SECTION.launches],
   ["behavior", SECTION.behavior],
-  ["limits", SECTION.limits],
+  ["limits", LAYOUT.tabLimits],
 ];
 
 /**
