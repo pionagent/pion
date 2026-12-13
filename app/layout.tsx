@@ -2,8 +2,11 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import Image from "next/image";
 import Link from "next/link";
-import { LAYOUT, LOGIN, SITE } from "@/lib/ui/strings";
-import ThemeToggle, { THEME_INIT_SCRIPT } from "./theme-toggle";
+import { Suspense } from "react";
+import { SITE } from "@/lib/ui/strings";
+import SiteFooter from "./site-footer";
+import SiteHeader, { HeaderView } from "./site-header";
+import { THEME_INIT_SCRIPT } from "./theme-toggle";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -33,6 +36,13 @@ export const viewport: Viewport = {
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
+  // The Pion logo and name, used unchanged in the header and the footer.
+  const brand = (
+    <Link href="/" className="brand" aria-label="Pion home">
+      <Image src="/pion-logo.svg" alt="" width={22} height={32} unoptimized />
+      <span>{SITE.name}</span>
+    </Link>
+  );
   return (
     // suppressHydrationWarning: the head script may add data-theme="day" before React hydrates.
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`} suppressHydrationWarning>
@@ -48,33 +58,12 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </div>
         </div>
         <div className="site">
-          <header className="site-header">
-            <div className="wrap header-inner">
-              <Link href="/" className="brand" aria-label="Pion home">
-                <Image src="/pion-logo.svg" alt="" width={22} height={32} unoptimized />
-                <span>{SITE.name}</span>
-              </Link>
-              <nav className="site-nav" aria-label="Main">
-                <Link href="/" className="nav-pill">
-                  {LAYOUT.nav.check}
-                </Link>
-                <Link href="/method">{LAYOUT.nav.method}</Link>
-                <ThemeToggle />
-                {showSignOut && (
-                  <form className="sign-out" method="post" action="/api/logout">
-                    <button type="submit">{LOGIN.signOut}</button>
-                  </form>
-                )}
-              </nav>
-            </div>
-          </header>
+          {/* The header highlights the current page, which is only known at request time on dynamic routes. */}
+          <Suspense fallback={<HeaderView brand={brand} showSignOut={showSignOut} pathname="" />}>
+            <SiteHeader brand={brand} showSignOut={showSignOut} />
+          </Suspense>
           {children}
-          <footer className="site-footer">
-            <div className="wrap">
-              <p>{LAYOUT.footerSource}</p>
-              <p className="footer-note">{LAYOUT.footerNote}</p>
-            </div>
-          </footer>
+          <SiteFooter brand={brand} />
         </div>
       </body>
     </html>

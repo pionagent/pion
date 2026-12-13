@@ -76,12 +76,16 @@ export const HERO = {
 };
 
 export const LAYOUT = {
-  nav: { check: "Check a wallet", method: "Method" },
+  nav: { check: "Check a wallet", method: "Method", label: "Main" },
+  menu: { open: "Open menu", close: "Close menu", label: "Menu", theme: "Theme" },
+  footer: {
+    tagline: "Read-only wallet reports for token launches on Elysium.",
+    socialLabel: "Pion elsewhere",
+    note: "Pion is an independent, read-only tool. It never signs or sends transactions. Not financial advice.",
+    rights: "Pion. All rights reserved.",
+  },
   /** Shown on the button: the theme it switches to. */
   theme: { toDay: "Day mode", toNight: "Night mode", toDayLabel: "Switch to day mode", toNightLabel: "Switch to night mode" },
-  footerSource: "Read-only. Every number comes from the Elysium chain through Pion's own API.",
-  footerNote:
-    "Pion is an independent, read-only tool. Unusual means rare compared with ordinary launches, not a judgment of intent. Not financial advice.",
   infoBar: "A comprehensive view of this wallet on Elysium, powered by on-chain data from Montra.",
   tabsLabel: "Report sections",
 };
