@@ -22,7 +22,9 @@ const file = (name: string) => path.join(forwardDir(), name);
 function readJson<T>(name: string, fallback: () => T): T {
   const p = file(name);
   if (!existsSync(p)) return fallback();
-  return JSON.parse(readFileSync(p, "utf8")) as T;
+  const text = readFileSync(p, "utf8");
+  // An empty file counts as missing.
+  return text.trim() === "" ? fallback() : (JSON.parse(text) as T);
 }
 
 /** Write to a temporary file, then rename: a crash never leaves a half-written file. */

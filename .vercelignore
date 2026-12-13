@@ -1,0 +1,8 @@
+# Files the Vercel CLI must never upload. (Deployments from GitHub only see committed files anyway.)
+.env*
+!.env.example
+.cache/
+.claude/
+.next/
+node_modules/
+*.log

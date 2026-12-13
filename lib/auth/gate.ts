@@ -1,0 +1,79 @@
+import type { SessionKeys } from "@/lib/auth/session";
+
+// The access gate: one shared password for the whole site. Pure decisions only; proxy.ts applies them.
+//
+// Modes:
+//  - "on":     PION_ACCESS_PASSWORD and PION_SESSION_SECRET (at least 32 characters) are set. Every page and
+//              API route needs a valid session cookie.
+//  - "open":   local development only (NODE_ENV is not "production" and VERCEL is unset) with
+//              PION_ACCESS_PASSWORD unset. No gate, so `npm run dev` keeps working.
+//  - "closed": fail closed. Production (or Vercel) without a password, or a password without a usable secret.
+//              Pages go to the login page, which says access is not configured; API routes answer 401.
+
+export const MIN_SECRET_LENGTH = 32;
+
+export type GateEnv = {
+  NODE_ENV?: string;
+  VERCEL?: string;
+  PION_ACCESS_PASSWORD?: string;
+  PION_SESSION_SECRET?: string;
+};
+
+export type GateMode = { kind: "open" } | { kind: "closed" } | ({ kind: "on" } & SessionKeys);
+
+export function gateMode(env: GateEnv): GateMode {
+  const password = env.PION_ACCESS_PASSWORD ?? "";
+  const secret = env.PION_SESSION_SECRET ?? "";
+  const production = env.NODE_ENV === "production" || Boolean(env.VERCEL);
+  if (password.trim() === "") return production ? { kind: "closed" } : { kind: "open" };
+  if (secret.trim().length < MIN_SECRET_LENGTH) return { kind: "closed" };
+  return { kind: "on", password, secret };
+}
+
+/** Paths anyone may load: the login page and its routes, robots.txt, and the static files the login page uses. */
+export function isPublicPath(pathname: string): boolean {
+  return (
+    pathname === "/login" ||
+    pathname === "/api/login" ||
+    pathname === "/api/logout" ||
+    pathname === "/robots.txt" ||
+    pathname === "/favicon.ico" ||
+    pathname === "/icon.svg" ||
+    pathname === "/pion-logo.svg" ||
+    pathname.startsWith("/_next/static/") ||
+    pathname.startsWith("/_next/image")
+  );
+}
+
+export const isApiPath = (pathname: string) => pathname === "/api" || pathname.startsWith("/api/");
+
+export type AccessDecision =
+  | { action: "allow" }
+  /** Pages: send the browser to /login. */
+  | { action: "login"; error: "config" | null }
+  /** API routes: 401 with a short JSON message. */
+  | { action: "unauthorized" };
+
+export function decideAccess(pathname: string, mode: GateMode, hasValidSession: boolean): AccessDecision {
+  if (isPublicPath(pathname) || mode.kind === "open") return { action: "allow" };
+  if (mode.kind === "on" && hasValidSession) return { action: "allow" };
+  if (isApiPath(pathname)) return { action: "unauthorized" };
+  return { action: "login", error: mode.kind === "closed" ? "config" : null };
+}
+
+/**
+ * Where to go after signing in. Only a same-site path is accepted ("/..." but not "//host" or "/\host"), so the
+ * login form cannot be used to send someone to another website. Anything else becomes "/".
+ */
+export function safeNextPath(value: unknown): string {
+  if (typeof value !== "string" || value.length > 512) return "/";
+  if (!value.startsWith("/") || value.startsWith("//") || value.startsWith("/\\")) return "/";
+  if (/[\u0000-\u001f\\]/.test(value)) return "/";
+  if (value === "/login" || value.startsWith("/login?") || isApiPath(value.split("?")[0])) return "/";
+  return value;
+}
+
+export const GATE_TEXT = {
+  unauthorized: "Sign in to use Pion. Your session may have ended.",
+  notConfigured: "Access is not configured on this server.",
+};

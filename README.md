@@ -35,7 +35,9 @@ Only the Montra launchpad is checked so far; the report says which launchpads ar
    |---|---|---|
    | `ELYSIUM_RPC_URL` | yes | Elysium RPC endpoint. Alchemy is recommended: Pion also uses its transfer index. |
    | `BITQUERY_TOKEN` | no | Optional extra data source. Without it, every report still works. |
-   | `PION_CACHE_DIR` | no | Where cached chain facts are stored. Default: `.cache/` in the project folder. |
+   | `PION_CACHE_DIR` | no | Where cached chain facts are stored. Default: `.cache/` in the project folder (on Vercel: a folder in the system temp directory). |
+   | `PION_ACCESS_PASSWORD` | for hosting | The shared password for the sign-in page. Leave it empty for local development. |
+   | `PION_SESSION_SECRET` | for hosting | A random string of at least 32 characters used to sign session cookies. |
 
    `.env.local` and `.cache/` are git-ignored. No keys, tokens or RPC URLs are stored in this repository.
 
@@ -54,6 +56,11 @@ Open http://localhost:3000, enter a wallet address (0x followed by 40 hexadecima
 
 If you change `.env.local`, stop the server (Ctrl+C) and start it again.
 
+**Access gate.** With `PION_ACCESS_PASSWORD` empty, `npm run dev` has no sign-in page. In production
+(`next start`, or any Vercel deployment) Pion fails closed: without both `PION_ACCESS_PASSWORD` and
+`PION_SESSION_SECRET` every page shows the sign-in page with a "not configured" note and every API route
+answers 401. Set both to try the gate locally. A session lasts 7 days; **Sign out** in the header ends it.
+
 ## Test
 
 ```
@@ -65,6 +72,9 @@ the uppercase drive path, which avoids a test-runner startup error in VS Code te
 `npx tsc --noEmit` and `npx eslint .`.
 
 ## Telegram bot
+
+The bot runs only on your own computer. It is not part of the Vercel deployment: no page or API route imports
+it, so `next build` never bundles it (a test checks this).
 
 A private Telegram bot that replies to a wallet address with a short report (score, launch behavior, first
 funder, Montra launches, observations, limitations). It runs on your computer with long polling, so no
@@ -82,6 +92,8 @@ In Telegram, send `/help`, `/check 0x...` or just a wallet address. The bot need
 (it runs the TypeScript sources directly). Only one copy of the bot can poll at a time.
 
 ## Forward test
+
+Like the bot, the forward test runs only on your own computer and is not part of the Vercel deployment.
 
 Checks, without hindsight, whether the launch-behavior patterns relate to what happens to a token
 afterwards. New launches are recorded as they happen and measured 7 days later. The metrics and thresholds
@@ -136,9 +148,45 @@ Running it twice in a day is harmless: the daily cap and the cursor stop duplica
 `.cache/forward/daily.log` after the first scheduled run. A non-zero "Last Run Result" in Task Scheduler means
 at least one step failed, and the log shows which one.
 
+## Deploy to Vercel
+
+Pion can be hosted on Vercel as a private site behind one shared password. Checklist:
+
+- [ ] Keep the GitHub repository **private**.
+- [ ] Import the repository in Vercel (framework: Next.js; the default build and output settings are right).
+- [ ] In the Vercel dashboard, under Settings → Environment Variables, set:
+
+  | Variable | Required | Notes |
+  |---|---|---|
+  | `ELYSIUM_RPC_URL` | yes | Your Elysium RPC endpoint. |
+  | `BITQUERY_TOKEN` | no | Optional extra data source. |
+  | `PION_ACCESS_PASSWORD` | yes | The shared password. Use a long one. |
+  | `PION_SESSION_SECRET` | yes | At least 32 random characters, for example the output of `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. |
+
+  Without the last two, the deployment fails closed (every page shows the sign-in page, every API route answers 401).
+  Changing either one signs everyone out. Do not set `PION_CACHE_DIR`: the default on Vercel is the temp folder.
+- [ ] Never upload `.env.local`. It is git-ignored, and `.vercelignore` also keeps it (and `.cache/`) out of
+  deployments made with the Vercel CLI. Enter the values in the dashboard instead.
+- [ ] Redeploy after changing a variable, then open the site: you should see the sign-in page.
+
+What changes when hosted:
+
+- **Cache.** Cached chain facts go to the temp folder of each function instance, never into the project folder.
+  That cache is short-lived, so hosted reports recompute more often than local ones.
+- **Time limit.** The long API routes set `maxDuration = 60` seconds. A route still running after about 55
+  seconds answers with a clear "took longer than the hosted time limit" message, shown in the section that ran
+  out of time; trying again is often faster because finished parts may be cached. Locally there is no limit.
+- **Sign-in throttle.** After 5 failed sign-ins from one IP within 15 minutes, that IP is blocked for 15
+  minutes. This is kept in memory, so on serverless hosting it is best effort: each instance counts on its
+  own and a restart forgets it. A strong password is the real protection.
+- **Privacy.** Every response carries `X-Robots-Tag: noindex, nofollow`, `/robots.txt` disallows everything,
+  and pages send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`.
+- **Not deployed.** The Telegram bot and the forward test keep running on your own computer.
+
 ## API
 
-The web page only calls these routes. All are `GET` and read-only.
+The web page only calls these routes. All are `GET` and read-only. Every route needs a signed-in
+session when the access gate is on (see Run).
 
 | Route | Returns |
 |---|---|
@@ -151,15 +199,20 @@ The web page only calls these routes. All are `GET` and read-only.
 | `/api/outcome/[token]` | What happened to a launched token afterwards: true price peak, fall from peak, sampled horizons, supply bought and still held, creator and early-buyer sells |
 | `/api/creator-behavior/[address]` | Launch-behavior assessment for a creator wallet |
 
+Sign-in routes (`POST`, used by the sign-in page and the **Sign out** button): `/api/login` checks the
+password and sets the session cookie; `/api/logout` clears it.
+
 ## Project structure
 
 ```
-app/            Pages (home, wallet report, method) and API routes
+app/            Pages (home, wallet report, method, sign-in) and API routes
+proxy.ts        Access gate: runs before every page and API route
+lib/auth/       Gate rules, signed session cookies, sign-in throttle
 lib/chain.ts    Elysium chain definition and read-only client
 lib/tools/      Chain data: wallet history, funding, launches, early buyers
 lib/scoring/    Rule-based wallet score and launch-behavior assessment
-lib/forward/    Forward test: selection, metrics, files and report
-lib/bot/        Telegram bot
+lib/forward/    Forward test: selection, metrics, files and report (local only, not deployed)
+lib/bot/        Telegram bot (local only, not deployed)
 lib/ui/         Formatting helpers and all page texts
 docs/           Base-rate survey summary and forward-test results
 scripts/        Survey and test helper scripts

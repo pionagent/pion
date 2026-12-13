@@ -9,6 +9,9 @@ export const metadata: Metadata = {
   description: "Wallet score, funding, launches and launch behavior for an Elysium wallet, with every limitation shown.",
 };
 
+// Hosted time limit in seconds. The page itself is fast; its sections call the API routes, which have their own.
+export const maxDuration = 60;
+
 // The address is only known at request time, so it is read inside Suspense. Invalid addresses go back to the
 // start page, which explains what a valid address looks like.
 export default function Page({ params }: PageProps<"/wallet/[address]">) {

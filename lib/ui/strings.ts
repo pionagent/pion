@@ -46,6 +46,25 @@ export const STATE = {
   copy: "Copy",
   copied: "Copied",
   copyFailed: "Copy failed",
+  /** Shown when the host stops a request at its time limit without a JSON answer. */
+  timeLimit:
+    "This took longer than the hosted time limit (about 60 seconds) and was stopped. Try again in a minute: parts that finished may be cached, which can make the next try faster.",
+  signedOut: "Your session has ended. Reload the page to sign in again.",
+};
+
+export const LOGIN = {
+  title: "Sign in",
+  intro: "This copy of Pion is private. Enter the shared password to continue.",
+  passwordLabel: "Password",
+  submit: "Sign in",
+  signOut: "Sign out",
+  signedOutNote: "You are signed out.",
+  errors: {
+    wrong: "That password is not correct.",
+    blocked: "Too many failed attempts from this network. Wait 15 minutes, then try again.",
+    config:
+      "Access is not configured on this server yet. The owner needs to set PION_ACCESS_PASSWORD and PION_SESSION_SECRET (at least 32 characters), then redeploy.",
+  } as Record<string, string>,
 };
 
 export const SUMMARY = {

@@ -709,3 +709,38 @@ th {
     padding: 20px 22px;
   }
 }
+
+/* ---------- Sign in ---------- */
+
+.login-card {
+  max-width: 620px;
+  margin: 32px auto 0;
+  display: grid;
+  gap: 10px;
+}
+
+.login-card h1 {
+  font-size: 28px;
+  letter-spacing: -0.01em;
+}
+
+.login-card .address-form {
+  margin-top: 8px;
+}
+
+.sign-out {
+  display: inline;
+}
+
+.sign-out button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--mint);
+  font: inherit;
+  cursor: pointer;
+}
+
+.sign-out button:hover {
+  color: var(--mint-light);
+}

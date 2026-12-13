@@ -193,7 +193,7 @@ describe("wording", () => {
 
   it("no forbidden word appears in server text that the API sends to the page", () => {
     const files: string[] = [];
-    for (const dir of ["lib/scoring", "lib/tools", "lib/api"]) {
+    for (const dir of ["lib/scoring", "lib/tools", "lib/api", "lib/auth"]) {
       for (const name of readdirSync(path.join(process.cwd(), dir))) {
         if (name.endsWith(".ts") && !name.endsWith(".test.ts")) files.push(path.join(process.cwd(), dir, name));
       }

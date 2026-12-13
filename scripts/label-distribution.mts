@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { LAUNCH_BEHAVIOR_CONFIG } from "@/lib/scoring/config";
 import { assessCreatorBehavior, labelForPoints, type LaunchFacts, type RuleId } from "@/lib/scoring/launch-behavior";
+import { cacheDir } from "@/lib/tools/json-store";
 
 type Row = {
   token: string;
@@ -24,7 +25,7 @@ type Row = {
   shares: { allEarlyBuyers: number | null; linkedToCreator: number | null; launchOrNextBlockBuyers: number | null };
 };
 
-const dir = path.join(process.cwd(), ".cache", "survey");
+const dir = path.join(cacheDir(), "survey");
 const load = (f: string) => JSON.parse(readFileSync(path.join(dir, f), "utf8")) as Row[];
 const sample = load("rows.json");
 const repeat = load("rows-repeat.json");

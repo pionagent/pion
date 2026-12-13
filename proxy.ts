@@ -1,0 +1,42 @@
+import { NextResponse, type NextRequest } from "next/server";
+import { decideAccess, GATE_TEXT, gateMode } from "@/lib/auth/gate";
+import { SESSION_COOKIE, verifySession } from "@/lib/auth/session";
+import { SECURITY_HEADERS } from "@/lib/security-headers";
+
+// The access gate (Next.js 16 renamed middleware.ts to proxy.ts; it works the same way).
+// Runs before every page and API route. Rules live in lib/auth/gate.ts; tokens in lib/auth/session.ts.
+// The environment is read on each request, so a missing password in production always fails closed.
+
+function withSecurityHeaders(res: NextResponse): NextResponse {
+  for (const h of SECURITY_HEADERS) res.headers.set(h.key, h.value);
+  return res;
+}
+
+export async function proxy(request: NextRequest) {
+  const mode = gateMode(process.env);
+  const { pathname, search } = request.nextUrl;
+  const token = request.cookies.get(SESSION_COOKIE)?.value;
+  const valid = mode.kind === "on" && token ? await verifySession(mode, token, Date.now()) : false;
+  const decision = decideAccess(pathname, mode, valid);
+
+  if (decision.action === "allow") return withSecurityHeaders(NextResponse.next());
+
+  if (decision.action === "unauthorized") {
+    const res = NextResponse.json({ ok: false, error: GATE_TEXT.unauthorized }, { status: 401 });
+    res.headers.set("Cache-Control", "no-store");
+    return withSecurityHeaders(res);
+  }
+
+  const login = new URL("/login", request.url);
+  login.search = "";
+  if (decision.error) login.searchParams.set("error", decision.error);
+  if (pathname !== "/") login.searchParams.set("next", `${pathname}${search}`);
+  const res = NextResponse.redirect(login, 307);
+  res.headers.set("Cache-Control", "no-store");
+  return withSecurityHeaders(res);
+}
+
+export const config = {
+  // Everything except build assets and the two public image files; lib/auth/gate.ts decides the rest.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|pion-logo.svg).*)"],
+};

@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { withDeadline } from "@/lib/api/deadline";
 import { walletErrorResponse } from "@/lib/api/errors";
 import { getTokenOutcomeForToken } from "@/lib/tools/token-outcomes";
 
@@ -7,14 +8,19 @@ import { getTokenOutcomeForToken } from "@/lib/tools/token-outcomes";
 // token's transfers, checked against the pool's current price), supply bought and still held, and sells by
 // the creator and the early buyers. Read-only; facts only, no scoring. Old launches continue from the cache.
 
+// Hosted time limit in seconds (see lib/api/deadline.ts).
+export const maxDuration = 60;
+
 export async function GET(_request: Request, { params }: { params: Promise<{ token: string }> }) {
   await connection();
   const { token } = await params;
 
-  try {
-    const result = await getTokenOutcomeForToken(decodeURIComponent(token), { earlyBuyers: "compute" });
-    return Response.json({ ok: true, ...result });
-  } catch (err) {
-    return walletErrorResponse(err, "token outcome");
-  }
+  return withDeadline("token outcome", async () => {
+    try {
+      const result = await getTokenOutcomeForToken(decodeURIComponent(token), { earlyBuyers: "compute" });
+      return Response.json({ ok: true, ...result });
+    } catch (err) {
+      return walletErrorResponse(err, "token outcome");
+    }
+  });
 }

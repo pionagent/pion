@@ -1,11 +1,15 @@
 import type { NextRequest } from "next/server";
 import { connection } from "next/server";
+import { withDeadline } from "@/lib/api/deadline";
 import { walletErrorResponse } from "@/lib/api/errors";
 import { findFundingSource, findSharedFunders } from "@/lib/tools/funding";
 
 // GET /api/funding/:address[?compare=0xA,0xB,...]
 // Who first funded a wallet (native HYPE), with one hop back. With ?compare=, also reports which of the
 // wallets (this one plus the listed ones) share a funder. Read-only; facts only, no scoring yet.
+
+// Hosted time limit in seconds (see lib/api/deadline.ts).
+export const maxDuration = 60;
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ address: string }> }) {
   await connection();
@@ -15,12 +19,14 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     .map((s) => s.trim())
     .filter(Boolean);
 
-  try {
-    const wallet = decodeURIComponent(address);
-    const result = await findFundingSource(wallet);
-    const shared = compare.length ? await findSharedFunders([wallet, ...compare]) : undefined;
-    return Response.json({ ok: true, ...result, ...(shared ? { sharedFunderCheck: shared } : {}) });
-  } catch (err) {
-    return walletErrorResponse(err, "funding");
-  }
+  return withDeadline("funding", async () => {
+    try {
+      const wallet = decodeURIComponent(address);
+      const result = await findFundingSource(wallet);
+      const shared = compare.length ? await findSharedFunders([wallet, ...compare]) : undefined;
+      return Response.json({ ok: true, ...result, ...(shared ? { sharedFunderCheck: shared } : {}) });
+    } catch (err) {
+      return walletErrorResponse(err, "funding");
+    }
+  });
 }

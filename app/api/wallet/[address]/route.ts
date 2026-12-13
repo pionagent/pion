@@ -1,19 +1,25 @@
 import { connection } from "next/server";
+import { withDeadline } from "@/lib/api/deadline";
 import { walletErrorResponse } from "@/lib/api/errors";
 import { getWalletHistory } from "@/lib/tools/wallet-history";
 
 // GET /api/wallet/:address
 // Read-only on-chain history of an Elysium wallet (Elysium RPC; Bitquery only as optional enrichment).
 
+// Hosted time limit in seconds (see lib/api/deadline.ts).
+export const maxDuration = 60;
+
 export async function GET(_request: Request, { params }: { params: Promise<{ address: string }> }) {
   // Always run on request: on-chain data changes every block.
   await connection();
   const { address } = await params;
 
-  try {
-    const history = await getWalletHistory(decodeURIComponent(address));
-    return Response.json({ ok: true, ...history });
-  } catch (err) {
-    return walletErrorResponse(err);
-  }
+  return withDeadline("wallet history", async () => {
+    try {
+      const history = await getWalletHistory(decodeURIComponent(address));
+      return Response.json({ ok: true, ...history });
+    } catch (err) {
+      return walletErrorResponse(err);
+    }
+  });
 }

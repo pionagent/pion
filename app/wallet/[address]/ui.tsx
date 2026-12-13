@@ -17,6 +17,13 @@ type Fetched = { ok: true; body: unknown; ms: number } | { ok: false; message: s
  */
 const inflight = new Map<string, Promise<Fetched>>();
 
+/** Message for an answer without Pion's JSON body, such as the host's own 504 page at its time limit. */
+function statusMessage(status: number): string {
+  if (status === 504) return STATE.timeLimit;
+  if (status === 401) return STATE.signedOut;
+  return `The server answered with status ${status}.`;
+}
+
 function fetchOnce(key: string, url: string): Promise<Fetched> {
   const hit = inflight.get(key);
   if (hit) return hit;
@@ -31,7 +38,7 @@ function fetchOnce(key: string, url: string): Promise<Fetched> {
       }
       const b = body as { ok?: boolean; error?: string } | null;
       if (!res.ok || !b || b.ok === false) {
-        return { ok: false as const, message: b?.error ?? `The server answered with status ${res.status}.`, status: res.status };
+        return { ok: false as const, message: b?.error ?? statusMessage(res.status), status: res.status };
       }
       return { ok: true as const, body, ms: Math.round(performance.now() - started) };
     })

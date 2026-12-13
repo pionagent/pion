@@ -1,4 +1,5 @@
 import { promises as fsp, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import path from "node:path";
 
 // Small disk-backed key/value store for facts about chain history that never change once found
@@ -20,9 +21,23 @@ const FILE_VERSION = 1;
 
 type FileShape<V> = { version: 1; chains: Record<string, Record<string, V>> };
 
-/** Folder for local caches: PION_CACHE_DIR if set (tests use a temp folder), else <project>/.cache. */
+/**
+ * Folder for local caches, in this order:
+ *  1. PION_CACHE_DIR if set (tests use a temp folder);
+ *  2. on Vercel (VERCEL is set), <os temp dir>/pion-cache: the deployed project folder is read-only there, and
+ *     the temp folder is per instance and short-lived, so the cache simply starts empty more often;
+ *  3. otherwise <project>/.cache.
+ * Every reader treats a missing folder, a missing file or an empty file as an empty cache.
+ */
+export function resolveCacheDir(env: Record<string, string | undefined>, cwd: string, tempDir: string): string {
+  const explicit = env.PION_CACHE_DIR?.trim();
+  if (explicit) return explicit;
+  if (env.VERCEL) return path.join(tempDir, "pion-cache");
+  return path.join(cwd, ".cache");
+}
+
 export function cacheDir(): string {
-  return process.env.PION_CACHE_DIR?.trim() || path.join(process.cwd(), ".cache");
+  return resolveCacheDir(process.env, process.cwd(), tmpdir());
 }
 
 export type JsonStoreOptions<V> = {
@@ -56,6 +71,8 @@ export class JsonChainStore<V> {
       }
       return;
     }
+    // An empty file (for example cut short when a host stopped mid-write) is an empty cache, not a warning.
+    if (text.trim() === "") return;
     const file = this.parse(text);
     if (!file) {
       this.warn(`[pion] ${opts.label} file is corrupted; starting empty. It will be rewritten.`);
