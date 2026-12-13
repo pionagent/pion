@@ -36,7 +36,7 @@ describe("social links", () => {
 });
 
 describe("navigation", () => {
-  it("menu, rail flyout and footer groups point to the real pages", () => {
+  it("menu and footer groups point to the real pages", () => {
     expect(LINK_GROUPS.map((g) => [g.title, g.links.map((l) => `${l.label} ${l.href}`)])).toEqual([
       ["Product", ["Check a wallet /", "Latest launches /#launches", "Docs /docs", "Method /method", "Forward test /forward-test"]],
       ["Company", ["About /about", "Litepaper /litepaper", "FAQ /faq", "Privacy /privacy", "Terms /terms", "Disclaimer /disclaimer"]],
@@ -44,9 +44,9 @@ describe("navigation", () => {
     expect(HEADER_LINKS.map((l) => l.href)).toEqual(["/", "/docs", "/method", "/forward-test"]);
   });
 
-  it("the mobile menu, the rail flyout and the footer all render the link groups", () => {
+  it("the mobile menu and the footer render the link groups; the rail renders its own groups", () => {
     expect(read("app/site-header.tsx")).toContain("LINK_GROUPS.map");
-    expect(read("app/explorer/side-rail.tsx")).toContain("LINK_GROUPS.map");
+    expect(read("app/explorer/side-rail.tsx")).toContain("RAIL_GROUPS.map");
     expect(read("app/footer-links.tsx")).toContain("LINK_GROUPS.map");
     expect(read("app/site-footer.tsx")).toContain("<FooterLinks />");
   });

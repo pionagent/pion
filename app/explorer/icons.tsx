@@ -4,13 +4,12 @@ import type { ReactNode } from "react";
 // the control that holds an icon carries the label.
 
 export type IconName =
+  | "home"
+  | "info"
   | "search"
   | "rocket"
   | "book"
-  | "list"
   | "flask"
-  | "document"
-  | "question"
   | "sun"
   | "moon"
   | "exit"
@@ -21,6 +20,19 @@ export type IconName =
   | "check";
 
 const PATHS: Record<IconName, ReactNode> = {
+  home: (
+    <>
+      <path d="M4 10.5 12 4l8 6.5" />
+      <path d="M6 9v9.5A1.5 1.5 0 0 0 7.5 20H10v-5.5h4V20h2.5a1.5 1.5 0 0 0 1.5-1.5V9" />
+    </>
+  ),
+  info: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 11v5.5" />
+      <path d="M12 7.75h.01" />
+    </>
+  ),
   search: (
     <>
       <circle cx="11" cy="11" r="6.5" />
@@ -42,14 +54,7 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M20 5.5A1.5 1.5 0 0 0 18.5 4H13v15h5.5a1.5 1.5 0 0 1 1.5 1.5v-15Z" />
     </>
   ),
-  list: (
-    <>
-      <path d="m4 6.5 1.5 1.5L8 5.5" />
-      <path d="m4 12.5 1.5 1.5L8 11.5" />
-      <path d="M11 7h9M11 13h9M11 19h9" />
-      <path d="M5.5 19h.01" />
-    </>
-  ),
+
   flask: (
     <>
       <path d="M9.5 3.5h5" />
@@ -57,20 +62,8 @@ const PATHS: Record<IconName, ReactNode> = {
       <path d="M7.5 14.5h9" />
     </>
   ),
-  document: (
-    <>
-      <path d="M14 3.5H7A1.5 1.5 0 0 0 5.5 5v14A1.5 1.5 0 0 0 7 20.5h10a1.5 1.5 0 0 0 1.5-1.5V8L14 3.5Z" />
-      <path d="M14 3.5V8h4.5" />
-      <path d="M9 12.5h6M9 16h6" />
-    </>
-  ),
-  question: (
-    <>
-      <circle cx="12" cy="12" r="8.5" />
-      <path d="M9.6 9.4a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.7" />
-      <path d="M12 17h.01" />
-    </>
-  ),
+
+
   sun: (
     <>
       <circle cx="12" cy="12" r="4" />

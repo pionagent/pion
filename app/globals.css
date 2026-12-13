@@ -2185,14 +2185,9 @@ th {
   transition: opacity 150ms ease, transform 150ms ease, visibility 0s;
 }
 
-.flyout-group + .flyout-group {
-  margin-top: 14px;
-  padding-top: 14px;
-  border-top: 1px solid var(--line);
-}
-
+/* The flyout shows one group: its title in small capitals, then large link rows. */
 .flyout-label {
-  padding: 0 10px 6px;
+  padding: 4px 12px 10px;
   font-family: var(--mono);
   font-size: 11px;
   font-weight: 600;
@@ -2201,31 +2196,52 @@ th {
   color: var(--muted);
 }
 
-.flyout-group ul {
+.flyout-sublabel {
+  margin-top: 14px;
+  padding: 14px 12px 8px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.flyout-links {
   list-style: none;
   display: grid;
   gap: 2px;
 }
 
-.flyout-group a {
+.flyout-links a {
   display: flex;
   align-items: center;
-  min-height: 40px;
-  padding: 0 10px;
-  border-radius: 10px;
+  min-height: 46px;
+  padding: 0 12px;
+  border-radius: 12px;
   color: var(--ink);
-  font-size: 15px;
+  font-size: 16px;
   font-weight: 600;
   text-decoration: none;
 }
 
-.flyout-group a:hover {
+.flyout-links a.mono {
+  font-family: var(--mono);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.flyout-links a:hover {
   background: var(--accsoft);
   filter: none;
 }
 
-.flyout-group a.current {
+.flyout-links a.current {
   color: var(--acc);
+  background: var(--accsoft);
+}
+
+/* The icon whose flyout is showing. */
+.rail-item.showing:not(.current) {
+  color: var(--ink);
   background: var(--accsoft);
 }
 
