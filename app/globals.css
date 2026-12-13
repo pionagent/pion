@@ -1992,6 +1992,617 @@ th {
   }
 }
 
+/* ---------- Explorer layout (Stage 19): status bar, icon rail, search bar, stat cards, latest launches ---------- */
+
+:root {
+  --rail-w: 72px;
+}
+
+/* Status bar: slim, on every page, above the header. */
+.status-bar {
+  position: relative;
+  z-index: 11;
+  height: 36px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel2);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.status-bar-inner {
+  display: flex;
+  align-items: center;
+  gap: 8px 20px;
+  height: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.status-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.status-name {
+  font-weight: 600;
+}
+
+.status-bar .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  flex-shrink: 0;
+}
+
+.status-bar.ok .dot {
+  background: var(--acc);
+  box-shadow: 0 0 0 3px var(--accsoft);
+}
+
+.status-bar.warn .dot {
+  background: var(--warn);
+}
+
+/* Icon rail and its flyout: desktop only. */
+.rail-root {
+  display: none;
+}
+
+.rail {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 30;
+  width: var(--rail-w);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 14px 0;
+  background: var(--panel);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-right: 1px solid var(--line);
+}
+
+.rail-logo {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 48px;
+  border-radius: 12px;
+}
+
+.rail-logo:hover {
+  background: var(--accsoft);
+  filter: none;
+}
+
+.rail-nav,
+.rail-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.rail-bottom {
+  margin-top: auto;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.rail-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.rail-item:hover {
+  color: var(--ink);
+  background: var(--accsoft);
+  filter: none;
+}
+
+.rail-item.current {
+  color: var(--acc);
+  background: var(--accsoft);
+}
+
+.rail-item.current::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: 10px;
+  bottom: 10px;
+  width: 3px;
+  border-radius: 0 3px 3px 0;
+  background: var(--acc);
+}
+
+.rail-menu {
+  margin-bottom: 4px;
+}
+
+/* A small chevron: points right when closed, left when open. */
+.rail-chevron {
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: translateX(-2px) rotate(-45deg);
+}
+
+.rail-root.open .rail-chevron {
+  transform: translateX(2px) rotate(135deg);
+}
+
+.rail-tip {
+  position: absolute;
+  left: calc(100% + 14px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 4px 10px;
+  border-radius: 8px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.rail-root:not(.open) .rail-item:hover .rail-tip,
+.rail-root:not(.open) .rail-item:focus-visible .rail-tip {
+  opacity: 1;
+}
+
+.rail-flyout {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: var(--rail-w);
+  z-index: 29;
+  width: 260px;
+  padding: 22px 14px;
+  overflow-y: auto;
+  background: var(--panel);
+  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: blur(18px);
+  border-right: 1px solid var(--line);
+  box-shadow: 18px 0 40px rgba(0, 0, 0, 0.22);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateX(-8px);
+  transition: opacity 150ms ease, transform 150ms ease, visibility 0s linear 150ms;
+}
+
+.rail-root.open .rail-flyout {
+  opacity: 1;
+  visibility: visible;
+  transform: none;
+  transition: opacity 150ms ease, transform 150ms ease, visibility 0s;
+}
+
+.flyout-group + .flyout-group {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+.flyout-label {
+  padding: 0 10px 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.flyout-group ul {
+  list-style: none;
+  display: grid;
+  gap: 2px;
+}
+
+.flyout-group a {
+  display: flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 10px;
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.flyout-group a:hover {
+  background: var(--accsoft);
+  filter: none;
+}
+
+.flyout-group a.current {
+  color: var(--acc);
+  background: var(--accsoft);
+}
+
+@media (min-width: 1024px) {
+  .rail-root {
+    display: block;
+  }
+
+  /* The board layer is not inside .site, so it still spans the whole width behind the rail. */
+  .site {
+    padding-left: var(--rail-w);
+  }
+
+  .site-header {
+    display: none;
+  }
+}
+
+/* Search bar: icon inside on the left; on wider screens the button and the "/" hint sit inside the bar. */
+.address-form {
+  max-width: 760px;
+}
+
+.search-bar {
+  position: relative;
+}
+
+.search-icon {
+  position: absolute;
+  z-index: 1;
+  left: 16px;
+  top: 17px;
+  color: var(--muted);
+  pointer-events: none;
+}
+
+.address-form .search-bar input {
+  padding-left: 46px;
+}
+
+.key-hint {
+  display: none;
+}
+
+@media (min-width: 640px) {
+  .search-bar {
+    align-items: center;
+    gap: 8px;
+    padding: 6px;
+    border: 1px solid var(--line2);
+    border-radius: 16px;
+    background: var(--panel);
+    -webkit-backdrop-filter: blur(14px);
+    backdrop-filter: blur(14px);
+  }
+
+  .search-bar:has(input:focus-visible) {
+    border-color: var(--acc);
+    outline: 2px solid var(--acc);
+    outline-offset: 2px;
+  }
+
+  .search-bar:has(input[aria-invalid="true"]) {
+    border-color: var(--error);
+  }
+
+  .address-form .search-bar input {
+    min-height: 48px;
+    padding-left: 42px;
+    border: 0;
+    background: transparent;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+
+  .address-form .search-bar input:focus-visible {
+    outline: none;
+  }
+
+  .search-icon {
+    left: 20px;
+    top: 50%;
+    transform: translateY(-50%);
+  }
+
+  .key-hint {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 6px;
+    border: 1px solid var(--line2);
+    border-radius: 6px;
+    color: var(--muted);
+    font-family: var(--mono);
+    font-size: 12px;
+  }
+
+  .search-bar .btn {
+    min-height: 48px;
+    border-radius: 12px;
+  }
+}
+
+/* Stat cards and the launches-per-hour chart. */
+.explorer-stats {
+  display: grid;
+  gap: 16px;
+  margin-bottom: 20px;
+}
+
+.stat-grid {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.stat-card {
+  display: grid;
+  align-content: start;
+  gap: 8px;
+  padding: 18px 20px;
+}
+
+.stat-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.stat-label .icon {
+  flex-shrink: 0;
+  color: var(--acc);
+}
+
+.stat-value {
+  font-size: clamp(18px, 5vw, 26px);
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.stat-unit {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.chart-card {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+  margin: 0;
+  padding: 18px 20px;
+}
+
+.chart-title {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.chart {
+  display: block;
+  width: 100%;
+  height: 140px;
+}
+
+.chart-grid {
+  stroke: var(--line);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-area {
+  fill: var(--acc);
+  opacity: 0.16;
+}
+
+.chart-line {
+  fill: none;
+  stroke: var(--acc);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.chart-axis {
+  display: flex;
+  justify-content: space-between;
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.chart-summary {
+  font-size: 13px;
+}
+
+.chart-empty {
+  display: grid;
+  place-items: center;
+  min-height: 140px;
+  padding: 12px;
+  border: 1px dashed var(--line2);
+  border-radius: 12px;
+  font-size: 14px;
+  text-align: center;
+}
+
+@media (min-width: 700px) and (max-width: 1023px) {
+  .stat-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .explorer-stats {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  }
+}
+
+/* Latest launches: a table on wide screens, stacked cards on phones. */
+.launches {
+  display: grid;
+  gap: 14px;
+  margin-bottom: 24px;
+  padding: 22px 24px;
+}
+
+.launches-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+
+.launches-head h2 {
+  font-size: 22px;
+  letter-spacing: -0.01em;
+}
+
+.launch-table td {
+  vertical-align: middle;
+  padding: 10px 8px;
+}
+
+.launch-table .addr {
+  margin-right: 4px;
+  font-size: 14px;
+}
+
+.launch-table time {
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.launch-action {
+  text-align: right;
+}
+
+.launch-action .btn {
+  min-height: 34px;
+  white-space: nowrap;
+}
+
+.copy-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  vertical-align: middle;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+
+.copy-button:hover {
+  color: var(--acc);
+  border-color: var(--line2);
+}
+
+.launches-state {
+  padding: 18px 0;
+}
+
+@media (max-width: 699px) {
+  .stat-card,
+  .chart-card {
+    padding: 14px 16px;
+  }
+
+  .stat-grid {
+    gap: 12px;
+  }
+
+  .launches {
+    padding: 18px 16px;
+  }
+
+  .launch-table thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  .launch-table,
+  .launch-table tbody,
+  .launch-table tr,
+  .launch-table td {
+    display: block;
+  }
+
+  .launch-table tr {
+    margin-bottom: 10px;
+    padding: 10px 14px;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+  }
+
+  .launch-table td {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 3px 0;
+    border: 0;
+  }
+
+  .launch-table td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    width: 70px;
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .launch-action {
+    text-align: left;
+  }
+
+  .launch-action .btn {
+    width: 100%;
+    margin-top: 6px;
+  }
+
+  /* Phones: only the dot, the network name and the block number. */
+  .status-extra {
+    display: none;
+  }
+}
+
 /* ---------- Reduced motion: everything shows its final state at once ---------- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -2003,7 +2614,10 @@ th {
     animation: none;
   }
 
-  .menu-lines span {
+  .menu-lines span,
+  .rail-flyout,
+  .rail-root.open .rail-flyout,
+  .rail-tip {
     transition: none;
   }
 

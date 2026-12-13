@@ -4,6 +4,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { SITE } from "@/lib/ui/strings";
+import SideRail, { SideRailView } from "./explorer/side-rail";
+import StatusBar, { StatusBarView } from "./explorer/status-bar";
 import SiteFooter from "./site-footer";
 import SiteHeader, { HeaderView } from "./site-header";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
@@ -58,8 +60,16 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <div className="board" />
           </div>
         </div>
+        {/* Desktop (1024px and wider): the icon rail on the left; CSS hides it on smaller screens. */}
+        <Suspense fallback={<SideRailView showSignOut={showSignOut} pathname="" />}>
+          <SideRail showSignOut={showSignOut} />
+        </Suspense>
         <div className="site">
-          {/* The header highlights the current page, which is only known at request time on dynamic routes. */}
+          {/* Network status on every page, from the shared 5-minute cache; streamed so nothing waits for it. */}
+          <Suspense fallback={<StatusBarView state={{ kind: "loading" }} />}>
+            <StatusBar />
+          </Suspense>
+          {/* Below 1024px: the Stage 17 header (CSS hides it on wider screens, where the rail replaces it). The header highlights the current page, which is only known at request time on dynamic routes. */}
           <Suspense fallback={<HeaderView brand={brand} showSignOut={showSignOut} pathname="" />}>
             <SiteHeader brand={brand} showSignOut={showSignOut} />
           </Suspense>

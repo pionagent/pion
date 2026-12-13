@@ -30,7 +30,7 @@ describe("social links", () => {
 describe("navigation", () => {
   it("menu and footer groups list the expected pages, with home sections as /#anchors", () => {
     expect(LINK_GROUPS.map((g) => [g.title, g.links.map((l) => `${l.label} ${l.href}`)])).toEqual([
-      ["Product", ["Check a wallet /", "Docs /#docs", "Method /method", "Forward test /forward-test"]],
+      ["Product", ["Check a wallet /", "Latest launches /#launches", "Docs /#docs", "Method /method", "Forward test /forward-test"]],
       [
         "Company",
         ["About /#about", "Litepaper /litepaper", "FAQ /#faq", "Privacy /#privacy", "Terms /#terms", "Disclaimer /disclaimer"],

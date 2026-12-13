@@ -1,11 +1,21 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import { useId, useState, type FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { isValidAddressInput, normalizeAddress } from "@/lib/ui/format";
 import { HOME } from "@/lib/ui/strings";
+import { Icon } from "./explorer/icons";
 
-// Address input with validation. A report link with an invalid address redirects here with ?invalid=1, and the
+/** True when a key press happens while the user is typing somewhere (then "/" is just a character). */
+function isTyping(target: EventTarget | null): boolean {
+  const el = target as HTMLElement | null;
+  if (!el) return false;
+  return el.isContentEditable || ["INPUT", "TEXTAREA", "SELECT"].includes(el.tagName);
+}
+
+// Address input with validation, styled as an explorer search bar: a search icon inside on the left, the
+// button inside on the right (stacked below on phones) and a "/" hint; pressing "/" anywhere outside another
+// field focuses the input. A report link with an invalid address redirects here with ?invalid=1, and the
 // message explains why.
 export default function AddressForm() {
   const router = useRouter();
@@ -15,6 +25,17 @@ export default function AddressForm() {
   const [error, setError] = useState<string | null>(fromUrl ? HOME.invalidFromUrl : null);
   const inputId = useId();
   const messageId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "/" || e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
+      e.preventDefault();
+      inputRef.current?.focus();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -29,8 +50,10 @@ export default function AddressForm() {
   return (
     <form className="address-form" onSubmit={onSubmit} noValidate>
       <label htmlFor={inputId}>{HOME.inputLabel}</label>
-      <div className="input-row">
+      <div className="input-row search-bar">
+        <Icon name="search" size={20} className="search-icon" />
         <input
+          ref={inputRef}
           id={inputId}
           name="address"
           type="text"
@@ -43,7 +66,11 @@ export default function AddressForm() {
           onChange={(e) => setValue(e.target.value)}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? messageId : undefined}
+          aria-keyshortcuts="/"
         />
+        <kbd className="key-hint" aria-hidden="true" title="Press / to search">
+          /
+        </kbd>
         <button type="submit" className="btn">
           {HOME.submit}
         </button>

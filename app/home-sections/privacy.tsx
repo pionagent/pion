@@ -70,6 +70,11 @@ export default function PrivacySection() {
             because these facts do not change. On the hosted site they live in temporary storage on the server instance and disappear when it restarts.
           </li>
           <li>
+            <strong>Network figures and the latest launches.</strong> The status bar, the stat cards and the launch list on the home page come from
+            public network data that the server reads at most once every few minutes for all visitors together, and keeps in memory. No
+            visitor data is involved.
+          </li>
+          <li>
             <strong>Short-lived results in memory,</strong> such as a wallet&apos;s active-day count, are reused for a few minutes and then dropped.
           </li>
           <li>

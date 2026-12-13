@@ -141,9 +141,12 @@ const DIRECT_PAGES = 5;
 const lastRefresh = new Map<Address, number>();
 
 type Ctx = { calls: number };
-type Row = { hash: string; from: string; to: string | null; blockNum: string; category?: string; metadata?: { blockTimestamp?: string } };
+/** One row of the provider transfer index (alchemy_getAssetTransfers). */
+export type TransferRow = { hash: string; from: string; to: string | null; blockNum: string; category?: string; metadata?: { blockTimestamp?: string } };
+type Row = TransferRow;
 
-async function transfers(ctx: Ctx, params: Record<string, unknown>, maxPages: number): Promise<{ rows: Row[]; truncated: boolean }> {
+/** Reads up to maxPages pages (1,000 rows each) of the provider transfer index. Also used by recent-launches.ts. */
+export async function transfers(ctx: Ctx, params: Record<string, unknown>, maxPages: number): Promise<{ rows: Row[]; truncated: boolean }> {
   const rows: Row[] = [];
   let pageKey: string | undefined;
   for (let page = 0; page < maxPages; page++) {

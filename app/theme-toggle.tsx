@@ -8,8 +8,7 @@ import { LAYOUT } from "@/lib/ui/strings";
 // remembered in localStorage. THEME_INIT_SCRIPT (lib/theme.ts) in the layout applies the saved choice before the first paint,
 // so there is no flash; this button only reads that state and changes it.
 
-
-type Theme = "day" | "night";
+export type Theme = "day" | "night";
 const EVENT = "pion-theme-change";
 
 function current(): Theme {
@@ -21,7 +20,7 @@ function subscribe(onChange: () => void): () => void {
   return () => window.removeEventListener(EVENT, onChange);
 }
 
-function apply(theme: Theme): void {
+export function applyTheme(theme: Theme): void {
   if (theme === "day") document.documentElement.setAttribute("data-theme", "day");
   else document.documentElement.removeAttribute("data-theme");
   try {
@@ -32,15 +31,19 @@ function apply(theme: Theme): void {
   window.dispatchEvent(new Event(EVENT));
 }
 
+/** The current theme. The server always renders the night theme; the client then reads the real one. */
+export function useTheme(): Theme {
+  return useSyncExternalStore(subscribe, current, () => "night" as Theme);
+}
+
 export default function ThemeToggle() {
-  // The server always renders the night theme; the client then reads the real one.
-  const theme = useSyncExternalStore(subscribe, current, () => "night" as Theme);
+  const theme = useTheme();
   const toDay = theme === "night";
   return (
     <button
       type="button"
       className="theme-toggle"
-      onClick={() => apply(toDay ? "day" : "night")}
+      onClick={() => applyTheme(toDay ? "day" : "night")}
       aria-label={toDay ? LAYOUT.theme.toDayLabel : LAYOUT.theme.toNightLabel}
     >
       <span className="theme-icon" aria-hidden="true">

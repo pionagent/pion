@@ -12,7 +12,7 @@ export const NEUTRAL_NOTE = "Unusual means rare compared with ordinary launches.
 
 export const HOME = {
   inputLabel: "Wallet address",
-  inputPlaceholder: "0x followed by 40 hexadecimal characters",
+  inputPlaceholder: "Search by wallet address (0x…)",
   submit: "Check wallet",
   invalidInput: "Enter a wallet address: 0x followed by 40 hexadecimal characters (0-9, a-f).",
   invalidFromUrl: "That is not a valid wallet address, so there is no report for it. An address is 0x followed by 40 hexadecimal characters.",

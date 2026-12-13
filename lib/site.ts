@@ -38,6 +38,7 @@ export type NavLink = { href: string; label: string };
 
 export const NAV = {
   check: { href: "/", label: "Check a wallet" },
+  launches: { href: "/#launches", label: "Latest launches" },
   docs: { href: "/#docs", label: "Docs" },
   method: { href: "/method", label: "Method" },
   forwardTest: { href: "/forward-test", label: "Forward test" },
@@ -52,9 +53,9 @@ export const NAV = {
 /** Desktop header, in order (the theme toggle and Sign out follow). Other pages are in the footer. */
 export const HEADER_LINKS: NavLink[] = [NAV.check, NAV.docs, NAV.method, NAV.forwardTest];
 
-/** Link groups, used by the mobile menu (then the theme row and Sign out) and the footer columns. */
+/** Link groups, used by the desktop rail flyout, the mobile menu (then the theme row and Sign out) and the footer columns. */
 export const LINK_GROUPS: { title: string; links: NavLink[] }[] = [
-  { title: "Product", links: [NAV.check, NAV.docs, NAV.method, NAV.forwardTest] },
+  { title: "Product", links: [NAV.check, NAV.launches, NAV.docs, NAV.method, NAV.forwardTest] },
   { title: "Company", links: [NAV.about, NAV.litepaper, NAV.faq, NAV.privacy, NAV.terms, NAV.disclaimer] },
 ];
 

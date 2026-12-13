@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Suspense } from "react";
+import { LatestLaunches, LatestLaunchesView, StatCards, StatCardsView } from "./explorer/home-explorer";
 import { HOME, NEUTRAL_NOTE } from "@/lib/ui/strings";
 import AboutSection from "./home-sections/about";
 import DocsSection from "./home-sections/docs";
@@ -7,7 +9,6 @@ import PrivacySection from "./home-sections/privacy";
 import SectionNav from "./home-sections/section-nav";
 import TermsSection from "./home-sections/terms";
 import Hero from "./hero";
-import StatusLine from "./status-line";
 
 export default function Home() {
   return (
@@ -27,9 +28,14 @@ export default function Home() {
           <p>
             <Link href="/method">{HOME.methodLink}</Link>
           </p>
-          <StatusLine />
         </div>
       </Hero>
+      <Suspense fallback={<StatCardsView stats={null} launches={null} nowMs={0} />}>
+        <StatCards />
+      </Suspense>
+      <Suspense fallback={<LatestLaunchesView launches={null} nowMs={0} />}>
+        <LatestLaunches />
+      </Suspense>
       <SectionNav />
       <div className="home-sections">
         <AboutSection />
