@@ -67,6 +67,25 @@ export const LOGIN = {
   } as Record<string, string>,
 };
 
+/** The hero at the top of the home page and the report page. */
+export const HERO = {
+  label: "Wallet report",
+  titleLead: "Check an Elysium wallet:",
+  titleAccent: "its age and activity.",
+  body: "Where its first HYPE came from, the tokens it launched on Montra and how they compare with ordinary launches.",
+};
+
+export const LAYOUT = {
+  nav: { check: "Check a wallet", method: "Method" },
+  /** Shown on the button: the theme it switches to. */
+  theme: { toDay: "Day mode", toNight: "Night mode", toDayLabel: "Switch to day mode", toNightLabel: "Switch to night mode" },
+  footerSource: "Read-only. Every number comes from the Elysium chain through Pion's own API.",
+  footerNote:
+    "Pion is an independent, read-only tool. Unusual means rare compared with ordinary launches, not a judgment of intent. Not financial advice.",
+  infoBar: "A comprehensive view of this wallet on Elysium, powered by on-chain data from Montra.",
+  tabsLabel: "Report sections",
+};
+
 export const SUMMARY = {
   walletScore: "Wallet score",
   launchBehavior: "Launch behavior",
@@ -74,6 +93,8 @@ export const SUMMARY = {
   outOf: "out of 100",
   points: "points",
   noLaunches: "This wallet has no launches on the checked launchpads.",
+  band: "Band",
+  flag: "Flag",
 };
 
 export const FACTS = {

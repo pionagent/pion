@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 export default function LoginPage({ searchParams }: PageProps<"/login">) {
   return (
     <main className="page">
-      <section className="login-card" aria-labelledby="login-title">
+      <section className="panel login-card" aria-labelledby="login-title">
         <h1 id="login-title">{LOGIN.title}</h1>
         <p className="muted">{LOGIN.intro}</p>
         <Suspense fallback={<LoginForm next="/" message={null} note={null} />}>

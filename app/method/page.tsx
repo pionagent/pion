@@ -14,7 +14,7 @@ export default function MethodPage() {
   const bands = SC.bands.map((b) => `${b.band} (${b.min} or more)`).join(", ");
   return (
     <main className="page">
-      <article className="prose">
+      <article className="panel prose">
         <h1>How Pion works</h1>
         <p className="neutral-note">{NEUTRAL_NOTE}</p>
 

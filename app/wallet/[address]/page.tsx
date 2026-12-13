@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { isValidAddressInput, normalizeAddress } from "@/lib/ui/format";
+import Hero from "../../hero";
 import WalletReport, { ReportSkeleton } from "./report";
 
 export const metadata: Metadata = {
@@ -17,6 +18,7 @@ export const maxDuration = 60;
 export default function Page({ params }: PageProps<"/wallet/[address]">) {
   return (
     <main className="page">
+      <Hero />
       <Suspense fallback={<ReportSkeleton />}>
         <Report params={params} />
       </Suspense>

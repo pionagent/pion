@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   formatAgeDays,
   formatAmount,
@@ -23,6 +23,7 @@ import {
   FACTS,
   FUNDING,
   LAUNCHES,
+  LAYOUT,
   LIMITS,
   NEUTRAL_NOTE,
   OUTCOME,
@@ -48,27 +49,13 @@ export default function WalletReport({ address }: { address: string }) {
   return (
     <>
       <div className="report-head">
-        <h1>Wallet report</h1>
+        <h2>Wallet report</h2>
         <CopyValue value={address} />
         <Link href="/" className="small">
           Check another wallet
         </Link>
       </div>
-      <nav className="toc" aria-label="Report sections">
-        {[
-          ["summary", SECTION.summary],
-          ["facts", SECTION.facts],
-          ["breakdown", SECTION.breakdown],
-          ["funding", SECTION.funding],
-          ["launches", SECTION.launches],
-          ["behavior", SECTION.behavior],
-          ["limits", SECTION.limits],
-        ].map(([id, title]) => (
-          <a key={id} href={`#${id}`}>
-            {title}
-          </a>
-        ))}
-      </nav>
+      <ReportTabs />
       <p className="neutral-note">{NEUTRAL_NOTE}</p>
 
       <SummarySection score={score} reloadScore={reloadScore} behavior={behavior} reloadBehavior={reloadBehavior} />
@@ -116,7 +103,7 @@ export function ReportSkeleton() {
   return (
     <>
       <div className="report-head">
-        <h1>Wallet report</h1>
+        <h2>Wallet report</h2>
       </div>
       <section className="section">
         <Skeleton lines={4} label={STATE.loading} />
@@ -127,6 +114,54 @@ export function ReportSkeleton() {
 
 function seconds(load: Load<unknown>): string {
   return load.state === "ok" ? `${(load.ms / 1000).toFixed(1)} s` : "n/a";
+}
+
+/* ---------------- Tabs ---------------- */
+
+const TABS: [id: string, title: string][] = [
+  ["summary", SECTION.summary],
+  ["facts", SECTION.facts],
+  ["breakdown", SECTION.breakdown],
+  ["funding", SECTION.funding],
+  ["launches", SECTION.launches],
+  ["behavior", SECTION.behavior],
+  ["limits", SECTION.limits],
+];
+
+/**
+ * The section links as a tab bar. Every section stays on the page (nothing is hidden); a tab jumps to its
+ * section, and the active tab follows scrolling.
+ */
+function ReportTabs() {
+  const [active, setActive] = useState(TABS[0][0]);
+  useEffect(() => {
+    let frame = 0;
+    const onScroll = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        let current = TABS[0][0];
+        for (const [id] of TABS) {
+          const el = document.getElementById(id);
+          if (el && el.getBoundingClientRect().top <= 160) current = id;
+        }
+        setActive(current);
+      });
+    };
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("scroll", onScroll);
+    };
+  }, []);
+  return (
+    <nav className="tabs" aria-label={LAYOUT.tabsLabel}>
+      {TABS.map(([id, title]) => (
+        <a key={id} href={`#${id}`} className={active === id ? "tab active" : "tab"} aria-current={active === id ? "location" : undefined} onClick={() => setActive(id)}>
+          {title}
+        </a>
+      ))}
+    </nav>
+  );
 }
 
 /* ---------------- Summary ---------------- */
@@ -145,28 +180,19 @@ function SummarySection({
   const s = dataOf(score);
   const b = dataOf(behavior);
   return (
-    <section className="section" id="summary" aria-labelledby="summary-title">
+    <section className="section section-bare" id="summary" aria-labelledby="summary-title">
       <div className="section-head">
         <h2 id="summary-title">{SECTION.summary}</h2>
       </div>
       <div className="summary-grid">
-        <div className="summary-card" aria-busy={score.state === "loading"}>
+        <div className="summary-card score-card" aria-busy={score.state === "loading"}>
           <span className="label">{SUMMARY.walletScore}</span>
           {score.state === "error" ? (
             <ErrorBox message={score.message} onRetry={reloadScore} />
           ) : !s ? (
             <Skeleton label={`${SUMMARY.walletScore}: ${STATE.loading}`} />
           ) : (
-            <>
-              <p>
-                <span className="big-number">{s.totalScore}</span> <span className="muted">{SUMMARY.outOf}</span>
-              </p>
-              <p className="band">Band: {s.band}</p>
-              <p className="small">
-                {SUMMARY.confidence}: <strong>{s.confidence}</strong>
-              </p>
-              <p className="small">{s.bandReason ?? s.summary}</p>
-            </>
+            <ScoreCardBody s={s} />
           )}
         </div>
         <div className="summary-card" aria-busy={behavior.state === "loading"}>
@@ -194,7 +220,83 @@ function SummarySection({
           )}
         </div>
       </div>
+      <p className="info-bar">
+        <span className="info-icon" aria-hidden="true">
+          i
+        </span>
+        {LAYOUT.infoBar}
+      </p>
     </section>
+  );
+}
+
+/** The wallet score: ring, band / confidence / flag pills, the reason, and one bar per scored factor. */
+function ScoreCardBody({ s }: { s: ScoreResponse }) {
+  const scored = s.factors.filter((f) => f.maxPoints > 0);
+  return (
+    <div className="score-layout">
+      <div className="score-main">
+        <ScoreRing score={s.totalScore} />
+        <div className="score-pills">
+          <span className={s.band === "caution" ? "pill pill-warn" : "pill"}>
+            {SUMMARY.band}: {s.band}
+          </span>
+          <span className="pill">
+            {SUMMARY.confidence}: {s.confidence}
+          </span>
+          {s.flags.map((f) => (
+            <span className="pill pill-warn" key={f.id}>
+              {SUMMARY.flag}: {f.label}
+            </span>
+          ))}
+        </div>
+        <p className="small score-reason">{s.bandReason ?? s.summary}</p>
+      </div>
+      {scored.length > 0 && (
+        <div className="score-bars">
+          {scored.map((f) => (
+            <div className="score-bar" key={f.id}>
+              <div className="score-bar-head">
+                <span>{f.label}</span>
+                <span className="mono">
+                  {formatPoints(f.points)} / {formatPoints(f.maxPoints)}
+                </span>
+              </div>
+              <div className="bar" role="img" aria-label={`${f.label}: ${formatPoints(f.points)} of ${formatPoints(f.maxPoints)} points`}>
+                <span style={{ width: `${Math.max(0, Math.min(100, (f.points / f.maxPoints) * 100))}%` }} />
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+const RING_RADIUS = 86;
+const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
+
+/** The score out of 100 as a ring. The fill animates from empty on load (not under reduced motion). */
+function ScoreRing({ score }: { score: number }) {
+  const share = Math.max(0, Math.min(100, score)) / 100;
+  return (
+    <div className="ring-wrap">
+      <svg className="ring" viewBox="0 0 200 200" width="200" height="200" aria-hidden="true">
+        <circle className="ring-track" cx="100" cy="100" r={RING_RADIUS} />
+        <circle
+          className="ring-fill"
+          cx="100"
+          cy="100"
+          r={RING_RADIUS}
+          transform="rotate(-90 100 100)"
+          style={{ strokeDasharray: RING_LENGTH, strokeDashoffset: RING_LENGTH * (1 - share), ["--ring-length" as string]: RING_LENGTH }}
+        />
+      </svg>
+      <p className="ring-center">
+        <span className="ring-number">{score}</span>
+        <span className="ring-of">{SUMMARY.outOf}</span>
+      </p>
+    </div>
   );
 }
 
