@@ -77,7 +77,7 @@ export const HERO = {
 
 export const LAYOUT = {
   nav: { check: "Check a wallet", method: "Method", label: "Main" },
-  menu: { open: "Open menu", close: "Close menu", label: "Menu", theme: "Theme" },
+  menu: { open: "Open menu", close: "Close menu" },
   footer: {
     tagline: "Read-only wallet reports for token launches on Elysium.",
     socialLabel: "Pion elsewhere",

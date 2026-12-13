@@ -20,7 +20,7 @@ const FLYOUT_ID = "rail-flyout";
 const HOVER_OPEN_MS = 250;
 const HOVER_CLOSE_MS = 200;
 /** Fired after an in-page link (/#launches) is followed: Next.js changes the hash without a hashchange event. */
-const LOCATION_EVENT = "pion-locationchange";
+export const LOCATION_EVENT = "pion-locationchange";
 
 const GROUP_ICONS: Record<RailGroupId, IconName> = {
   check: "search",
@@ -30,7 +30,7 @@ const GROUP_ICONS: Record<RailGroupId, IconName> = {
   company: "info",
 };
 
-function subscribeHash(onChange: () => void) {
+export function subscribeHash(onChange: () => void) {
   window.addEventListener("hashchange", onChange);
   window.addEventListener(LOCATION_EVENT, onChange);
   return () => {
@@ -38,8 +38,8 @@ function subscribeHash(onChange: () => void) {
     window.removeEventListener(LOCATION_EVENT, onChange);
   };
 }
-const readHash = () => window.location.hash;
-const announceLocation = () => setTimeout(() => window.dispatchEvent(new Event(LOCATION_EVENT)), 60);
+export const readHash = () => window.location.hash;
+export const announceLocation = () => setTimeout(() => window.dispatchEvent(new Event(LOCATION_EVENT)), 60);
 
 /** The links of one group: only this group's links are ever rendered in the flyout. */
 export function FlyoutContent({ group, pathname, hash, open, onFollow }: { group: RailGroup; pathname: string; hash: string; open: boolean; onFollow?: (href: string) => void }) {

@@ -6,6 +6,7 @@ import type { ReactNode } from "react";
 export type IconName =
   | "home"
   | "info"
+  | "grid"
   | "search"
   | "rocket"
   | "book"
@@ -31,6 +32,14 @@ const PATHS: Record<IconName, ReactNode> = {
       <circle cx="12" cy="12" r="8.5" />
       <path d="M12 11v5.5" />
       <path d="M12 7.75h.01" />
+    </>
+  ),
+  grid: (
+    <>
+      <rect x="4.5" y="4.5" width="6" height="6" rx="1.5" />
+      <rect x="13.5" y="4.5" width="6" height="6" rx="1.5" />
+      <rect x="4.5" y="13.5" width="6" height="6" rx="1.5" />
+      <rect x="13.5" y="13.5" width="6" height="6" rx="1.5" />
     </>
   ),
   search: (

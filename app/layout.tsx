@@ -4,10 +4,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { Suspense } from "react";
 import { SITE } from "@/lib/ui/strings";
+import BottomBar, { BottomBarView } from "./explorer/bottom-bar";
 import SideRail, { SideRailView } from "./explorer/side-rail";
 import StatusBar, { StatusBarView } from "./explorer/status-bar";
 import SiteFooter from "./site-footer";
-import SiteHeader, { HeaderView } from "./site-header";
+import SiteHeader from "./site-header";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
@@ -35,6 +36,8 @@ const showSignOut = process.env.NODE_ENV === "production" || Boolean(process.env
 export const viewport: Viewport = {
   themeColor: "#060b0a",
   colorScheme: "dark",
+  // Lets the bottom bar pad itself clear of the phone gesture area (env(safe-area-inset-bottom)).
+  viewportFit: "cover",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -69,13 +72,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <Suspense fallback={<StatusBarView state={{ kind: "loading" }} />}>
             <StatusBar />
           </Suspense>
-          {/* Below 1024px: the Stage 17 header (CSS hides it on wider screens, where the rail replaces it). The header highlights the current page, which is only known at request time on dynamic routes. */}
-          <Suspense fallback={<HeaderView brand={brand} showSignOut={showSignOut} pathname="" />}>
-            <SiteHeader brand={brand} showSignOut={showSignOut} />
-          </Suspense>
+          {/* Below 1024px: the logo and the day/night toggle (CSS hides it on wider screens, where the rail replaces it). */}
+          <SiteHeader brand={brand} />
           {children}
           <SiteFooter brand={brand} />
         </div>
+        {/* Below 1024px: the bottom icon bar and its sheets (CSS hides them on wider screens). */}
+        <Suspense fallback={<BottomBarView showSignOut={showSignOut} pathname="" />}>
+          <BottomBar showSignOut={showSignOut} />
+        </Suspense>
       </body>
     </html>
   );

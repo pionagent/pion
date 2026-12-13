@@ -3,7 +3,7 @@ import path from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { CONTACT_EMAIL, HEADER_LINKS, isCurrentPath, LAST_UPDATED, LINK_GROUPS, pageForHash, SOCIAL_LINKS, socialItems } from "@/lib/site";
+import { CONTACT_EMAIL, isCurrentPath, LAST_UPDATED, LINK_GROUPS, pageForHash, SOCIAL_LINKS, socialItems } from "@/lib/site";
 
 const read = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8");
 /** Every file under a folder, as repo-relative paths. */
@@ -36,16 +36,17 @@ describe("social links", () => {
 });
 
 describe("navigation", () => {
-  it("menu and footer groups point to the real pages", () => {
+  it("footer groups point to the real pages", () => {
     expect(LINK_GROUPS.map((g) => [g.title, g.links.map((l) => `${l.label} ${l.href}`)])).toEqual([
       ["Product", ["Check a wallet /", "Latest launches /#launches", "Docs /docs", "Method /method", "Forward test /forward-test"]],
       ["Company", ["About /about", "Litepaper /litepaper", "FAQ /faq", "Privacy /privacy", "Terms /terms", "Disclaimer /disclaimer"]],
     ]);
-    expect(HEADER_LINKS.map((l) => l.href)).toEqual(["/", "/docs", "/method", "/forward-test"]);
   });
 
-  it("the mobile menu and the footer render the link groups; the rail renders its own groups", () => {
-    expect(read("app/site-header.tsx")).toContain("LINK_GROUPS.map");
+  it("the footer renders the link groups; the rail and the bottom bar render the rail groups", () => {
+    expect(read("app/site-header.tsx")).not.toContain("LINK_GROUPS");
+    expect(read("lib/rail.ts")).toContain("RAIL_GROUPS.find");
+    expect(read("app/explorer/bottom-bar.tsx")).toContain("BAR_SHEETS");
     expect(read("app/explorer/side-rail.tsx")).toContain("RAIL_GROUPS.map");
     expect(read("app/footer-links.tsx")).toContain("LINK_GROUPS.map");
     expect(read("app/site-footer.tsx")).toContain("<FooterLinks />");

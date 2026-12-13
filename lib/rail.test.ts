@@ -116,10 +116,9 @@ describe("flyout", () => {
     expect(html).toContain('aria-controls="rail-flyout"');
   });
 
-  it("the old full-menu markup and CSS are gone; the mobile menu and footer keep their grouping", () => {
+  it("the old full-menu markup and CSS are gone; the footer keeps its grouping", () => {
     expect(read("app/explorer/side-rail.tsx")).not.toContain("LINK_GROUPS");
     expect(read("app/globals.css")).not.toContain("flyout-group");
-    expect(read("app/site-header.tsx")).toContain("LINK_GROUPS.map");
     expect(read("app/footer-links.tsx")).toContain("LINK_GROUPS.map");
   });
 

@@ -232,33 +232,6 @@ a:hover {
   filter: none;
 }
 
-.site-nav {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 14px;
-  font-size: 15px;
-}
-
-.site-nav > a {
-  color: var(--ink);
-  text-decoration: none;
-  padding: 7px 4px;
-}
-
-.site-nav > a:hover {
-  color: var(--acc);
-  filter: none;
-}
-
-.site-nav > a.nav-pill {
-  padding: 7px 14px;
-  border-radius: 999px;
-  background: var(--accsoft);
-  color: var(--acc);
-  font-weight: 600;
-}
-
 .theme-toggle {
   display: inline-flex;
   align-items: center;
@@ -283,197 +256,9 @@ a:hover {
   line-height: 1;
 }
 
-.sign-out {
-  display: inline;
-}
-
-.sign-out button {
-  background: none;
-  border: 0;
-  padding: 7px 4px;
-  color: var(--muted);
-  font: inherit;
-  cursor: pointer;
-}
-
-.sign-out button:hover {
-  color: var(--acc);
-}
-
 .site-header {
   position: relative;
   z-index: 10;
-}
-
-.header-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.site-nav > a.current {
-  color: var(--acc);
-}
-
-.site-nav > a.current:not(.nav-pill) {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 8px;
-}
-
-/* Hamburger: hidden on desktop. Three lines that turn into an X when the menu is open. */
-.menu-button,
-.header-toggle {
-  display: none;
-}
-
-.menu-button {
-  width: 44px;
-  height: 44px;
-  margin-left: -10px;
-  align-items: center;
-  justify-content: center;
-  border: 0;
-  border-radius: 12px;
-  background: transparent;
-  color: var(--ink);
-  cursor: pointer;
-}
-
-.menu-button:hover {
-  background: var(--accsoft);
-}
-
-.menu-lines {
-  position: relative;
-  display: block;
-  width: 22px;
-  height: 16px;
-}
-
-.menu-lines span {
-  position: absolute;
-  left: 0;
-  width: 100%;
-  height: 2px;
-  border-radius: 2px;
-  background: currentColor;
-  transition: transform 180ms ease, opacity 180ms ease, top 180ms ease;
-}
-
-.menu-lines span:nth-child(1) {
-  top: 0;
-}
-
-.menu-lines span:nth-child(2) {
-  top: 7px;
-}
-
-.menu-lines span:nth-child(3) {
-  top: 14px;
-}
-
-.menu-button[aria-expanded="true"] .menu-lines span:nth-child(1) {
-  top: 7px;
-  transform: rotate(45deg);
-}
-
-.menu-button[aria-expanded="true"] .menu-lines span:nth-child(2) {
-  opacity: 0;
-}
-
-.menu-button[aria-expanded="true"] .menu-lines span:nth-child(3) {
-  top: 7px;
-  transform: rotate(-45deg);
-}
-
-/* The menu panel: full width under the header, scrolls itself if the screen is short. */
-.menu-panel {
-  position: absolute;
-  top: 100%;
-  left: 0;
-  right: 0;
-  max-height: calc(100dvh - 64px);
-  overflow-y: auto;
-  background: var(--panel);
-  -webkit-backdrop-filter: blur(14px);
-  backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--line);
-  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.25);
-  animation: menu-in 180ms ease-out;
-}
-
-.menu-panel[hidden] {
-  display: none;
-}
-
-@keyframes menu-in {
-  from {
-    opacity: 0;
-    transform: translateY(-8px);
-  }
-}
-
-.menu-inner {
-  display: grid;
-  gap: 2px;
-  padding-top: 10px;
-  padding-bottom: 18px;
-}
-
-.menu-link {
-  display: flex;
-  align-items: center;
-  min-height: 52px;
-  padding: 0 14px;
-  border-radius: 12px;
-  color: var(--ink);
-  font-size: 17px;
-  font-weight: 600;
-  text-decoration: none;
-}
-
-.menu-link:hover {
-  background: var(--accsoft);
-  filter: none;
-}
-
-.menu-link.current {
-  color: var(--acc);
-  background: var(--accsoft);
-}
-
-.menu-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  min-height: 56px;
-  margin-top: 6px;
-  padding: 0 14px;
-  border-top: 1px solid var(--line);
-}
-
-.menu-sign-out {
-  display: block;
-  margin-top: 6px;
-  padding-top: 6px;
-  border-top: 1px solid var(--line);
-}
-
-.menu-sign-out button {
-  width: 100%;
-  min-height: 52px;
-  padding: 0 14px;
-  border-radius: 12px;
-  color: var(--ink);
-  text-align: left;
-  font-size: 17px;
-  font-weight: 600;
-}
-
-.menu-sign-out button:hover {
-  background: var(--accsoft);
 }
 
 /* ---------- Page and footer ---------- */
@@ -1537,18 +1322,6 @@ th {
 }
 
 @media (max-width: 820px) {
-  .site-nav {
-    display: none;
-  }
-
-  .menu-button {
-    display: inline-flex;
-  }
-
-  .header-toggle {
-    display: block;
-  }
-
   .header-inner {
     flex-wrap: nowrap;
     padding-top: 10px;
@@ -1915,28 +1688,7 @@ th {
   opacity: 0.6;
 }
 
-/* Mobile menu groups and the footer's current page. */
-.menu-group {
-  display: grid;
-  gap: 2px;
-}
-
-.menu-group + .menu-group {
-  margin-top: 8px;
-  padding-top: 8px;
-  border-top: 1px solid var(--line);
-}
-
-.menu-group-label {
-  padding: 4px 14px 2px;
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-
+/* The footer's current page. */
 .footer-col a.current {
   color: var(--acc);
 }
@@ -2604,6 +2356,241 @@ th {
   }
 }
 
+/* ---------- Bottom bar and its sheets: below 1024px (app/explorer/bottom-bar.tsx) ---------- */
+
+:root {
+  --bar-h: 64px;
+  --bar-total: calc(var(--bar-h) + env(safe-area-inset-bottom));
+}
+
+.bottom-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  height: var(--bar-total);
+  padding: 0 max(4px, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(4px, env(safe-area-inset-left));
+  background: var(--panel);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border-top: 1px solid var(--line);
+  transition: transform 180ms ease, visibility 0s;
+}
+
+/* While a text field has focus (the on-screen keyboard is up), the bar steps out of the way. */
+.bottom-bar.typing {
+  transform: translateY(100%);
+  visibility: hidden;
+  transition: transform 180ms ease, visibility 0s 180ms;
+}
+
+.bar-item {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 44px;
+  min-height: 44px;
+  height: var(--bar-h);
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  text-decoration: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.bar-label {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.bar-item:hover,
+.bar-item.showing {
+  color: var(--ink);
+  filter: none;
+}
+
+.bar-item.current {
+  color: var(--acc);
+}
+
+/* The active item: a short accent line on the bar's top edge. */
+.bar-item.current::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  width: 24px;
+  height: 2px;
+  margin-left: -12px;
+  border-radius: 0 0 2px 2px;
+  background: var(--acc);
+}
+
+.bar-item:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: -4px;
+}
+
+/* The sheets sit on the bar's top edge and slide up from behind it; the backdrop dims the page above. */
+.sheet-backdrop {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: var(--bar-total);
+  z-index: 38;
+  background: rgba(0, 0, 0, 0.45);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 180ms ease, visibility 0s 180ms;
+}
+
+.sheet-backdrop.open {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 180ms ease, visibility 0s;
+}
+
+.sheet {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: var(--bar-total);
+  z-index: 39;
+  max-width: 640px;
+  max-height: 75vh;
+  max-height: 75dvh;
+  margin: 0 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 8px max(12px, env(safe-area-inset-right)) 12px max(12px, env(safe-area-inset-left));
+  background: var(--panel);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--line);
+  border-bottom: 0;
+  border-radius: 20px 20px 0 0;
+  box-shadow: 0 -18px 40px rgba(0, 0, 0, 0.25);
+  transform: translateY(calc(100% + var(--bar-total)));
+  visibility: hidden;
+  transition: transform 180ms ease, visibility 0s 180ms;
+}
+
+.sheet.open {
+  transform: none;
+  visibility: visible;
+  transition: transform 180ms ease, visibility 0s;
+}
+
+.sheet-handle {
+  display: block;
+  width: 36px;
+  height: 4px;
+  margin: 2px auto 10px;
+  border-radius: 2px;
+  background: var(--line2);
+}
+
+.sheet-title,
+.sheet-label {
+  margin: 0;
+  padding: 4px 14px 6px;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  line-height: 1.4;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.sheet-section + .sheet-section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.sheet-links {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sheet-actions {
+  display: grid;
+  gap: 2px;
+}
+
+.sheet-actions form {
+  display: block;
+  margin: 0;
+}
+
+.sheet-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.sheet-row:hover {
+  background: var(--accsoft);
+  filter: none;
+}
+
+.sheet-row.current {
+  color: var(--acc);
+  background: var(--accsoft);
+}
+
+.sheet-row .icon {
+  color: var(--muted);
+}
+
+/* Room under the footer for the bar, so the last line of every page can be scrolled clear of it. */
+@media (max-width: 1023px) {
+  html {
+    scroll-padding-bottom: var(--bar-total);
+  }
+
+  .site-footer {
+    padding-bottom: var(--bar-total);
+  }
+}
+
+@media (min-width: 1024px) {
+  .bottom-bar,
+  .sheet,
+  .sheet-backdrop {
+    display: none;
+  }
+}
+
 /* ---------- Reduced motion: everything shows its final state at once ---------- */
 
 @media (prefers-reduced-motion: reduce) {
@@ -2611,13 +2598,14 @@ th {
     scroll-behavior: auto;
   }
 
-  .menu-panel {
-    animation: none;
-  }
-
-  .menu-lines span,
   .rail-flyout,
   .rail-root.open .rail-flyout,
+  .bottom-bar,
+  .bottom-bar.typing,
+  .sheet,
+  .sheet.open,
+  .sheet-backdrop,
+  .sheet-backdrop.open,
   .rail-tip {
     transition: none;
   }

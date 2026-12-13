@@ -50,10 +50,7 @@ export const NAV = {
   disclaimer: { href: "/disclaimer", label: "Disclaimer" },
 } satisfies Record<string, NavLink>;
 
-/** Desktop header, in order (the theme toggle and Sign out follow). Other pages are in the footer. */
-export const HEADER_LINKS: NavLink[] = [NAV.check, NAV.docs, NAV.method, NAV.forwardTest];
-
-/** Link groups, used by the desktop rail flyout, the mobile menu (then the theme row and Sign out) and the footer columns. */
+/** The footer's link columns. The desktop rail and the mobile bottom bar group the same links their own way (lib/rail.ts). */
 export const LINK_GROUPS: { title: string; links: NavLink[] }[] = [
   { title: "Product", links: [NAV.check, NAV.launches, NAV.docs, NAV.method, NAV.forwardTest] },
   { title: "Company", links: [NAV.about, NAV.litepaper, NAV.faq, NAV.privacy, NAV.terms, NAV.disclaimer] },
