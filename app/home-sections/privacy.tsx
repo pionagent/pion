@@ -1,0 +1,119 @@
+import { BLOCK_MS, MAX_FAILURES } from "@/lib/auth/throttle";
+import { SESSION_COOKIE, SESSION_TTL_SECONDS } from "@/lib/auth/session";
+import { SECURITY_HEADERS } from "@/lib/security-headers";
+import { CONTACT_EMAIL, LAST_UPDATED } from "@/lib/site";
+import { THEME_STORAGE_KEY } from "@/lib/theme";
+import { HomeSection, LastUpdated, SubSection } from "./section";
+
+// Privacy: a plain-language summary of what this site stores and sends, written from the code. Names, lifetimes
+// and limits are imported from the modules that use them:
+//   session cookie  lib/auth/session.ts (name, lifetime) and app/api/login/route.ts (flags)
+//   theme choice    lib/theme.ts
+//   sign-in limit   lib/auth/throttle.ts (in memory only)
+//   server caches   lib/tools/json-store.ts (folder, never expire) and the lib/tools/* stores
+//   logging         lib/tools/json-store.ts (the only log line the app writes: cache read/write warnings)
+//   referrer        lib/security-headers.ts
+
+const sessionDays = Math.round(SESSION_TTL_SECONDS / 86_400);
+const blockMinutes = Math.round(BLOCK_MS / 60_000);
+const referrerPolicy = SECURITY_HEADERS.find((h) => h.key === "Referrer-Policy")?.value;
+
+export default function PrivacySection() {
+  return (
+    <HomeSection id="privacy" label="Privacy" title="Privacy" intro="This is a plain-language summary of how this site works.">
+      <LastUpdated date={LAST_UPDATED} />
+
+      <SubSection title="What Pion collects">
+        <ul>
+          <li>
+            <strong>The wallet addresses you submit.</strong> They are used to read that wallet&apos;s public data. Wallet addresses and everything Pion
+            shows about them are public on-chain data that anyone can read.
+          </li>
+          <li>
+            <strong>Standard request data.</strong> Like any website, the server receives your IP address, the page requested, the time and your
+            browser&apos;s user agent.
+          </li>
+        </ul>
+      </SubSection>
+
+      <SubSection title="What Pion does not collect">
+        <p>
+          No accounts, no names, no email addresses, no wallet connections, no tracking cookies, no advertising and no analytics. Links to other sites carry no referrer information (the site sends <code>Referrer-Policy: {referrerPolicy}</code>).
+        </p>
+      </SubSection>
+
+      <SubSection title="Cookies and browser storage">
+        <ul>
+          <li>
+            <strong>
+              Session cookie <code>{SESSION_COOKIE}</code>.
+            </strong>{" "}
+            Set only when you sign in to a private copy of Pion. It proves you entered the shared password and holds nothing else: an expiry time and a
+            signature, no personal data. It is httpOnly (page scripts cannot read it), sent only over secure connections, limited to this site
+            (SameSite=Lax), and expires after {sessionDays} days or when you choose <strong>Sign out</strong>.
+          </li>
+          <li>
+            <strong>
+              Theme choice <code>{THEME_STORAGE_KEY}</code>.
+            </strong>{" "}
+            Saved in your browser&apos;s local storage when you switch between day and night mode, as &ldquo;day&rdquo; or &ldquo;night&rdquo;. It never
+            leaves your browser.
+          </li>
+        </ul>
+      </SubSection>
+
+      <SubSection title="What the server keeps, and for how long">
+        <ul>
+          <li>
+            <strong>Cached chain facts.</strong> To avoid reading the same data twice, the server saves public facts it has read, such as a wallet&apos;s
+            first transaction, its first funder, a token&apos;s launch and its early buyers. They are stored by wallet or token address and do not expire,
+            because these facts do not change. On the hosted site they live in temporary storage on the server instance and disappear when it restarts.
+          </li>
+          <li>
+            <strong>Short-lived results in memory,</strong> such as a wallet&apos;s active-day count, are reused for a few minutes and then dropped.
+          </li>
+          <li>
+            <strong>Failed sign-ins.</strong> After {MAX_FAILURES} failed sign-in attempts, the IP address involved is kept in memory for {blockMinutes}{" "}
+            minutes to slow down guessing. It is not written to disk.
+          </li>
+          <li>
+            <strong>Logs.</strong> Pion itself writes no request logs and no list of addresses checked. The only messages it writes are short warnings
+            when a cache file cannot be read or saved, without addresses. The hosting provider keeps its own standard server logs.
+          </li>
+        </ul>
+      </SubSection>
+
+      <SubSection title="Third parties">
+        <ul>
+          <li>
+            <strong>The blockchain data provider (RPC).</strong> To read a wallet, Pion sends the queries it needs, which include the wallet and token
+            addresses, to its RPC provider.
+          </li>
+          <li>
+            <strong>An optional indexing service.</strong> When it is configured, the wallet address is also sent to it to read transaction types.
+          </li>
+          <li>
+            <strong>The hosting provider.</strong> It processes every request to run the site and keeps standard server logs.
+          </li>
+        </ul>
+        <p>Nothing is sold or shared for advertising.</p>
+      </SubSection>
+
+      <SubSection title="Your choices">
+        <ul>
+          <li>Choose Sign out, or clear this site&apos;s cookies in your browser, to remove the session cookie.</li>
+          <li>Clear this site&apos;s data in your browser to remove the saved theme.</li>
+          <li>Only submit addresses you are comfortable having looked up through the providers above.</li>
+        </ul>
+      </SubSection>
+
+      {CONTACT_EMAIL && (
+        <SubSection title="Contact">
+          <p>
+            Questions about privacy: <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>
+          </p>
+        </SubSection>
+      )}
+    </HomeSection>
+  );
+}

@@ -1,16 +1,13 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { THEME_STORAGE_KEY } from "@/lib/theme";
 import { LAYOUT } from "@/lib/ui/strings";
 
 // Day/night switch. The theme lives on <html data-theme="day"> (night is the default, with no attribute) and is
-// remembered in localStorage. THEME_INIT_SCRIPT in the layout applies the saved choice before the first paint,
+// remembered in localStorage. THEME_INIT_SCRIPT (lib/theme.ts) in the layout applies the saved choice before the first paint,
 // so there is no flash; this button only reads that state and changes it.
 
-export const THEME_STORAGE_KEY = "pion-theme";
-
-/** Runs in <head> before the page paints. Any storage error simply leaves the default night theme. */
-export const THEME_INIT_SCRIPT = `(function(){try{if(localStorage.getItem("${THEME_STORAGE_KEY}")==="day")document.documentElement.setAttribute("data-theme","day")}catch(e){}})();`;
 
 type Theme = "day" | "night";
 const EVENT = "pion-theme-change";

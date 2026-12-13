@@ -1,5 +1,11 @@
 import Link from "next/link";
 import { HOME, NEUTRAL_NOTE } from "@/lib/ui/strings";
+import AboutSection from "./home-sections/about";
+import DocsSection from "./home-sections/docs";
+import FaqSection from "./home-sections/faq";
+import PrivacySection from "./home-sections/privacy";
+import SectionNav from "./home-sections/section-nav";
+import TermsSection from "./home-sections/terms";
 import Hero from "./hero";
 import StatusLine from "./status-line";
 
@@ -24,6 +30,14 @@ export default function Home() {
           <StatusLine />
         </div>
       </Hero>
+      <SectionNav />
+      <div className="home-sections">
+        <AboutSection />
+        <DocsSection />
+        <FaqSection />
+        <PrivacySection />
+        <TermsSection />
+      </div>
     </main>
   );
 }

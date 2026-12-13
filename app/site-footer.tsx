@@ -1,8 +1,8 @@
 import { cacheLife } from "next/cache";
-import Link from "next/link";
-import type { ReactNode } from "react";
-import { FOOTER_COLUMNS, socialItems, type SocialId } from "@/lib/site";
+import { Suspense, type ReactNode } from "react";
+import { socialItems, type SocialId } from "@/lib/site";
 import { LAYOUT } from "@/lib/ui/strings";
+import FooterLinks, { FooterLinksView } from "./footer-links";
 
 // The site footer: brand and tagline, optional social icons (from lib/site.ts), two link columns, then the
 // note and the copyright line.
@@ -47,20 +47,9 @@ export default function SiteFooter({ brand }: { brand: ReactNode }) {
               </ul>
             )}
           </div>
-          <div className="footer-columns">
-            {FOOTER_COLUMNS.map((col) => (
-              <nav key={col.title} className="footer-col" aria-label={col.title}>
-                <p className="footer-heading">{col.title}</p>
-                <ul>
-                  {col.links.map((l) => (
-                    <li key={l.href}>
-                      <Link href={l.href}>{l.label}</Link>
-                    </li>
-                  ))}
-                </ul>
-              </nav>
-            ))}
-          </div>
+          <Suspense fallback={<FooterLinksView pathname="" />}>
+            <FooterLinks />
+          </Suspense>
         </div>
         <div className="footer-bottom">
           <p>{LAYOUT.footer.note}</p>

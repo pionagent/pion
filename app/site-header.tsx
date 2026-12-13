@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { HEADER_LINKS, isCurrentPath, MENU_LINKS } from "@/lib/site";
+import { HEADER_LINKS, isCurrentPath, LINK_GROUPS } from "@/lib/site";
 import { LAYOUT, LOGIN } from "@/lib/ui/strings";
 import ThemeToggle from "./theme-toggle";
 
@@ -152,20 +152,25 @@ export function HeaderView({ brand, showSignOut, pathname }: HeaderProps & { pat
 
       <div id={MENU_ID} ref={panelRef} className="menu-panel" hidden={!open}>
         <nav className="wrap menu-inner" aria-label={LAYOUT.menu.label}>
-          {MENU_LINKS.map((l) => {
-            const current = isCurrentPath(l.href, pathname);
-            return (
-              <Link
-                key={l.href}
-                href={l.href}
-                className={current ? "menu-link current" : "menu-link"}
-                aria-current={current ? "page" : undefined}
-                onClick={() => close(false)}
-              >
-                {l.label}
-              </Link>
-            );
-          })}
+          {LINK_GROUPS.map((group) => (
+            <div className="menu-group" key={group.title}>
+              <p className="menu-group-label">{group.title}</p>
+              {group.links.map((l) => {
+                const current = isCurrentPath(l.href, pathname);
+                return (
+                  <Link
+                    key={l.href}
+                    href={l.href}
+                    className={current ? "menu-link current" : "menu-link"}
+                    aria-current={current ? "page" : undefined}
+                    onClick={() => close(false)}
+                  >
+                    {l.label}
+                  </Link>
+                );
+              })}
+            </div>
+          ))}
           <div className="menu-row">
             <span className="muted">{LAYOUT.menu.theme}</span>
             <ThemeToggle />

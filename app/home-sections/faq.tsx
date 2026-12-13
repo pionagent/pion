@@ -1,0 +1,146 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { ELYSIUM_CHAIN_ID } from "@/lib/chain";
+import { SCORING_CONFIG as SC } from "@/lib/scoring/config";
+import { LAUNCHPADS, LAUNCHPADS_NOT_CHECKED } from "@/lib/tools/launchpads";
+import { HomeSection } from "./section";
+
+// FAQ: native <details>/<summary> accordions (no JavaScript). Numbers come from the config, not from this file.
+
+const pads = LAUNCHPADS.map((p) => p.name).join(", ");
+
+const GROUPS: { title: string; items: { q: string; a: ReactNode }[] }[] = [
+  {
+    title: "Basics",
+    items: [
+      {
+        q: "What is Pion?",
+        a: (
+          <>
+            An independent, read-only tool that reads public data from the Elysium network and explains what it finds about a wallet and the tokens it
+            launched. See <a href="#about">About</a> and the <a href="#docs">Docs</a>.
+          </>
+        ),
+      },
+      {
+        q: "Does Pion sign or send transactions?",
+        a: "No. Pion only reads public chain data. It never signs or sends transactions and never holds funds.",
+      },
+      {
+        q: "Does Pion need my private key or a wallet connection?",
+        a: "No. You only paste a public wallet address. Pion never asks for private keys, seed phrases or a wallet connection.",
+      },
+      {
+        q: "Is there a token or an account?",
+        a: "No. Pion has no token and no user accounts.",
+      },
+    ],
+  },
+  {
+    title: "Reading results",
+    items: [
+      {
+        q: "What does the score mean?",
+        a: (
+          <>
+            It sums simple factors: wallet age (up to {SC.age.maxPoints} points), activity in active days (up to {SC.activity.maxPoints}) and HYPE balance
+            (up to {SC.balance.maxPoints}). It describes the wallet&apos;s history, not the person behind it. <a href="#docs-factors">Score factors</a>{" "}
+            explains each one.
+          </>
+        ),
+      },
+      {
+        q: "Why is confidence often low?",
+        a: (
+          <>
+            Elysium is a young network, so many wallets have little history, and some signals are not available yet. Wallet score confidence is at most{" "}
+            {SC.maxConfidenceWhileMissing} while signals are missing, and lower when data is thin or partial.
+          </>
+        ),
+      },
+      {
+        q: "What does “unusual” mean?",
+        a: (
+          <>
+            Rare compared with ordinary launches. It describes how often a pattern appears, not anyone&apos;s intent. See the{" "}
+            <Link href="/disclaimer">Disclaimer</Link>.
+          </>
+        ),
+      },
+      {
+        q: "Does “no unusual patterns observed” mean a launch is safe?",
+        a: "No. It only means none of the checked patterns stood out in the launches Pion could measure. It says nothing about what will happen next, and it is not a recommendation.",
+      },
+      {
+        q: "What is a flag, such as “serial deployer”?",
+        a: (
+          <>
+            A short note about a notable pattern in the wallet&apos;s activity, shown with its reason. &ldquo;Serial deployer&rdquo; means at least{" "}
+            {SC.deployments.serialMinCount} contracts created recently, at {SC.deployments.serialMinPerDay} or more per day. A flag describes activity; it
+            is not a judgment.
+          </>
+        ),
+      },
+    ],
+  },
+  {
+    title: "Data and privacy",
+    items: [
+      {
+        q: "Which networks and launchpads are covered?",
+        a: `Only the Elysium network (chain ID ${ELYSIUM_CHAIN_ID}). Launches are checked on ${pads}; ${LAUNCHPADS_NOT_CHECKED.join(", ")} are not checked yet.`,
+      },
+      {
+        q: "How fresh is the data?",
+        a: "It is read from the chain when you open a report. Facts that cannot change, such as a wallet's first transaction, are cached; a few results are reused for some minutes, and a section can lag if a data source is slow or unavailable.",
+      },
+      {
+        q: "Does Pion store the addresses I check?",
+        a: (
+          <>
+            Pion keeps no list of who checked what and has no accounts. To save work, the server caches public facts it read about wallets and tokens, keyed
+            by their addresses. <a href="#privacy">Privacy</a> has the details.
+          </>
+        ),
+      },
+    ],
+  },
+  {
+    title: "Limits",
+    items: [
+      {
+        q: "Why might a wallet show “insufficient history”?",
+        a: `A wallet younger than ${SC.insufficientHistory.minAgeDays} day, or with fewer than ${SC.insufficientHistory.minTransactions} sent transactions in its whole life, has too little history to judge. It keeps its score, but the band says so. Being new is not a negative signal by itself.`,
+      },
+      {
+        q: "What is the forward test?",
+        a: (
+          <>
+            A public test of the launch-behavior rules: assessments are recorded before outcomes are known and measured later against metrics chosen in
+            advance. See <Link href="/forward-test">Forward test</Link>.
+          </>
+        ),
+      },
+    ],
+  },
+];
+
+export const FAQ_QUESTION_COUNT = GROUPS.reduce((n, g) => n + g.items.length, 0);
+
+export default function FaqSection() {
+  return (
+    <HomeSection id="faq" label="FAQ" title="Frequently asked questions" intro="Short answers. The Docs and the Method page have the details.">
+      {GROUPS.map((g) => (
+        <div className="faq-group" key={g.title}>
+          <h3>{g.title}</h3>
+          {g.items.map((item) => (
+            <details className="faq-item" key={item.q}>
+              <summary>{item.q}</summary>
+              <div className="faq-answer">{typeof item.a === "string" ? <p>{item.a}</p> : <p>{item.a}</p>}</div>
+            </details>
+          ))}
+        </div>
+      ))}
+    </HomeSection>
+  );
+}

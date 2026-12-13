@@ -6,7 +6,7 @@ import { Suspense } from "react";
 import { SITE } from "@/lib/ui/strings";
 import SiteFooter from "./site-footer";
 import SiteHeader, { HeaderView } from "./site-header";
-import { THEME_INIT_SCRIPT } from "./theme-toggle";
+import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -45,7 +45,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   );
   return (
     // suppressHydrationWarning: the head script may add data-theme="day" before React hydrates.
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`} suppressHydrationWarning>
+    // data-scroll-behavior="smooth": Next.js turns smooth scrolling off during route changes (Next 16 opt-in).
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`} data-scroll-behavior="smooth" suppressHydrationWarning>
       <head>
         {/* Applies the saved day/night choice before the first paint (no flash). */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />

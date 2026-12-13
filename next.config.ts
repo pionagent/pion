@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import { SECURITY_HEADERS } from "./lib/security-headers";
+import { SECTION_REDIRECTS } from "./lib/site";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
@@ -11,6 +12,10 @@ const nextConfig: NextConfig = {
   outputFileTracingExcludes: {
     "/*": ["./.cache/**/*", "./.env*", "./scripts/**/*", "./docs/**/*"],
     "next-server": ["./.cache/**/*", "./.env*", "./scripts/**/*", "./docs/**/*"],
+  },
+  // About, Docs, FAQ, Privacy and Terms are sections of the home page now; their old routes point there.
+  async redirects() {
+    return SECTION_REDIRECTS.map((r) => ({ ...r, permanent: true }));
   },
   async headers() {
     return [{ source: "/:path*", headers: [...SECURITY_HEADERS] }];
