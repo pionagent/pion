@@ -1,18 +1,18 @@
 import Link from "next/link";
-import { Suspense } from "react";
-import { LatestLaunches, LatestLaunchesView, StatCards, StatCardsView } from "./explorer/home-explorer";
+import { Fragment, Suspense } from "react";
+import { NAV } from "@/lib/site";
 import { HOME, NEUTRAL_NOTE } from "@/lib/ui/strings";
-import AboutSection from "./home-sections/about";
-import DocsSection from "./home-sections/docs";
-import FaqSection from "./home-sections/faq";
-import PrivacySection from "./home-sections/privacy";
-import SectionNav from "./home-sections/section-nav";
-import TermsSection from "./home-sections/terms";
+import { LatestLaunches, LatestLaunchesView, StatCards, StatCardsView } from "./explorer/home-explorer";
+import HashForward from "./hash-forward";
 import Hero from "./hero";
+
+/** The text links under the latest launches, so the information pages are easy to find. */
+const PAGE_LINKS = [NAV.about, NAV.docs, NAV.faq, NAV.litepaper, NAV.privacy, NAV.terms, NAV.disclaimer];
 
 export default function Home() {
   return (
     <main className="page">
+      <HashForward />
       <Hero>
         <div className="examples">
           <p>{HOME.examplesTitle}</p>
@@ -36,14 +36,18 @@ export default function Home() {
       <Suspense fallback={<LatestLaunchesView launches={null} nowMs={0} />}>
         <LatestLaunches />
       </Suspense>
-      <SectionNav />
-      <div className="home-sections">
-        <AboutSection />
-        <DocsSection />
-        <FaqSection />
-        <PrivacySection />
-        <TermsSection />
-      </div>
+      <nav className="page-links" aria-label="About Pion">
+        {PAGE_LINKS.map((l, i) => (
+          <Fragment key={l.href}>
+            {i > 0 && (
+              <span className="page-links-sep" aria-hidden="true">
+                ·
+              </span>
+            )}
+            <Link href={l.href}>{l.label}</Link>
+          </Fragment>
+        ))}
+      </nav>
     </main>
   );
 }

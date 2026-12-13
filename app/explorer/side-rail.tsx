@@ -28,7 +28,7 @@ const RAIL_LINKS: { link: NavLink; icon: IconName }[] = [
   { link: NAV.faq, icon: "question" },
 ];
 
-// The URL hash, so a home page section link ("/#docs") can be highlighted after it was followed.
+// The URL hash, so a home page section link ("/#launches") can be highlighted after it was followed.
 function subscribeHash(onChange: () => void) {
   window.addEventListener("hashchange", onChange);
   return () => window.removeEventListener("hashchange", onChange);

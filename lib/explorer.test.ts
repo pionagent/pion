@@ -176,7 +176,7 @@ describe("latest launches", () => {
 
 describe("explorer source checks", () => {
   const explorer = readdirSync(path.join(process.cwd(), "app/explorer")).map((f) => `app/explorer/${f}`);
-  const newText = [...explorer, "lib/tools/network-stats.ts", "lib/tools/recent-launches.ts", "lib/tools/shared-cache.ts", "lib/ui/explorer-format.ts", "app/page.tsx", "app/home-sections/privacy.tsx"];
+  const newText = [...explorer, "lib/tools/network-stats.ts", "lib/tools/recent-launches.ts", "lib/tools/shared-cache.ts", "lib/ui/explorer-format.ts", "app/page.tsx", "app/page-content/privacy.tsx"];
 
   it("new text uses neutral wording", () => {
     for (const f of newText) expect(read(f), f).not.toMatch(/\b(scam|rug|fraud|risky)/i);

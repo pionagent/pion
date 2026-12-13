@@ -39,14 +39,14 @@ export type NavLink = { href: string; label: string };
 export const NAV = {
   check: { href: "/", label: "Check a wallet" },
   launches: { href: "/#launches", label: "Latest launches" },
-  docs: { href: "/#docs", label: "Docs" },
+  docs: { href: "/docs", label: "Docs" },
   method: { href: "/method", label: "Method" },
   forwardTest: { href: "/forward-test", label: "Forward test" },
-  about: { href: "/#about", label: "About" },
+  about: { href: "/about", label: "About" },
   litepaper: { href: "/litepaper", label: "Litepaper" },
-  faq: { href: "/#faq", label: "FAQ" },
-  privacy: { href: "/#privacy", label: "Privacy" },
-  terms: { href: "/#terms", label: "Terms" },
+  faq: { href: "/faq", label: "FAQ" },
+  privacy: { href: "/privacy", label: "Privacy" },
+  terms: { href: "/terms", label: "Terms" },
   disclaimer: { href: "/disclaimer", label: "Disclaimer" },
 } satisfies Record<string, NavLink>;
 
@@ -59,21 +59,23 @@ export const LINK_GROUPS: { title: string; links: NavLink[] }[] = [
   { title: "Company", links: [NAV.about, NAV.litepaper, NAV.faq, NAV.privacy, NAV.terms, NAV.disclaimer] },
 ];
 
-/** The home page sections, in page order, for the section bar (the Litepaper is its own page). */
-export const HOME_SECTIONS = [
-  { id: "about", label: "About" },
-  { id: "docs", label: "Docs" },
-  { id: "faq", label: "FAQ" },
-  { id: "privacy", label: "Privacy" },
-  { id: "terms", label: "Terms" },
-] as const;
+/** Old home page anchors (Stage 18) and the pages they moved to; app/hash-forward.tsx sends them there. */
+export const HASH_PAGES: Readonly<Record<string, string>> = {
+  "#about": "/about",
+  "#docs": "/docs",
+  "#faq": "/faq",
+  "#privacy": "/privacy",
+  "#terms": "/terms",
+};
 
-/** Old routes that are now home page sections: permanent redirects (see next.config.ts). */
-export const SECTION_REDIRECTS = HOME_SECTIONS.map((s) => ({ source: `/${s.id}`, destination: `/#${s.id}` }));
+/** The page an old home page anchor now lives on, or null for any other hash (such as #launches). */
+export function pageForHash(hash: string): string | null {
+  return Object.prototype.hasOwnProperty.call(HASH_PAGES, hash) ? HASH_PAGES[hash] : null;
+}
 
 /**
- * True when `href` is the page being shown. A wallet report counts as "Check a wallet". Links to a home page
- * section ("/#docs") are never marked from the path alone: the section bar highlights the section in view.
+ * True when `href` is the page being shown. A wallet report counts as "Check a wallet". A link to a home page
+ * section ("/#launches") is never marked from the path alone.
  */
 export function isCurrentPath(href: string, pathname: string): boolean {
   if (href.includes("#")) return false;

@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { CONTACT_EMAIL, LAST_UPDATED } from "@/lib/site";
 import { LAUNCHPADS } from "@/lib/tools/launchpads";
-import { LastUpdated } from "../home-sections/section";
+import { LastUpdated } from "../page-content/section";
+import Toc from "../page-content/toc";
 
 export const metadata: Metadata = {
   title: "Litepaper",
@@ -47,17 +48,8 @@ export default function LitepaperPage() {
         <LastUpdated date={LAST_UPDATED} />
       </header>
 
-      <div className="litepaper">
-        <nav className="litepaper-toc" aria-label="Litepaper contents">
-          <p className="footer-heading">Contents</p>
-          <ol>
-            {SECTIONS.map((s) => (
-              <li key={s.id}>
-                <a href={`#${s.id}`}>{s.title}</a>
-              </li>
-            ))}
-          </ol>
-        </nav>
+      <div className="toc-layout">
+        <Toc items={SECTIONS} label="Litepaper contents" />
 
         <div className="page-sections">
           <Part id="summary">
@@ -89,7 +81,7 @@ export default function LitepaperPage() {
             <p>
               Pion reads data directly from the chain through a data provider, applies fixed, published rules, and shows the result. The same input gives
               the same output; there is no hidden model and no AI in the scoring. The <Link href="/method">Method</Link> page and the{" "}
-              <Link href="/#docs">Docs</Link> describe every rule and weight.
+              <Link href="/docs">Docs</Link> describe every rule and weight.
             </p>
           </Part>
 
@@ -108,7 +100,7 @@ export default function LitepaperPage() {
                 <strong>Show the gaps.</strong> Confidence is lowered when data is missing, and the report says what was missing.
               </li>
               <li>
-                <strong>Collect as little as possible.</strong> No accounts, no tracking, no analytics. See <Link href="/#privacy">Privacy</Link>.
+                <strong>Collect as little as possible.</strong> No accounts, no tracking, no analytics. See <Link href="/privacy">Privacy</Link>.
               </li>
             </ul>
           </Part>

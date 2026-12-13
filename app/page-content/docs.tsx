@@ -2,7 +2,9 @@ import Link from "next/link";
 import { ELYSIUM_CHAIN_ID } from "@/lib/chain";
 import { LAUNCH_BEHAVIOR_CONFIG as LB, SCORING_CONFIG as SC } from "@/lib/scoring/config";
 import { LAUNCHPADS, LAUNCHPADS_NOT_CHECKED } from "@/lib/tools/launchpads";
-import { HomeSection, SubSection } from "./section";
+import { StaticPage } from "../static-page";
+import { CollapsibleSection } from "./section";
+import Toc, { ExpandAll } from "./toc";
 
 // Docs: a practical guide to the report. Every number shown here is imported from the scoring config, the chain
 // definition or the launchpad list, so this text cannot drift from what the code does.
@@ -26,22 +28,18 @@ export const DOCS_TOC = [
 
 const title = (id: (typeof DOCS_TOC)[number]["id"]) => DOCS_TOC.find((t) => t.id === id)!.title;
 
-export default function DocsSection() {
+export default function DocsContent() {
   return (
-    <HomeSection id="docs" label="Docs" title="How to use Pion" intro="A practical guide to checking a wallet and reading its report.">
-      <nav className="docs-toc" aria-label="Docs contents">
-        <ol>
-          {DOCS_TOC.map((t) => (
-            <li key={t.id}>
-              <a href={`#${t.id}`}>{t.title}</a>
-            </li>
-          ))}
-        </ol>
-      </nav>
+    <StaticPage
+      label="Docs"
+      title="How to use Pion"
+      intro="A practical guide to checking a wallet and reading its report."
+      aside={<Toc items={DOCS_TOC} label="Docs contents" extra={<ExpandAll />} />}
+    >
 
-      <SubSection id="docs-start" title={title("docs-start")}>
+      <CollapsibleSection id="docs-start" title={title("docs-start")} open>
         <p>
-          Paste a wallet address (0x followed by 40 hexadecimal characters) into the field at the top of this page and choose <strong>Check wallet</strong>.
+          Paste a wallet address (0x followed by 40 hexadecimal characters) into the search field on the home page and choose <strong>Check wallet</strong>.
           The report opens on its own page and fills in section by section, because each part reads its own data.
         </p>
         <p>
@@ -49,9 +47,9 @@ export default function DocsSection() {
           compare with ordinary launches, and a list of limitations and missing signals. A section marked <strong>Partial result</strong> could not finish in
           one request; <strong>Check again to continue</strong> picks up where it stopped.
         </p>
-      </SubSection>
+      </CollapsibleSection>
 
-      <SubSection id="docs-reading" title={title("docs-reading")}>
+      <CollapsibleSection id="docs-reading" title={title("docs-reading")}>
         <ul>
           <li>
             <strong>Summary:</strong> the wallet score and the launch-behavior label side by side.
@@ -72,9 +70,9 @@ export default function DocsSection() {
             reason. A flag describes activity; it is not a judgment.
           </li>
         </ul>
-      </SubSection>
+      </CollapsibleSection>
 
-      <SubSection id="docs-factors" title={title("docs-factors")}>
+      <CollapsibleSection id="docs-factors" title={title("docs-factors")}>
         <div className="factor-table">
           <div>
             <p className="factor-name">Wallet age</p>
@@ -106,25 +104,25 @@ export default function DocsSection() {
           the score at the top of the &ldquo;{SC.automation.capAtBand}&rdquo; band; &ldquo;serial deployer&rdquo; means at least{" "}
           {SC.deployments.serialMinCount} contracts created recently, at {SC.deployments.serialMinPerDay} or more per day.
         </p>
-      </SubSection>
+      </CollapsibleSection>
 
-      <SubSection id="docs-funding" title={title("docs-funding")}>
+      <CollapsibleSection id="docs-funding" title={title("docs-funding")}>
         <p>
           Where the wallet&apos;s first HYPE came from: the first funder&apos;s address, the amount and time, whether the funder is a contract or a wallet, and
           how many addresses that funder has sent HYPE to. A funder that sends to very many addresses is usually a shared service such as an exchange or a
           bridge, and says little about who controls the wallet. The report also goes one step back: who funded the funder.
         </p>
-      </SubSection>
+      </CollapsibleSection>
 
-      <SubSection id="docs-launches" title={title("docs-launches")}>
+      <CollapsibleSection id="docs-launches" title={title("docs-launches")}>
         <p>
           The tokens the wallet launched on the launchpads Pion checks ({CHECKED_PADS}). For each launch: when it happened, how much of the supply the
           creator bought in the launch transaction, what the creator did with it later, the holders, the first buyers and their links to the creator, and
           what happened to the price after the launch. Launches on {list(LAUNCHPADS_NOT_CHECKED)} are not checked yet.
         </p>
-      </SubSection>
+      </CollapsibleSection>
 
-      <SubSection id="docs-behavior" title={title("docs-behavior")}>
+      <CollapsibleSection id="docs-behavior" title={title("docs-behavior")}>
         <p>
           Launch behavior compares the wallet&apos;s {LB.creator.recentLaunches} most recent launches (those at least one hour old) with ordinary launches. Pion checks {RULES.length}{" "}
           patterns, each rare among ordinary launches:
@@ -153,9 +151,9 @@ export default function DocsSection() {
           </li>
         </ul>
         <p className="small muted">Unusual means rare compared with ordinary launches. It is not a judgment of intent.</p>
-      </SubSection>
+      </CollapsibleSection>
 
-      <SubSection id="docs-limits" title={title("docs-limits")}>
+      <CollapsibleSection id="docs-limits" title={title("docs-limits")}>
         <ul>
           <li>Pion sees only the Elysium network: not other chains, not off-chain identity, and never anyone&apos;s intent.</li>
           <li>History can be incomplete: data sources have limits, and very busy wallets or tokens are read in parts.</li>
@@ -165,17 +163,17 @@ export default function DocsSection() {
           </li>
           <li>Every report lists the limitations of each section and the signals it could not check.</li>
         </ul>
-      </SubSection>
+      </CollapsibleSection>
 
-      <SubSection id="docs-sources" title={title("docs-sources")}>
+      <CollapsibleSection id="docs-sources" title={title("docs-sources")}>
         <p>
           Everything comes from public data on the Elysium network (chain ID {ELYSIUM_CHAIN_ID}, native token HYPE), read through an RPC provider and its
           transfer index. Launches are read from the launch transactions on {CHECKED_PADS} themselves. An optional indexing service can add transaction types
           when it is configured; reports work without it. The <Link href="/method">Method</Link> page has the details.
         </p>
-      </SubSection>
+      </CollapsibleSection>
 
-      <SubSection id="docs-glossary" title={title("docs-glossary")}>
+      <CollapsibleSection id="docs-glossary" title={title("docs-glossary")}>
         <dl className="glossary">
           <div>
             <dt>Band</dt>
@@ -205,7 +203,7 @@ export default function DocsSection() {
             </dd>
           </div>
         </dl>
-      </SubSection>
-    </HomeSection>
+      </CollapsibleSection>
+    </StaticPage>
   );
 }

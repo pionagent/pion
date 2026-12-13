@@ -1,13 +1,17 @@
 import Link from "next/link";
 import { LAST_UPDATED } from "@/lib/site";
-import { HomeSection, LastUpdated, SubSection } from "./section";
+import { StaticPage } from "../static-page";
+import { LastUpdated, SubSection } from "./section";
 
 // Terms of use, in plain language. No jurisdiction-specific claims.
-export default function TermsSection() {
+export default function TermsContent() {
   return (
-    <HomeSection id="terms" label="Terms" title="Terms of use" intro="These terms are written in plain language. By using Pion, you agree to them.">
-      <LastUpdated date={LAST_UPDATED} />
-
+    <StaticPage
+      label="Terms"
+      title="Terms of use"
+      intro="These terms are written in plain language. By using Pion, you agree to them."
+      meta={<LastUpdated date={LAST_UPDATED} />}
+    >
       <SubSection title="What the service is">
         <p>Pion is a read-only informational tool. It reads public data from the Elysium network and explains it. It does not sign or send transactions, hold funds or act for you.</p>
       </SubSection>
@@ -57,6 +61,6 @@ export default function TermsSection() {
       <p className="small">
         See also the <Link href="/disclaimer">Disclaimer</Link>.
       </p>
-    </HomeSection>
+    </StaticPage>
   );
 }

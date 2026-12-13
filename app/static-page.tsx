@@ -1,17 +1,42 @@
 import type { ReactNode } from "react";
 
-// Shared layout for the plain text pages (About, Disclaimer, Forward test): a small monospace label, the title,
-// a short intro, then sections in the standard panel style. Server components only; no data fetching.
+// Shared layout for the plain text pages (About, Docs, FAQ, Privacy, Terms, Disclaimer, Forward test): a small
+// monospace label, the title (H1), a short intro and an optional line under it (such as "Last updated"), then
+// sections in the standard panel style. With `aside` (a table of contents), the sections get a sticky column on
+// the left on wide screens. Server components only; no data fetching.
 
-export function StaticPage({ label, title, intro, children }: { label: string; title: string; intro: ReactNode; children: ReactNode }) {
+export function StaticPage({
+  label,
+  title,
+  intro,
+  meta,
+  aside,
+  children,
+}: {
+  label: string;
+  title: string;
+  intro: ReactNode;
+  meta?: ReactNode;
+  aside?: ReactNode;
+  children: ReactNode;
+}) {
+  const sections = <div className="page-sections">{children}</div>;
   return (
     <main className="page">
       <header className="page-head">
         <p className="eyebrow">{label}</p>
         <h1>{title}</h1>
         <p className="page-intro">{intro}</p>
+        {meta}
       </header>
-      <div className="page-sections">{children}</div>
+      {aside ? (
+        <div className="toc-layout">
+          {aside}
+          {sections}
+        </div>
+      ) : (
+        sections
+      )}
     </main>
   );
 }

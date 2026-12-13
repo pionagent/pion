@@ -1,9 +1,17 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { CONTACT_EMAIL, HEADER_LINKS, HOME_SECTIONS, isCurrentPath, LINK_GROUPS, SECTION_REDIRECTS, SOCIAL_LINKS, socialItems } from "@/lib/site";
+import { CONTACT_EMAIL, HEADER_LINKS, isCurrentPath, LAST_UPDATED, LINK_GROUPS, pageForHash, SOCIAL_LINKS, socialItems } from "@/lib/site";
 
 const read = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8");
+/** Every file under a folder, as repo-relative paths. */
+const walk = (dir: string): string[] =>
+  readdirSync(path.join(process.cwd(), dir)).flatMap((n) => {
+    const rel = `${dir}/${n}`;
+    return statSync(path.join(process.cwd(), rel)).isDirectory() ? walk(rel) : [rel];
+  });
 
 describe("social links", () => {
   it("renders nothing while every link is empty (the shipped state)", () => {
@@ -28,124 +36,148 @@ describe("social links", () => {
 });
 
 describe("navigation", () => {
-  it("menu and footer groups list the expected pages, with home sections as /#anchors", () => {
+  it("menu, rail flyout and footer groups point to the real pages", () => {
     expect(LINK_GROUPS.map((g) => [g.title, g.links.map((l) => `${l.label} ${l.href}`)])).toEqual([
-      ["Product", ["Check a wallet /", "Latest launches /#launches", "Docs /#docs", "Method /method", "Forward test /forward-test"]],
-      [
-        "Company",
-        ["About /#about", "Litepaper /litepaper", "FAQ /#faq", "Privacy /#privacy", "Terms /#terms", "Disclaimer /disclaimer"],
-      ],
+      ["Product", ["Check a wallet /", "Latest launches /#launches", "Docs /docs", "Method /method", "Forward test /forward-test"]],
+      ["Company", ["About /about", "Litepaper /litepaper", "FAQ /faq", "Privacy /privacy", "Terms /terms", "Disclaimer /disclaimer"]],
     ]);
-    expect(HEADER_LINKS.map((l) => l.href)).toEqual(["/", "/#docs", "/method", "/forward-test"]);
+    expect(HEADER_LINKS.map((l) => l.href)).toEqual(["/", "/docs", "/method", "/forward-test"]);
   });
 
-  it("the mobile menu and the footer both render the link groups", () => {
+  it("the mobile menu, the rail flyout and the footer all render the link groups", () => {
     expect(read("app/site-header.tsx")).toContain("LINK_GROUPS.map");
+    expect(read("app/explorer/side-rail.tsx")).toContain("LINK_GROUPS.map");
     expect(read("app/footer-links.tsx")).toContain("LINK_GROUPS.map");
     expect(read("app/site-footer.tsx")).toContain("<FooterLinks />");
   });
 
-  it("highlights the current page; a wallet report counts as Check a wallet", () => {
+  it("no link anywhere still points to an old home page anchor", () => {
+    // lib/site.ts is left out: its HASH_PAGES table names the old anchors on purpose.
+    const files = walk("app").filter((f) => /\.tsx?$/.test(f) && !f.endsWith(".test.ts"));
+    for (const f of files) expect(read(f), f).not.toMatch(/["'`]\/?#(about|docs|faq|privacy|terms)["'`]/);
+  });
+
+  it("highlights the current page from the path; a wallet report counts as Check a wallet", () => {
     expect(isCurrentPath("/", "/")).toBe(true);
     expect(isCurrentPath("/", "/wallet/0xab")).toBe(true);
     expect(isCurrentPath("/", "/method")).toBe(false);
-    expect(isCurrentPath("/method", "/method")).toBe(true);
-    expect(isCurrentPath("/litepaper", "/litepaper")).toBe(true);
-    expect(isCurrentPath("/disclaimer", "/disclaimer-old")).toBe(false);
+    for (const p of ["/about", "/docs", "/faq", "/privacy", "/terms", "/litepaper"]) expect(isCurrentPath(p, p)).toBe(true);
+    expect(isCurrentPath("/docs", "/docs-old")).toBe(false);
     expect(isCurrentPath("/disclaimer", "")).toBe(false);
-    // Section anchors are highlighted by the section bar, not from the path.
-    expect(isCurrentPath("/#docs", "/")).toBe(false);
+    expect(isCurrentPath("/#launches", "/")).toBe(false);
   });
 });
 
-describe("home page sections", () => {
-  const files: Record<string, string> = {
-    about: "app/home-sections/about.tsx",
-    docs: "app/home-sections/docs.tsx",
-    faq: "app/home-sections/faq.tsx",
-    privacy: "app/home-sections/privacy.tsx",
-    terms: "app/home-sections/terms.tsx",
-  };
+describe("information pages", () => {
+  const PAGES = [
+    { route: "about", title: "About", h1: "About Pion" },
+    { route: "docs", title: "Docs", h1: "How to use Pion" },
+    { route: "faq", title: "FAQ", h1: "Frequently asked questions" },
+    { route: "privacy", title: "Privacy", h1: "Privacy" },
+    { route: "terms", title: "Terms", h1: "Terms of use" },
+  ];
 
-  it("the five sections are in order, each with its id and an H2", () => {
-    expect(HOME_SECTIONS.map((s) => s.id)).toEqual(["about", "docs", "faq", "privacy", "terms"]);
-    const section = read("app/home-sections/section.tsx");
-    expect(section).toContain("<section id={id}");
-    expect(section).toContain("<h2 id={`${id}-title`}>");
-    for (const id of HOME_SECTIONS.map((s) => s.id)) {
-      expect(read(files[id]), id).toMatch(new RegExp(`<HomeSection\\s+id="${id}"`));
-      expect(read(files[id]), id).toMatch(/title="[^"]+"/);
+  it("each route renders its H1 and has its title (shown as \"X · Pion\")", async () => {
+    expect(read("app/layout.tsx")).toContain("template: `%s · ${SITE.name}`");
+    for (const p of PAGES) {
+      const mod = await import(`@/app/${p.route}/page`);
+      expect(mod.metadata.title, p.route).toBe(p.title);
+      const html = renderToStaticMarkup(createElement(mod.default));
+      expect(html.match(/<h1[ >]/g), p.route).toHaveLength(1);
+      expect(html, p.route).toContain(`<h1>${p.h1}</h1>`);
+      expect(html, p.route).toContain('class="eyebrow"');
+      expect(html, p.route).toContain('class="panel page-section');
     }
+  }, 30_000);
+
+  it("Privacy and Terms keep their last-updated line; FAQ keeps native accordions", async () => {
+    for (const r of ["privacy", "terms"]) {
+      const html = renderToStaticMarkup(createElement((await import(`@/app/${r}/page`)).default));
+      expect(html, r).toContain(`Last updated: ${LAST_UPDATED}`);
+    }
+    const faq = renderToStaticMarkup(createElement((await import("@/app/faq/page")).default));
+    expect(faq.match(/<details class="faq-item"/g)?.length).toBeGreaterThanOrEqual(10);
+    expect(faq).toContain("<summary>");
   });
 
-  it("the home page renders the sections in order after the hero, with the section bar", () => {
-    const page = read("app/page.tsx");
-    const order = ["</Hero>", "<SectionNav />", "<AboutSection />", "<DocsSection />", "<FaqSection />", "<PrivacySection />", "<TermsSection />"];
-    const positions = order.map((t) => page.indexOf(t));
-    expect(positions.every((p) => p >= 0)).toBe(true);
-    expect([...positions].sort((x, y) => x - y)).toEqual(positions);
-    // One H1 on the home page: the sections use H2 and H3 only.
-    for (const f of Object.values(files)) expect(read(f), f).not.toContain("<h1");
+  it("Docs: a table of contents and collapsible sub-sections, the first one open", async () => {
+    const { DOCS_TOC } = await import("@/app/page-content/docs");
+    const html = renderToStaticMarkup(createElement((await import("@/app/docs/page")).default));
+    expect(html).toContain('class="toc"');
+    for (const t of DOCS_TOC) expect(html, t.id).toContain(`href="#${t.id}"`);
+    const details = [...html.matchAll(/<details class="panel page-section sub-section collapsible" id="([^"]+)"( open="")?/g)];
+    expect(details.map((d) => d[1])).toEqual(DOCS_TOC.map((t) => t.id));
+    expect(details.map((d) => Boolean(d[2]))).toEqual(DOCS_TOC.map((_, i) => i === 0));
+    expect(read("app/page-content/toc.tsx")).toContain("Expand all");
   });
 
-  it("the section bar links each section and the litepaper, and works without JavaScript", () => {
-    const nav = read("app/home-sections/section-nav.tsx");
-    expect(nav).toContain("HOME_SECTIONS.map");
-    expect(nav).toContain("href={`#${s.id}`}");
-    expect(nav).toContain("NAV.litepaper.href");
-    expect(nav).toContain("IntersectionObserver");
-  });
-
-  it("the wallet report page does not render the sections", () => {
-    expect(read("app/wallet/[address]/page.tsx")).not.toMatch(/home-sections|Section \/>/);
-  });
-
-  it("docs show values imported from the configuration", () => {
-    const docs = read("app/home-sections/docs.tsx");
+  it("Docs show values imported from the configuration", () => {
+    const docs = read("app/page-content/docs.tsx");
     expect(docs).toContain(`from "@/lib/scoring/config"`);
     expect(docs).toContain("SC.age.maxPoints");
     expect(docs).toContain("ELYSIUM_CHAIN_ID");
   });
 
-  it("privacy and terms carry a last-updated line; privacy imports its facts", () => {
-    for (const f of [files.privacy, files.terms, "app/litepaper/page.tsx"]) expect(read(f), f).toContain("<LastUpdated date={LAST_UPDATED} />");
-    const privacy = read(files.privacy);
+  it("Privacy imports its facts and hides the contact line while the address is empty", () => {
+    const privacy = read("app/page-content/privacy.tsx");
     expect(privacy).toContain("This is a plain-language summary of how this site works.");
-    for (const name of ["SESSION_COOKIE", "SESSION_TTL_SECONDS", "THEME_STORAGE_KEY", "MAX_FAILURES", "BLOCK_MS"]) expect(privacy, name).toMatch(new RegExp(`import \\{[^}]*\\b${name}\\b`));
+    for (const name of ["SESSION_COOKIE", "SESSION_TTL_SECONDS", "THEME_STORAGE_KEY", "MAX_FAILURES", "BLOCK_MS"]) {
+      expect(privacy, name).toMatch(new RegExp(`import \\{[^}]*\\b${name}\\b`));
+    }
     expect(privacy).toContain("{CONTACT_EMAIL && (");
-    expect(read(files.terms)).toContain(`href="/disclaimer"`);
+    expect(CONTACT_EMAIL).toBe("");
+    expect(read("app/page-content/terms.tsx")).toContain(`href="/disclaimer"`);
   });
 
-  it("the contact address ships empty, so no contact line is shown", () => {
-    expect(CONTACT_EMAIL).toBe("");
+  it("the Litepaper uses the same table of contents", () => {
+    const text = read("app/litepaper/page.tsx");
+    expect(text).toContain("<Toc items={SECTIONS}");
+  });
+});
+
+describe("home page", () => {
+  it("no longer holds the five sections or the section bar", () => {
+    const page = read("app/page.tsx");
+    expect(page).not.toMatch(/page-content|SectionNav|AboutContent|DocsContent|FaqContent|PrivacyContent|TermsContent/);
+    expect(page).toContain("<LatestLaunches />");
+    expect(page).toContain("<StatCards />");
+    expect(() => readFileSync(path.join(process.cwd(), "app/page-content/section-nav.tsx"))).toThrow();
+  });
+
+  it("links to every information page under the latest launches", () => {
+    const page = read("app/page.tsx");
+    expect(page).toContain("const PAGE_LINKS = [NAV.about, NAV.docs, NAV.faq, NAV.litepaper, NAV.privacy, NAV.terms, NAV.disclaimer]");
+    expect(page.indexOf("<LatestLaunches />")).toBeLessThan(page.indexOf('className="page-links"'));
+  });
+
+  it("old anchors forward to the matching page; other hashes stay", () => {
+    expect(pageForHash("#about")).toBe("/about");
+    expect(pageForHash("#docs")).toBe("/docs");
+    expect(pageForHash("#faq")).toBe("/faq");
+    expect(pageForHash("#privacy")).toBe("/privacy");
+    expect(pageForHash("#terms")).toBe("/terms");
+    for (const h of ["", "#", "#launches", "#docs-factors", "#toString", "#constructor"]) expect(pageForHash(h), h).toBeNull();
+    expect(read("app/page.tsx")).toContain("<HashForward />");
+    expect(read("app/hash-forward.tsx")).toContain("router.replace(page)");
   });
 });
 
 describe("redirects", () => {
-  it("old page routes redirect permanently to the home page sections", () => {
-    expect(SECTION_REDIRECTS).toEqual([
-      { source: "/about", destination: "/#about" },
-      { source: "/docs", destination: "/#docs" },
-      { source: "/faq", destination: "/#faq" },
-      { source: "/privacy", destination: "/#privacy" },
-      { source: "/terms", destination: "/#terms" },
-    ]);
+  it("next.config.ts has no redirects for the five routes, which are real pages now", () => {
     const config = read("next.config.ts");
-    expect(config).toContain("SECTION_REDIRECTS.map((r) => ({ ...r, permanent: true }))");
-  });
-
-  it("the old pages no longer exist as routes", () => {
-    for (const id of HOME_SECTIONS.map((s) => s.id)) {
-      expect(() => readdirSync(path.join(process.cwd(), "app", id)), id).toThrow();
-    }
+    expect(config).not.toMatch(/redirects|SECTION_REDIRECTS|destination/);
+    for (const r of ["about", "docs", "faq", "privacy", "terms"]) expect(read(`app/${r}/page.tsx`)).toContain("export default function");
   });
 });
 
 describe("new text", () => {
   it("uses neutral wording and never implies a token or accounts beyond saying there are none", () => {
     const sources = [
-      ...readdirSync(path.join(process.cwd(), "app/home-sections")).map((f) => `app/home-sections/${f}`),
+      ...walk("app/page-content"),
+      ...["about", "docs", "faq", "privacy", "terms"].map((r) => `app/${r}/page.tsx`),
       "app/litepaper/page.tsx",
+      "app/page.tsx",
+      "app/hash-forward.tsx",
       "app/footer-links.tsx",
       "lib/site.ts",
     ];
@@ -174,7 +206,7 @@ describe("static pages", () => {
     const text = read("app/litepaper/page.tsx");
     expect(text).toContain(`title: "Litepaper"`);
     expect(text.match(/<h1>/g)).toHaveLength(1);
-    expect(text).toContain("litepaper-toc");
+    expect(text).toContain("<Toc items={SECTIONS}");
   });
 
   it("the forward-test page shows no numbers and reads no data", () => {

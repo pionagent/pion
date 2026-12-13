@@ -3,7 +3,8 @@ import { SESSION_COOKIE, SESSION_TTL_SECONDS } from "@/lib/auth/session";
 import { SECURITY_HEADERS } from "@/lib/security-headers";
 import { CONTACT_EMAIL, LAST_UPDATED } from "@/lib/site";
 import { THEME_STORAGE_KEY } from "@/lib/theme";
-import { HomeSection, LastUpdated, SubSection } from "./section";
+import { StaticPage } from "../static-page";
+import { LastUpdated, SubSection } from "./section";
 
 // Privacy: a plain-language summary of what this site stores and sends, written from the code. Names, lifetimes
 // and limits are imported from the modules that use them:
@@ -18,11 +19,9 @@ const sessionDays = Math.round(SESSION_TTL_SECONDS / 86_400);
 const blockMinutes = Math.round(BLOCK_MS / 60_000);
 const referrerPolicy = SECURITY_HEADERS.find((h) => h.key === "Referrer-Policy")?.value;
 
-export default function PrivacySection() {
+export default function PrivacyContent() {
   return (
-    <HomeSection id="privacy" label="Privacy" title="Privacy" intro="This is a plain-language summary of how this site works.">
-      <LastUpdated date={LAST_UPDATED} />
-
+    <StaticPage label="Privacy" title="Privacy" intro="This is a plain-language summary of how this site works." meta={<LastUpdated date={LAST_UPDATED} />}>
       <SubSection title="What Pion collects">
         <ul>
           <li>
@@ -119,6 +118,6 @@ export default function PrivacySection() {
           </p>
         </SubSection>
       )}
-    </HomeSection>
+    </StaticPage>
   );
 }

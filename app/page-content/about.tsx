@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { HomeSection, SubSection } from "./section";
+import { StaticPage } from "../static-page";
+import { SubSection } from "./section";
 
-// About (was its own page in Stage 17; /about now redirects here).
-export default function AboutSection() {
+// The About page (/about).
+export default function AboutContent() {
   return (
-    <HomeSection
-      id="about"
+    <StaticPage
       label="About"
       title="About Pion"
       intro="Pion is an independent, read-only tool that reads public on-chain data from the Elysium network and explains what it finds about a wallet and the tokens it launched."
@@ -55,6 +55,6 @@ export default function AboutSection() {
           </p>
         </SubSection>
       </div>
-    </HomeSection>
+    </StaticPage>
   );
 }
