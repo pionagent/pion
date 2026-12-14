@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { formatAmount, formatCount, formatCountOf, formatDateTime, formatPct } from "@/lib/ui/format";
+import { formatAmount, formatCount, formatCountOf, formatDateTime, formatShare } from "@/lib/ui/format";
 import { LAYOUT, STATE, TOKEN } from "@/lib/ui/strings";
 import type { HoldersHeadline } from "@/lib/ui/token-headline";
 import { ReportTabs } from "../../wallet/[address]/report";
@@ -212,6 +212,11 @@ function ActivityBody({ d }: { d: TokenCheckResponse }) {
   );
 }
 
+/** A holder's share of the supply, with the same formatter as the headline. */
+export function shareOfSupplyText(x: { balance: string; pctOfSupply: number | null }): string {
+  return formatShare(x.pctOfSupply, { nonZero: Number(x.balance) > 0 });
+}
+
 /** Bolds the first occurrence of `emphasis` (the percentage) in the headline text. */
 function withEmphasis(text: string, emphasis: string) {
   const i = text.indexOf(emphasis);
@@ -268,7 +273,7 @@ function HoldersBody({ d }: { d: TokenCheckResponse }) {
                 )}
               </td>
               <td data-label="Balance">{formatAmount(x.balance)}</td>
-              <td data-label="Share of supply">{formatPct(x.pctOfSupply)}</td>
+              <td data-label="Share of supply">{shareOfSupplyText(x)}</td>
             </tr>
           ))}
         </tbody>

@@ -134,3 +134,23 @@ export function formatMultiple(m: number | null | undefined): string {
   if (m === null || m === undefined || !Number.isFinite(m) || m < 0) return "n/a";
   return `×${m >= 10 ? m.toFixed(1) : m.toFixed(2)}`;
 }
+
+/**
+ * Share of a token's supply, the one formatter for every share on the token page (headline and table), so the
+ * two can never disagree. Input is a percentage (0 to 100, up to 4 decimals, as the API returns it).
+ * - rounded half down to 2 decimals: 99.985 -> "99.98%", 99.9851 -> "99.99%";
+ * - only an exact 100 shows "100%"; anything below is capped at "99.99%";
+ * - only an exact 0 of a zero amount shows "0%"; a non-zero share under 0.01% shows "<0.01%". The API floors
+ *   shares to 4 decimals, so a tiny balance can arrive as 0: pass `nonZero` when the amount itself is above 0.
+ */
+export function formatShare(value: number | null | undefined, opts: { nonZero?: boolean } = {}): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "n/a";
+  if (value <= 0) return value === 0 && opts.nonZero ? "<0.01%" : "0%";
+  if (value >= 100) return "100%";
+  const tenThousandths = Math.round(value * 10_000);
+  let hundredths = Math.floor(tenThousandths / 100);
+  if (tenThousandths % 100 > 50) hundredths += 1; // half down: exactly .xx5 stays at .xx
+  if (hundredths >= 10_000) hundredths = 9_999;
+  if (hundredths === 0) return "<0.01%";
+  return `${trimZeros((hundredths / 100).toFixed(2))}%`;
+}

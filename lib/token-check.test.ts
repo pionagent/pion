@@ -28,7 +28,9 @@ import {
   ZERO,
 } from "@/lib/tools/token-check-parse";
 import { HOME, LAYOUT, TOKEN, TOKEN_HERO } from "@/lib/ui/strings";
-import { holdersHeadline, poolShareText } from "@/lib/ui/token-headline";
+import { holdersHeadline } from "@/lib/ui/token-headline";
+import { formatShare } from "@/lib/ui/format";
+import { shareOfSupplyText } from "@/app/token/[address]/token-report";
 
 const read = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8");
 const addr = (n: number): Address => getAddress(`0x${n.toString(16).padStart(40, "0")}`);
@@ -380,10 +382,63 @@ describe("holders headline", () => {
     expect(read("app/wallet/[address]/report.tsx")).toMatch(/<ReportTabs \/>\s*<p className="neutral-note">/);
   });
 
-  it("the pool share is rounded down so it never reads 100% early", () => {
-    expect(poolShareText(99.9999)).toBe("99.99%");
-    expect(poolShareText(99.5)).toBe("99.5%");
-    expect(poolShareText(100)).toBe("100%");
+  it("shares: half down to 2 decimals, never 100% below the whole, <0.01% for tiny non-zero, 0% only for zero", () => {
+    expect(formatShare(99.984)).toBe("99.98%");
+    expect(formatShare(99.985)).toBe("99.98%"); // half down
+    expect(formatShare(99.9851)).toBe("99.99%");
+    expect(formatShare(99.9999)).toBe("99.99%"); // just under 100%: capped, never "100%"
+    expect(formatShare(99.995)).toBe("99.99%");
+    expect(formatShare(100)).toBe("100%");
+    expect(formatShare(0)).toBe("0%");
+    expect(formatShare(0, { nonZero: true })).toBe("<0.01%"); // a tiny balance the API floored to 0
+    expect(formatShare(0.0001)).toBe("<0.01%");
+    expect(formatShare(0.005)).toBe("<0.01%");
+    expect(formatShare(0.0051)).toBe("0.01%");
+    expect(formatShare(34)).toBe("34%");
+    expect(formatShare(12.5)).toBe("12.5%");
+    expect(formatShare(null)).toBe("n/a");
+  });
+
+  it("999,840,061.5 of 1,000,000,000 in the pool: 99.98% in both the headline and the table", () => {
+    li = 0;
+    const rows = [row(100, "t", ZERO as Address, POOL, SUPPLY), row(101, "t", POOL, ALICE, units("159938.5"))];
+    const st = applyReplay(emptyReplay(100), rows, { complete: true, launchedAt: LAUNCH });
+    const h = summarizeHolders(st, SUPPLY, LABELS);
+    const poolRow = h.top.find((x) => x.label === "Uniswap v4 pool (PoolManager)")!;
+    const tableText = shareOfSupplyText({ balance: fmt(poolRow.balanceRaw), pctOfSupply: poolRow.pctOfSupply });
+    expect(tableText).toBe("99.98%");
+    const hl = headlineFor(rows, SUPPLY);
+    expect(hl.text).toBe("Almost all of the supply (99.98%) is still in the pool. Outside the pool: 159,938.5 tokens (0.02% of supply) across 1 address.");
+    expect(hl.text).toContain(`(${tableText})`);
+  });
+
+  it("headline and table agree for the same input, including just under 100% and a tiny holder", () => {
+    li = 0;
+    const rows = [row(100, "t", ZERO as Address, POOL, SUPPLY), row(101, "t", POOL, ALICE, BigInt(1))];
+    const st = applyReplay(emptyReplay(100), rows, { complete: true, launchedAt: LAUNCH });
+    const h = summarizeHolders(st, SUPPLY, LABELS);
+    const text = (a: string) => {
+      const x = h.top.find((t) => t.address === a.toLowerCase())!;
+      return shareOfSupplyText({ balance: fmt(x.balanceRaw), pctOfSupply: x.pctOfSupply });
+    };
+    expect(text(POOL)).toBe("99.99%");
+    expect(text(ALICE)).toBe("<0.01%");
+    const hl = headlineFor(rows, SUPPLY);
+    expect(hl.text).toContain(`(${text(POOL)}) is still in the pool`);
+    expect(hl.text).toContain(`(${text(ALICE)} of supply)`);
+    // A single holder with the whole supply: exactly 100% in both places.
+    li = 0;
+    const all = applyReplay(emptyReplay(100), [row(100, "t", ZERO as Address, ALICE, SUPPLY)], { complete: true, launchedAt: LAUNCH });
+    const s2 = summarizeHolders(all, SUPPLY, LABELS);
+    expect(shareOfSupplyText({ balance: fmt(s2.top[0].balanceRaw), pctOfSupply: s2.top[0].pctOfSupply })).toBe("100%");
+    const hl2 = headlineFor([row(100, "t", ZERO as Address, ALICE, SUPPLY)], SUPPLY);
+    expect(hl2).toMatchObject({ kind: "concentration", emphasis: "100%", context: "That is 100% of the total supply." });
+  });
+
+  it("the token page formats every share with the shared formatter", () => {
+    const page = read("app/token/[address]/token-report.tsx");
+    expect(page).not.toContain("formatPct");
+    expect(read("lib/ui/token-headline.ts")).not.toMatch(/formatPct|toFixed/);
   });
 
   it("the API returns this headline and the page shows it without building its own", () => {
