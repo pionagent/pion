@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { withDeadline } from "@/lib/api/deadline";
 import { walletErrorResponse } from "@/lib/api/errors";
+import { REQUESTS_PER_REPORT, visitorLimiter } from "@/lib/rate-limit";
 import { TokenChecksPausedError } from "@/lib/tools/token-budget";
 import { getTokenCheck, TokenCheckError } from "@/lib/tools/token-check";
 
@@ -12,13 +13,15 @@ import { getTokenCheck, TokenCheckError } from "@/lib/tools/token-check";
 // Hosted time limit in seconds (see lib/api/deadline.ts).
 export const maxDuration = 60;
 
-export async function GET(_request: Request, { params }: { params: Promise<{ address: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ address: string }> }) {
   await connection();
   const { address } = await params;
 
-  return withDeadline("token check", async () => {
+  // A token report is one request, charged like a whole wallet report (5 requests).
+  return visitorLimiter.run(request, { class: "report", cost: REQUESTS_PER_REPORT }, (usage) => withDeadline("token check", async () => {
     try {
       const result = await getTokenCheck(decodeURIComponent(address));
+      if (result.rpcCalls === 0) usage.noChainReads();
       return Response.json({ ok: true, ...result }, { headers: { "Cache-Control": "no-store" } });
     } catch (err) {
       if (err instanceof TokenChecksPausedError) {
@@ -30,5 +33,5 @@ export async function GET(_request: Request, { params }: { params: Promise<{ add
       }
       return walletErrorResponse(err, "token check");
     }
-  });
+  }));
 }

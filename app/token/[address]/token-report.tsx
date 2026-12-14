@@ -5,7 +5,7 @@ import { formatAmount, formatCount, formatCountOf, formatDateTime, formatShare }
 import { LAYOUT, STATE, TOKEN } from "@/lib/ui/strings";
 import type { HoldersHeadline } from "@/lib/ui/token-headline";
 import { ReportTabs } from "../../wallet/[address]/report";
-import { CopyValue, dataOf, Fact, PartialBadge, Section, Skeleton, useApi, type Load } from "../../wallet/[address]/ui";
+import { BusyNote, CopyValue, dataOf, Fact, isRateLimited, PartialBadge, Section, Skeleton, useApi, type Load } from "../../wallet/[address]/ui";
 
 // The token report: one API route (/api/token/:address) feeds every section, because one transfer read gives
 // the basic facts, the activity and the holders. Facts only: no price and no assessment.
@@ -61,6 +61,16 @@ export default function TokenReport({ address }: { address: string }) {
       </span>
     </div>
   );
+
+  // Checking quite fast (per-visitor limit): one neutral note with a retry button instead of the sections.
+  if (load.state === "error" && isRateLimited(load.status)) {
+    return (
+      <>
+        {head}
+        <BusyNote onRetry={reload} />
+      </>
+    );
+  }
 
   // Not a Montra token, or checks paused for today: one neutral panel instead of the sections.
   if (load.state === "error" && (load.status === 404 || load.status === 503)) {

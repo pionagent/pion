@@ -195,7 +195,7 @@ function SummarySection({
         <div className="summary-card score-card" aria-busy={score.state === "loading"}>
           <span className="label">{SUMMARY.walletScore}</span>
           {score.state === "error" ? (
-            <ErrorBox message={score.message} onRetry={reloadScore} />
+            <ErrorBox message={score.message} status={score.status} onRetry={reloadScore} />
           ) : !s ? (
             <Skeleton label={`${SUMMARY.walletScore}: ${STATE.loading}`} />
           ) : (
@@ -205,7 +205,7 @@ function SummarySection({
         <div className="summary-card" aria-busy={behavior.state === "loading"}>
           <span className="label">{SUMMARY.launchBehavior}</span>
           {behavior.state === "error" ? (
-            <ErrorBox message={behavior.message} onRetry={reloadBehavior} />
+            <ErrorBox message={behavior.message} status={behavior.status} onRetry={reloadBehavior} />
           ) : !b ? (
             <Skeleton label={`${SUMMARY.launchBehavior}: ${STATE.loading}`} />
           ) : (
@@ -567,7 +567,7 @@ function LaunchDetails({ x }: { x: Launch }) {
         {LAUNCHES.earlyBuyers} {e && <PartialBadge partial={e.status === "partial"} />}
       </h3>
       {eb.state === "error" ? (
-        <ErrorBox message={eb.message} onRetry={reloadEb} />
+        <ErrorBox message={eb.message} status={eb.status} onRetry={reloadEb} />
       ) : !e ? (
         <Skeleton label={LAUNCHES.earlyBuyersLoading} />
       ) : (
@@ -591,7 +591,7 @@ function Outcome({ token, ready }: { token: string; ready: boolean }) {
       {!ready ? (
         <p className="small muted">{OUTCOME.waiting}</p>
       ) : load.state === "error" ? (
-        <ErrorBox message={load.message} onRetry={reload} />
+        <ErrorBox message={load.message} status={load.status} onRetry={reload} />
       ) : !o ? (
         <Skeleton label={OUTCOME.loading} />
       ) : (

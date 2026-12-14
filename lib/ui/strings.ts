@@ -79,6 +79,8 @@ export const STATE = {
   partial: "Partial result",
   complete: "Complete",
   errorPrefix: "Could not load this section:",
+  /** Shown when a visitor reaches the per-visitor request limit (lib/rate-limit.ts); the API answers 429. */
+  rateLimited: "You are checking quite fast. Please wait a minute and try again.",
   networkError: "The request did not reach the server. Check your connection and try again.",
   empty: "Nothing to show.",
   copy: "Copy",

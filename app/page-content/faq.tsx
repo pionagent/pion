@@ -2,6 +2,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { ELYSIUM_CHAIN_ID } from "@/lib/chain";
 import { SCORING_CONFIG as SC } from "@/lib/scoring/config";
+import { LOOKUP_RULE, REPORT_RULE, REQUESTS_PER_REPORT } from "@/lib/rate-limit";
 import { LAUNCHPADS, LAUNCHPADS_NOT_CHECKED } from "@/lib/tools/launchpads";
 import { StaticPage } from "../static-page";
 
@@ -116,6 +117,10 @@ const GROUPS: { title: string; items: { q: string; a: ReactNode }[] }[] = [
       {
         q: "How fresh is the data?",
         a: "It is read from the chain when you open a report. Facts that cannot change, such as a wallet's first transaction, are cached; a few results are reused for some minutes, and a section can lag if a data source is slow or unavailable.",
+      },
+      {
+        q: "Why does Pion ask me to wait a minute?",
+        a: `Every report reads the chain, so each visitor can open about ${REPORT_RULE.perWindow / REQUESTS_PER_REPORT} reports and make about ${LOOKUP_RULE.perWindow} searches per ${Math.round(REPORT_RULE.windowMs / 60_000)} minutes. Past that, Pion asks you to wait a minute and try again. The counter is short-lived, kept in memory only and keyed by hashed values; see Privacy.`,
       },
       {
         q: "Does Pion store the addresses I check?",

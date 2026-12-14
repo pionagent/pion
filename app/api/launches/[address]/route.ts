@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { withDeadline } from "@/lib/api/deadline";
 import { walletErrorResponse } from "@/lib/api/errors";
+import { visitorLimiter } from "@/lib/rate-limit";
 import { cachedEarlyBuyerSummary } from "@/lib/tools/early-buyers";
 import { findLaunchesByCreator } from "@/lib/tools/launches";
 
@@ -13,17 +14,18 @@ import { findLaunchesByCreator } from "@/lib/tools/launches";
 // Hosted time limit in seconds (see lib/api/deadline.ts).
 export const maxDuration = 60;
 
-export async function GET(_request: Request, { params }: { params: Promise<{ address: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ address: string }> }) {
   await connection();
   const { address } = await params;
 
-  return withDeadline("launches", async () => {
+  return visitorLimiter.run(request, { class: "report" }, (usage) => withDeadline("launches", async () => {
     try {
       const result = await findLaunchesByCreator(decodeURIComponent(address));
+      if (result.rpcCalls === 0) usage.noChainReads();
       const launches = result.launches.map((l) => ({ ...l, earlyBuyers: cachedEarlyBuyerSummary(l.token) }));
       return Response.json({ ok: true, ...result, launches });
     } catch (err) {
       return walletErrorResponse(err, "launches");
     }
-  });
+  }));
 }

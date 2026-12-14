@@ -2,6 +2,7 @@ import type { NextRequest } from "next/server";
 import { connection } from "next/server";
 import { withDeadline } from "@/lib/api/deadline";
 import { walletErrorResponse } from "@/lib/api/errors";
+import { visitorLimiter } from "@/lib/rate-limit";
 import { findFundingSource, findSharedFunders } from "@/lib/tools/funding";
 
 // GET /api/funding/:address[?compare=0xA,0xB,...]
@@ -19,14 +20,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     .map((s) => s.trim())
     .filter(Boolean);
 
-  return withDeadline("funding", async () => {
+  return visitorLimiter.run(request, { class: "report" }, (usage) => withDeadline("funding", async () => {
     try {
       const wallet = decodeURIComponent(address);
       const result = await findFundingSource(wallet);
       const shared = compare.length ? await findSharedFunders([wallet, ...compare]) : undefined;
+      if (result.rpcCalls === 0 && (!shared || shared.rpcCalls === 0)) usage.noChainReads();
       return Response.json({ ok: true, ...result, ...(shared ? { sharedFunderCheck: shared } : {}) });
     } catch (err) {
       return walletErrorResponse(err, "funding");
     }
-  });
+  }));
 }

@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { withDeadline } from "@/lib/api/deadline";
 import { walletErrorResponse } from "@/lib/api/errors";
+import { visitorLimiter } from "@/lib/rate-limit";
 import { getTokenOutcomeForToken } from "@/lib/tools/token-outcomes";
 
 // GET /api/outcome/:token
@@ -11,16 +12,17 @@ import { getTokenOutcomeForToken } from "@/lib/tools/token-outcomes";
 // Hosted time limit in seconds (see lib/api/deadline.ts).
 export const maxDuration = 60;
 
-export async function GET(_request: Request, { params }: { params: Promise<{ token: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ token: string }> }) {
   await connection();
   const { token } = await params;
 
-  return withDeadline("token outcome", async () => {
+  return visitorLimiter.run(request, { class: "report" }, (usage) => withDeadline("token outcome", async () => {
     try {
       const result = await getTokenOutcomeForToken(decodeURIComponent(token), { earlyBuyers: "compute" });
+      if (result.rpcCalls === 0) usage.noChainReads();
       return Response.json({ ok: true, ...result });
     } catch (err) {
       return walletErrorResponse(err, "token outcome");
     }
-  });
+  }));
 }

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ELYSIUM_CHAIN_ID } from "@/lib/chain";
+import { LOOKUP_RULE, REPORT_RULE, REQUESTS_PER_REPORT } from "@/lib/rate-limit";
 import { OUTSIDE_POOL_MIN_PCT_OF_SUPPLY } from "@/lib/tools/token-check-parse";
 import { LAUNCH_BEHAVIOR_CONFIG as LB, SCORING_CONFIG as SC } from "@/lib/scoring/config";
 import { LAUNCHPADS, LAUNCHPADS_NOT_CHECKED } from "@/lib/tools/launchpads";
@@ -198,6 +199,11 @@ export default function DocsContent() {
             never rated high: its thresholds come from one small survey and no outcome data yet.
           </li>
           <li>Every report lists the limitations of each section and the signals it could not check.</li>
+          <li>
+            Reading the chain takes time and has a cost, so each visitor can open about {REPORT_RULE.perWindow / REQUESTS_PER_REPORT} reports and make
+            about {LOOKUP_RULE.perWindow} searches per {Math.round(REPORT_RULE.windowMs / 60_000)} minutes, with room for a few at once. Past that, Pion
+            asks you to wait a minute. Answers that come from the cache are not counted.
+          </li>
         </ul>
       </CollapsibleSection>
 

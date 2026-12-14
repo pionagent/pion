@@ -775,6 +775,23 @@ a:hover {
   color: var(--error);
 }
 
+/* The per-visitor request limit: a neutral note like .neutral-note, with a retry button. Not an error. */
+.busy-note {
+  display: grid;
+  gap: 10px;
+  justify-items: start;
+  border-left: 3px solid var(--acc);
+  padding: 10px 12px;
+  background: var(--accsoft);
+  border-radius: 0 10px 10px 0;
+  color: var(--ink);
+  font-size: 14px;
+}
+
+.report-head + .busy-note {
+  margin-top: 16px;
+}
+
 .skeleton {
   display: grid;
   gap: 10px;

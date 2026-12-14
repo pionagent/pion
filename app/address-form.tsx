@@ -4,7 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { isValidAddressInput, normalizeAddress } from "@/lib/ui/format";
 import { reportPath } from "@/lib/tools/token-check-parse";
-import { HOME } from "@/lib/ui/strings";
+import { HOME, STATE } from "@/lib/ui/strings";
 import { Icon } from "./explorer/icons";
 
 /** True when a key press happens while the user is typing somewhere (then "/" is just a character). */
@@ -54,6 +54,12 @@ export default function AddressForm() {
     let kind: string | null = null;
     try {
       const res = await fetch(`/api/address-kind/${address}`, { cache: "no-store", headers: { accept: "application/json" } });
+      // Per-visitor limit reached: say so here; opening a report now would hit the same limit.
+      if (res.status === 429) {
+        setResolving(false);
+        setError(STATE.rateLimited);
+        return;
+      }
       const body = (await res.json()) as { ok?: boolean; kind?: string };
       kind = body.ok ? (body.kind ?? null) : null;
     } catch {

@@ -97,7 +97,25 @@ export function Skeleton({ lines = 3, label }: { lines?: number; label: string }
   );
 }
 
-export function ErrorBox({ message, onRetry }: { message: string; onRetry: () => void }) {
+/** True for the API's per-visitor limit answer (HTTP 429, lib/rate-limit.ts). */
+export const isRateLimited = (status: number | null | undefined) => status === 429;
+
+/** A neutral note with a retry button, for the per-visitor request limit: not an error. */
+export function BusyNote({ onRetry }: { onRetry?: () => void }) {
+  return (
+    <div className="busy-note" role="status">
+      <p>{STATE.rateLimited}</p>
+      {onRetry && (
+        <button type="button" className="btn btn-quiet" onClick={onRetry}>
+          {STATE.retry}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function ErrorBox({ message, status, onRetry }: { message: string; status?: number | null; onRetry: () => void }) {
+  if (isRateLimited(status)) return <BusyNote onRetry={onRetry} />;
   return (
     <div className="error-box" role="alert">
       <p>
@@ -152,7 +170,7 @@ export function Section<T>({
         </div>
       </div>
       {load.state === "error" ? (
-        <ErrorBox message={load.message} onRetry={reload} />
+        <ErrorBox message={load.message} status={load.status} onRetry={reload} />
       ) : data === null ? (
         <Skeleton label={`${title}: ${STATE.loading}`} />
       ) : (
