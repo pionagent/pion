@@ -4,6 +4,7 @@ import Link from "next/link";
 import { formatAmount, formatCount, formatCountOf, formatDateTime, formatShare } from "@/lib/ui/format";
 import { LAYOUT, STATE, TOKEN } from "@/lib/ui/strings";
 import type { HoldersHeadline } from "@/lib/ui/token-headline";
+import { SkeletonGhost, useArrival, useArrivalGhost } from "../../motion/arrival";
 import { ReportTabs } from "../../wallet/[address]/report";
 import { BusyNote, CopyValue, dataOf, Fact, isRateLimited, PartialBadge, Section, Skeleton, useApi, type Load } from "../../wallet/[address]/ui";
 
@@ -49,6 +50,8 @@ const TABS: [string, string][] = [
 
 export default function TokenReport({ address }: { address: string }) {
   const [load, reload] = useApi<TokenCheckResponse>(`/api/token/${address}`);
+  // "Checking token…" fades out when the answer is in, instead of vanishing.
+  const statusGhost = useArrivalGhost(load.state !== "loading");
   const head = (
     <div className="report-head">
       <h2>{TOKEN.reportTitle}</h2>
@@ -59,6 +62,11 @@ export default function TokenReport({ address }: { address: string }) {
       <span className="report-status" role="status">
         {load.state === "loading" ? LAYOUT.checkingToken : ""}
       </span>
+      {statusGhost && (
+        <span className="report-status status-ghost" aria-hidden="true">
+          {LAYOUT.checkingToken}
+        </span>
+      )}
     </div>
   );
 
@@ -302,11 +310,14 @@ function HoldersBody({ d }: { d: TokenCheckResponse }) {
 
 function LimitsSection({ load }: { load: Load<TokenCheckResponse> }) {
   const d = dataOf(load);
+  const ref = useArrival<HTMLElement>(d !== null);
+  const ghost = useArrivalGhost(d !== null);
   return (
-    <section className="section limits" id="token-limits" aria-labelledby="token-limits-title">
+    <section ref={ref} className="section limits" id="token-limits" aria-labelledby="token-limits-title">
       <div className="section-head">
         <h2 id="token-limits-title">{TOKEN.sections.limits}</h2>
         <div className="actions">{d && <PartialBadge partial={d.status === "partial"} />}</div>
+        {ghost && <SkeletonGhost lines={2} />}
       </div>
       {d === null ? (
         <Skeleton lines={2} label={`${TOKEN.sections.limits}: ${STATE.loading}`} />

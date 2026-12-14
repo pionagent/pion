@@ -12,6 +12,8 @@ import {
   relativeTime,
   shortAddress,
 } from "@/lib/ui/explorer-format";
+import type { CountKind } from "@/lib/motion";
+import CountUp from "../motion/count-up";
 import CopyButton from "./copy-button";
 import { Icon, type IconName } from "./icons";
 
@@ -29,7 +31,9 @@ export async function StatCards() {
   return <StatCardsView stats={stats} launches={launches} nowMs={requestTimeMs()} />;
 }
 
-function StatCard({ icon, label, value, unit }: { icon: IconName; label: string; value: string; unit?: string }) {
+/** One stat card. With `count`, the value counts up once as it comes into view (app/motion/count-up.tsx); the
+ *  final text is `value`, formatted exactly as before. */
+function StatCard({ icon, label, value, unit, count }: { icon: IconName; label: string; value: string; unit?: string; count?: { value: number | null; kind: CountKind } }) {
   const missing = value === DASH;
   return (
     <div className="stat-card panel">
@@ -38,7 +42,7 @@ function StatCard({ icon, label, value, unit }: { icon: IconName; label: string;
         {label}
       </p>
       <p className={missing ? "stat-value muted" : "stat-value"}>
-        {value}
+        {count && !missing ? <CountUp value={count.value} final={value} kind={count.kind} /> : value}
         {!missing && unit && <span className="stat-unit"> {unit}</span>}
       </p>
     </div>
@@ -63,10 +67,22 @@ export function StatCardsView({
   return (
     <section className="explorer-stats" aria-label="Network figures">
       <div className="stat-grid">
-        <StatCard icon="cube" label="Latest block" value={s ? formatBlockNumber(s.latestBlock) : DASH} />
-        <StatCard icon="clock" label="Average block time" value={s && s.avgBlockTimeS !== null ? formatSeconds(s.avgBlockTimeS) : DASH} unit="s" />
-        <StatCard icon="gas" label="Gas price" value={s ? formatGwei(BigInt(s.gasPriceWei)) : DASH} unit="gwei" />
-        <StatCard icon="rocket" label={`Launches in ${WINDOW_HOURS} hours`} value={countText} />
+        <StatCard icon="cube" label="Latest block" value={s ? formatBlockNumber(s.latestBlock) : DASH} count={{ value: s ? Number(s.latestBlock) : null, kind: "int" }} />
+        <StatCard
+          icon="clock"
+          label="Average block time"
+          value={s && s.avgBlockTimeS !== null ? formatSeconds(s.avgBlockTimeS) : DASH}
+          unit="s"
+          count={{ value: s?.avgBlockTimeS ?? null, kind: "fixed1" }}
+        />
+        <StatCard
+          icon="gas"
+          label="Gas price"
+          value={s ? formatGwei(BigInt(s.gasPriceWei)) : DASH}
+          unit="gwei"
+          count={{ value: s ? Number(BigInt(s.gasPriceWei)) / 1e9 : null, kind: "fixed2" }}
+        />
+        <StatCard icon="rocket" label={`Launches in ${WINDOW_HOURS} hours`} value={countText} count={{ value: count, kind: "int" }} />
       </div>
       <LaunchChart buckets={buckets} capped={Boolean(l?.capped)} loading={launches === null} />
     </section>

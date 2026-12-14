@@ -30,6 +30,11 @@
   --board-w: 3200px;
   --board-h: 900px;
   --board-top: 295px;
+  /* Room kept clear at the top for the pinned compact header (0 until JavaScript pins it; see below). */
+  --chrome-pin: 0px;
+  /* How far the compact header slides up: part of the status bar on desktop, all of it (and a little of the
+     header's padding) on phones and tablets. */
+  --chrome-shift: 8px;
   --board-perspective: 1100px;
 
   --pad: 56px;
@@ -650,7 +655,7 @@ a:hover {
 
 /* Where the page scrolls after a wallet is submitted: just above the report heading, with a little air. */
 .report-anchor {
-  scroll-margin-top: 16px;
+  scroll-margin-top: calc(var(--chrome-pin) + 16px);
 }
 
 .report-area {
@@ -722,7 +727,7 @@ a:hover {
   backdrop-filter: blur(14px);
   padding: 18px;
   margin-top: 16px;
-  scroll-margin-top: 90px;
+  scroll-margin-top: calc(var(--chrome-pin) + 90px);
 }
 
 /* A section whose cards are the panels (Summary). */
@@ -1421,7 +1426,7 @@ th {
   /* The tab bar stays in reach while reading a long report. */
   .tabs {
     position: sticky;
-    top: 10px;
+    top: calc(var(--chrome-pin) + 10px);
     z-index: 5;
   }
 }
@@ -1548,7 +1553,7 @@ th {
 
 /* Anchored sections land a little below the top edge. */
 [id] {
-  scroll-margin-top: 24px;
+  scroll-margin-top: calc(var(--chrome-pin) + 24px);
 }
 
 .page-section p,
@@ -1820,8 +1825,8 @@ th {
 
   .toc {
     position: sticky;
-    top: 20px;
-    max-height: calc(100vh - 40px);
+    top: calc(var(--chrome-pin) + 20px);
+    max-height: calc(100vh - 40px - var(--chrome-pin));
     overflow-y: auto;
   }
 }
@@ -2735,4 +2740,152 @@ th {
 .prose li,
 .section p {
   overflow-wrap: anywhere;
+}
+
+/* ---------- Scroll animations (app/motion, lib/motion.ts) ---------- */
+/* Only transform and opacity change. Nothing here applies before JavaScript has run: without it, the header
+   scrolls away as before and every element is visible. Reduced motion: see the block above. */
+
+/* Shrinking header. The status bar and the phone header stay at the top once JavaScript pins them; compact
+   slides them up (transform only, so the layout and every measured offset stay the same). --chrome-pin is the
+   height still visible when compact: the sticky tabs and the scroll margins keep that much room. */
+html.chrome-pinned {
+  --chrome-pin: 28px;
+}
+
+html.chrome-pinned .top-chrome {
+  position: sticky;
+  top: 0;
+  z-index: 12;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.top-chrome.compact {
+  transform: translate3d(0, calc(-1 * var(--chrome-shift)), 0);
+}
+
+.status-bar-inner {
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Desktop: the status bar shows 28px of its 36px; its text moves down by half of that to stay centred. */
+.top-chrome.compact .status-bar-inner {
+  transform: translate3d(0, calc(var(--chrome-shift) / 2), 0);
+}
+
+/* Phones and tablets: the header gets a background once compact (it sits over the page then). */
+.site-header::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--panel2);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms ease;
+}
+
+.top-chrome.compact .site-header::before {
+  opacity: 1;
+}
+
+@media (max-width: 1023px) {
+  :root {
+    --chrome-shift: 40px;
+  }
+
+  /* 36px status bar + 55px header = 91px; 40px slide away (the status bar and 4px of the header's padding), so
+     51px stay visible. app/motion/scroll-effects.tsx measures the real height in case the header wraps. */
+  html.chrome-pinned {
+    --chrome-pin: 51px;
+  }
+
+  .top-chrome.compact .status-bar-inner {
+    transform: none;
+  }
+}
+
+/* Moving chessboard: a small downward drift and a slight fade with scroll, from two custom properties that
+   app/motion/scroll-effects.tsx sets on .bg-stage (never on phones under 700px). The board keeps its drift. */
+.bg-stage {
+  transform: translate3d(0, var(--board-shift, 0px), 0);
+  opacity: var(--board-opacity, 1);
+}
+
+@media (min-width: 700px) {
+  .bg-stage {
+    will-change: transform;
+  }
+}
+
+/* Counting numbers: the final text (hidden) sizes the box, so the width never jumps while the digits change. */
+.count-up {
+  display: inline-grid;
+  justify-items: end;
+  font-variant-numeric: tabular-nums;
+}
+
+.count-up > .count-up-size,
+.count-up > .count-up-live {
+  grid-area: 1 / 1;
+}
+
+.count-up-size {
+  visibility: hidden;
+}
+
+/* Data arrival on the report pages (app/motion/arrival.tsx): the loading placeholder fades out over the content
+   that replaces it, laid under the heading it sits in (absolutely positioned: the layout does not change). The
+   content itself comes in through element.animate(), not through CSS. */
+.section-head,
+.summary-card .label {
+  position: relative;
+}
+
+.skeleton-ghost {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: calc(100% + 12px);
+  pointer-events: none;
+  animation: ghost-out 320ms ease-out both;
+}
+
+.summary-card .label .skeleton-ghost {
+  top: calc(100% + 8px);
+}
+
+.status-ghost {
+  pointer-events: none;
+  animation: ghost-out 320ms ease-out both;
+}
+
+@keyframes ghost-out {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Reduced motion: the header still turns compact, but at once, and the board stays put. (The reveal on scroll is
+   skipped in app/motion/reveal.tsx: it animates with element.animate, never with a class, so no CSS here.)
+   (After the rules above, so these win.) */
+@media (prefers-reduced-motion: reduce) {
+  html.chrome-pinned .top-chrome,
+  .status-bar-inner,
+  .site-header::before {
+    transition: none;
+  }
+
+  .skeleton-ghost,
+  .status-ghost {
+    display: none;
+  }
+
+  .bg-stage {
+    transform: none;
+    opacity: 1;
+    will-change: auto;
+  }
 }

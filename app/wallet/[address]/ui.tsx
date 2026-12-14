@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { shortenAddress } from "@/lib/ui/format";
 import { STATE } from "@/lib/ui/strings";
+import { SkeletonGhost, useArrival, useArrivalGhost } from "../../motion/arrival";
 
 export type Load<T> =
   | { state: "loading"; previous: T | null }
@@ -135,6 +136,7 @@ export function PartialBadge({ partial }: { partial: boolean }) {
 /**
  * A report section with its own loading and error state, so one failing route does not break the page.
  * `partial` shows a badge and a "Check again to continue" button that calls the same route again.
+ * When its data first arrives, the placeholder fades out and the content comes in (app/motion/arrival.tsx).
  */
 export function Section<T>({
   id,
@@ -156,8 +158,10 @@ export function Section<T>({
   const data = dataOf(load);
   const isPartial = data !== null && partial ? partial(data) : null;
   const refreshing = load.state === "loading" && data !== null;
+  const ref = useArrival<HTMLElement>(data !== null);
+  const ghost = useArrivalGhost(data !== null);
   return (
-    <section className="section" id={id} aria-labelledby={`${id}-title`} aria-busy={load.state === "loading"}>
+    <section ref={ref} className="section" id={id} aria-labelledby={`${id}-title`} aria-busy={load.state === "loading"}>
       <div className="section-head">
         <h2 id={`${id}-title`}>{title}</h2>
         <div className="actions">
@@ -168,6 +172,7 @@ export function Section<T>({
             </button>
           )}
         </div>
+        {ghost && <SkeletonGhost />}
       </div>
       {load.state === "error" ? (
         <ErrorBox message={load.message} status={load.status} onRetry={reload} />

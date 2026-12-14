@@ -6,6 +6,8 @@ import { Suspense } from "react";
 import { SITE } from "@/lib/ui/strings";
 import BottomBar, { BottomBarView } from "./explorer/bottom-bar";
 import HashScroll from "./explorer/hash-scroll";
+import Reveal from "./motion/reveal";
+import ScrollEffects from "./motion/scroll-effects";
 import SideRail, { SideRailView } from "./explorer/side-rail";
 import StatusBar, { StatusBarView } from "./explorer/status-bar";
 import SiteFooter from "./site-footer";
@@ -69,12 +71,15 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <SideRail showSignOut={showSignOut} />
         </Suspense>
         <div className="site">
-          {/* Network status on every page, from the shared 5-minute cache; streamed so nothing waits for it. */}
-          <Suspense fallback={<StatusBarView state={{ kind: "loading" }} />}>
-            <StatusBar />
-          </Suspense>
-          {/* Below 1024px: the logo and the day/night toggle (CSS hides it on wider screens, where the rail replaces it). */}
-          <SiteHeader brand={brand} />
+          {/* The status bar and the phone header: pinned and compact while scrolling (app/motion/scroll-effects.tsx). */}
+          <div className="top-chrome">
+            {/* Network status on every page, from the shared 5-minute cache; streamed so nothing waits for it. */}
+            <Suspense fallback={<StatusBarView state={{ kind: "loading" }} />}>
+              <StatusBar />
+            </Suspense>
+            {/* Below 1024px: the logo and the day/night toggle (CSS hides it on wider screens, where the rail replaces it). */}
+            <SiteHeader brand={brand} />
+          </div>
           {children}
           <SiteFooter brand={brand} />
         </div>
@@ -84,6 +89,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </Suspense>
         {/* Lands same-site hash links (/#launches) on their target once the page has streamed in. */}
         <HashScroll />
+        {/* Scroll animations: reveal on scroll, the compact header and the board's scroll drift (app/motion). */}
+        <Reveal />
+        <ScrollEffects />
       </body>
     </html>
   );

@@ -36,7 +36,7 @@ describe("scroll to the report", () => {
     const comp = read("app/wallet/[address]/scroll-to-report.tsx");
     expect(comp).toContain('behavior: reduce ? "instant" : "smooth"');
     expect(comp).toContain("(prefers-reduced-motion: reduce)");
-    expect(read("app/globals.css")).toMatch(/\.report-anchor \{\s*scroll-margin-top: 16px;/);
+    expect(read("app/globals.css")).toMatch(/\.report-anchor \{\s*scroll-margin-top: calc\(var\(--chrome-pin\) \+ 16px\);/);
   });
 
   it("the loading state says the wallet is being checked", () => {

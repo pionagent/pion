@@ -31,6 +31,9 @@ import {
   STATE,
   SUMMARY,
 } from "@/lib/ui/strings";
+import { countKindOf, RING_LENGTH, RING_RADIUS, ringOffset } from "@/lib/motion";
+import { SkeletonGhost, useArrival, useArrivalGhost, useScoreArrival } from "../../motion/arrival";
+import CountUp from "../../motion/count-up";
 import type { BehaviorResponse, EarlyBuyersResponse, FundingResponse, Launch, LaunchesResponse, OutcomeResponse, ScoreResponse, WalletResponse } from "./api-types";
 import { CopyValue, dataOf, ErrorBox, Fact, PartialBadge, Section, Skeleton, useApi, type Load } from "./ui";
 
@@ -46,6 +49,8 @@ export default function WalletReport({ address }: { address: string }) {
   const [launches, reloadLaunches] = useApi<LaunchesResponse>(`/api/launches/${address}`);
   const [behavior, reloadBehavior] = useApi<BehaviorResponse>(`/api/creator-behavior/${address}`);
   const checking = [score, wallet, funding, launches, behavior].some((l) => l.state === "loading");
+  // "Checking wallet…" fades out once everything is in, instead of vanishing.
+  const statusGhost = useArrivalGhost(!checking);
 
   return (
     <>
@@ -58,6 +63,11 @@ export default function WalletReport({ address }: { address: string }) {
         <span className="report-status" role="status">
           {checking ? LAYOUT.checking : ""}
         </span>
+        {statusGhost && (
+          <span className="report-status status-ghost" aria-hidden="true">
+            {LAYOUT.checking}
+          </span>
+        )}
       </div>
       <ReportTabs />
       <p className="neutral-note">{NEUTRAL_NOTE}</p>
@@ -186,6 +196,9 @@ function SummarySection({
 }) {
   const s = dataOf(score);
   const b = dataOf(behavior);
+  const scoreGhost = useArrivalGhost(s !== null);
+  const behaviorGhost = useArrivalGhost(b !== null);
+  const behaviorRef = useArrival<HTMLDivElement>(b !== null);
   return (
     <section className="section section-bare" id="summary" aria-labelledby="summary-title">
       <div className="section-head">
@@ -193,7 +206,10 @@ function SummarySection({
       </div>
       <div className="summary-grid">
         <div className="summary-card score-card" aria-busy={score.state === "loading"}>
-          <span className="label">{SUMMARY.walletScore}</span>
+          <span className="label">
+            {SUMMARY.walletScore}
+            {scoreGhost && <SkeletonGhost />}
+          </span>
           {score.state === "error" ? (
             <ErrorBox message={score.message} status={score.status} onRetry={reloadScore} />
           ) : !s ? (
@@ -202,8 +218,11 @@ function SummarySection({
             <ScoreCardBody s={s} />
           )}
         </div>
-        <div className="summary-card" aria-busy={behavior.state === "loading"}>
-          <span className="label">{SUMMARY.launchBehavior}</span>
+        <div className="summary-card" ref={behaviorRef} aria-busy={behavior.state === "loading"}>
+          <span className="label">
+            {SUMMARY.launchBehavior}
+            {behaviorGhost && <SkeletonGhost />}
+          </span>
           {behavior.state === "error" ? (
             <ErrorBox message={behavior.message} status={behavior.status} onRetry={reloadBehavior} />
           ) : !b ? (
@@ -240,8 +259,11 @@ function SummarySection({
 /** The wallet score: ring, band / confidence / flag pills, the reason, and one bar per scored factor. */
 function ScoreCardBody({ s }: { s: ScoreResponse }) {
   const scored = s.factors.filter((f) => f.maxPoints > 0);
+  // When the score arrives (once the card is in view): the ring fills and the number counts, the bars grow and
+  // their points count, then the pills pop in (app/motion/arrival.tsx).
+  const layoutRef = useScoreArrival<HTMLDivElement>(s.totalScore);
   return (
-    <div className="score-layout">
+    <div className="score-layout" ref={layoutRef}>
       <div className="score-main">
         <ScoreRing score={s.totalScore} />
         <div className="score-pills">
@@ -266,7 +288,7 @@ function ScoreCardBody({ s }: { s: ScoreResponse }) {
               <div className="score-bar-head">
                 <span>{f.label}</span>
                 <span className="mono">
-                  {formatPoints(f.points)} / {formatPoints(f.maxPoints)}
+                  <CountUp value={f.points} final={formatPoints(f.points)} kind={countKindOf(formatPoints(f.points))} /> / {formatPoints(f.maxPoints)}
                 </span>
               </div>
               <div className="bar" role="img" aria-label={`${f.label}: ${formatPoints(f.points)} of ${formatPoints(f.maxPoints)} points`}>
@@ -280,12 +302,8 @@ function ScoreCardBody({ s }: { s: ScoreResponse }) {
   );
 }
 
-const RING_RADIUS = 86;
-const RING_LENGTH = 2 * Math.PI * RING_RADIUS;
-
-/** The score out of 100 as a ring. The fill animates from empty on load (not under reduced motion). */
+/** The score out of 100 as a ring. The fill animates from empty when the score arrives (not under reduced motion). */
 function ScoreRing({ score }: { score: number }) {
-  const share = Math.max(0, Math.min(100, score)) / 100;
   return (
     <div className="ring-wrap">
       <svg className="ring" viewBox="0 0 200 200" width="200" height="200" aria-hidden="true">
@@ -296,11 +314,13 @@ function ScoreRing({ score }: { score: number }) {
           cy="100"
           r={RING_RADIUS}
           transform="rotate(-90 100 100)"
-          style={{ strokeDasharray: RING_LENGTH, strokeDashoffset: RING_LENGTH * (1 - share), ["--ring-length" as string]: RING_LENGTH }}
+          style={{ strokeDasharray: RING_LENGTH, strokeDashoffset: ringOffset(score), ["--ring-length" as string]: RING_LENGTH }}
         />
       </svg>
       <p className="ring-center">
-        <span className="ring-number">{score}</span>
+        <span className="ring-number">
+          <CountUp value={score} final={String(score)} />
+        </span>
         <span className="ring-of">{SUMMARY.outOf}</span>
       </p>
     </div>
@@ -890,6 +910,10 @@ function LimitsSection({
 }) {
   const s = dataOf(score);
   const b = dataOf(behavior);
+  // Its lists fill in as each route answers; once all are in, it comes in as a whole if it is still off screen
+  // (on screen, parts of it were already shown, so it is left alone).
+  const allIn = [score, wallet, funding, launches, behavior].every((l) => l.state !== "loading");
+  const ref = useArrival<HTMLElement>(allIn, { whenInView: false });
   const blocks: { title: string; load: Load<unknown>; items: string[] | null }[] = [
     { title: SECTION.summary + " and " + SECTION.breakdown.toLowerCase(), load: score, items: s?.limitations ?? null },
     { title: SECTION.facts, load: wallet, items: dataOf(wallet)?.limitations ?? null },
@@ -898,7 +922,7 @@ function LimitsSection({
     { title: SECTION.behavior, load: behavior, items: b?.limitations ?? null },
   ];
   return (
-    <section className="section limits" id="limits" aria-labelledby="limits-title">
+    <section ref={ref} className="section limits" id="limits" aria-labelledby="limits-title">
       <div className="section-head">
         <h2 id="limits-title">{SECTION.limits}</h2>
       </div>
