@@ -151,9 +151,9 @@ export function LatestLaunchesView({ launches, nowMs }: { launches: CacheRead<Re
           {rows.map((r) => (
             <tr key={r.txHash}>
               <td data-label="Token">
-                <span className="addr mono" title={r.token}>
+                <Link href={`/token/${r.token}`} className="addr mono" title={r.token} aria-label={`Token report for ${r.token}`}>
                   {shortAddress(r.token)}
-                </span>
+                </Link>
                 <CopyButton value={r.token} label="Copy token address" />
               </td>
               <td data-label="Creator">

@@ -15,7 +15,7 @@ export default function Home() {
           <ul>
             {HOME.examples.map((e) => (
               <li key={e.address}>
-                <Link href={`/wallet/${e.address}`}>{e.address}</Link>
+                <Link href={`/${e.kind}/${e.address}`}>{e.address}</Link>
                 <span> · {e.note}</span>
               </li>
             ))}

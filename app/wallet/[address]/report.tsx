@@ -139,15 +139,15 @@ const TABS: [id: string, title: string][] = [
  * The section links as a tab bar. Every section stays on the page (nothing is hidden); a tab jumps to its
  * section, and the active tab follows scrolling.
  */
-function ReportTabs() {
-  const [active, setActive] = useState(TABS[0][0]);
+export function ReportTabs({ tabs = TABS }: { tabs?: [id: string, title: string][] }) {
+  const [active, setActive] = useState(tabs[0][0]);
   useEffect(() => {
     let frame = 0;
     const onScroll = () => {
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(() => {
-        let current = TABS[0][0];
-        for (const [id] of TABS) {
+        let current = tabs[0][0];
+        for (const [id] of tabs) {
           const el = document.getElementById(id);
           if (el && el.getBoundingClientRect().top <= 160) current = id;
         }
@@ -159,10 +159,10 @@ function ReportTabs() {
       cancelAnimationFrame(frame);
       window.removeEventListener("scroll", onScroll);
     };
-  }, []);
+  }, [tabs]);
   return (
     <nav className="tabs" aria-label={LAYOUT.tabsLabel}>
-      {TABS.map(([id, title]) => (
+      {tabs.map(([id, title]) => (
         <a key={id} href={`#${id}`} className={active === id ? "tab active" : "tab"} aria-current={active === id ? "location" : undefined} onClick={() => setActive(id)}>
           {title}
         </a>
@@ -527,7 +527,10 @@ function LaunchDetails({ x }: { x: Launch }) {
     <div className="launch-body">
       <dl className="facts">
         <Fact label="Token">
-          <CopyValue value={x.token} label="token address" />
+          <CopyValue value={x.token} label="token address" />{" "}
+          <Link href={`/token/${x.token}`} className="small">
+            Token report
+          </Link>
         </Fact>
         <Fact label="Launch transaction">
           <CopyValue value={x.txHash} label="transaction hash" />

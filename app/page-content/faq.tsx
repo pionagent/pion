@@ -84,6 +84,29 @@ const GROUPS: { title: string; items: { q: string; a: ReactNode }[] }[] = [
     ],
   },
   {
+    title: "Tokens",
+    items: [
+      {
+        q: "What does a token report show?",
+        a: (
+          <>
+            For a token launched on {pads}: its basic facts and creator, its transfers and distinct addresses over time, and its largest holders, with
+            the share of the supply outside the pool held by the 10 largest and of the total supply. When almost all of the supply is still in the
+            pool, it says how much is outside it instead. See <Link href="/docs#docs-token">Docs</Link> for details.
+          </>
+        ),
+      },
+      {
+        q: "Does a token report show a price or a rating?",
+        a: "No. It lists facts rebuilt from the token's transfers. It shows no price and is not an assessment of the token.",
+      },
+      {
+        q: "Why is a token report marked partial?",
+        a: "A token with many transfers is read in steps, so the figures run up to a block that the report names; checking again continues from there. A report is also partial when the balances read from the token contract do not match the rebuilt ones. The concentration figure is shown only for a complete report.",
+      },
+    ],
+  },
+  {
     title: "Data and privacy",
     items: [
       {

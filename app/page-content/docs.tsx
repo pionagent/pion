@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ELYSIUM_CHAIN_ID } from "@/lib/chain";
+import { OUTSIDE_POOL_MIN_PCT_OF_SUPPLY } from "@/lib/tools/token-check-parse";
 import { LAUNCH_BEHAVIOR_CONFIG as LB, SCORING_CONFIG as SC } from "@/lib/scoring/config";
 import { LAUNCHPADS, LAUNCHPADS_NOT_CHECKED } from "@/lib/tools/launchpads";
 import { StaticPage } from "../static-page";
@@ -20,6 +21,7 @@ export const DOCS_TOC = [
   { id: "docs-factors", title: "Score factors" },
   { id: "docs-funding", title: "Funding" },
   { id: "docs-launches", title: "Launches" },
+  { id: "docs-token", title: "Checking a token" },
   { id: "docs-behavior", title: "Launch behavior" },
   { id: "docs-limits", title: "Limitations and missing signals" },
   { id: "docs-sources", title: "Data sources" },
@@ -119,6 +121,40 @@ export default function DocsContent() {
           The tokens the wallet launched on the launchpads Pion checks ({CHECKED_PADS}). For each launch: when it happened, how much of the supply the
           creator bought in the launch transaction, what the creator did with it later, the holders, the first buyers and their links to the creator, and
           what happened to the price after the launch. Launches on {list(LAUNCHPADS_NOT_CHECKED)} are not checked yet.
+        </p>
+      </CollapsibleSection>
+
+      <CollapsibleSection id="docs-token" title={title("docs-token")}>
+        <p>
+          Enter a token address in the search box (it takes a wallet or a token), or open <Link href="/token">Check a token</Link>. Pion checks whether
+          the address is a contract and whether its first transfer is a launch on {CHECKED_PADS}; if not, it says so and links to the wallet report for
+          that address.
+        </p>
+        <ul>
+          <li>
+            <strong>Token facts:</strong> name, symbol, decimals, total supply, launch time and block, the launch transaction and the creator, with a
+            link to the creator&apos;s wallet report.
+          </li>
+          <li>
+            <strong>Transfer activity:</strong> the number of transfers and of distinct addresses that sent or received the token, by hour for the
+            first 72 hours after the launch and by day.
+          </li>
+          <li>
+            <strong>Holders:</strong> the largest balances with their share of the supply, the number of addresses with a non-zero balance, and how
+            much of the supply outside the pool the 10 largest holders hold, together with their share of the total supply. The Uniswap v4 pool, the
+            Montra launcher, Uniswap routers and the zero and burn addresses are labelled and left out of these figures. When less than {OUTSIDE_POOL_MIN_PCT_OF_SUPPLY}% of the
+            supply is outside the pool, the report says how much is outside it instead of a top-10 share, because a share of a very small amount
+            says little.
+          </li>
+        </ul>
+        <p>
+          Balances are rebuilt from every transfer since the launch and then checked against the balances the token contract reports at the same
+          block. A token with many transfers is read in steps: the report is then marked <em>partial</em>, says which block the figures run up to,
+          and leaves out the concentration figure until every transfer is read. The same applies when the check does not match.
+        </p>
+        <p>
+          A token report shows no price and is not an assessment of the token. An address is not a person: one person can use many addresses, and
+          one address can hold for many people.
         </p>
       </CollapsibleSection>
 

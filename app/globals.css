@@ -1186,6 +1186,84 @@ th {
   font-size: 14px;
 }
 
+/* ---------- Token report (/token/<address>) ---------- */
+
+.token-name {
+  margin-bottom: 12px;
+  font-size: 18px;
+  font-weight: 650;
+}
+
+.token-headline {
+  font-size: 17px;
+}
+
+.token-headline-context {
+  margin-top: 4px;
+  color: var(--muted);
+}
+
+.token-table {
+  width: 100%;
+  margin-top: 12px;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.token-table th {
+  padding: 8px;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+}
+
+.token-table tbody tr + tr td {
+  border-top: 1px solid var(--line);
+}
+
+.token-table .addr {
+  margin-right: 8px;
+}
+
+.token-bar-cell {
+  width: 30%;
+  min-width: 80px;
+}
+
+.token-label {
+  margin-left: 4px;
+  white-space: nowrap;
+}
+
+.token-labelled td {
+  color: var(--muted);
+}
+
+.token-notice p {
+  font-size: 16px;
+}
+
+@media (max-width: 699px) {
+  .token-table tbody tr + tr td {
+    border-top: 0;
+  }
+
+  .token-bar-cell {
+    width: auto;
+  }
+
+  .token-label {
+    display: flex;
+    width: fit-content;
+    max-width: 100%;
+    margin: 6px 0 0;
+    border-radius: 10px;
+    white-space: normal;
+  }
+}
+
 /* ---------- Method, sign-in and not-found pages ---------- */
 
 .page-head {

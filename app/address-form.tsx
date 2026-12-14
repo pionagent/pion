@@ -3,6 +3,7 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { isValidAddressInput, normalizeAddress } from "@/lib/ui/format";
+import { reportPath } from "@/lib/tools/token-check-parse";
 import { HOME } from "@/lib/ui/strings";
 import { Icon } from "./explorer/icons";
 
@@ -23,6 +24,7 @@ export default function AddressForm() {
   const fromUrl = params.get("invalid") === "1";
   const [value, setValue] = useState("");
   const [error, setError] = useState<string | null>(fromUrl ? HOME.invalidFromUrl : null);
+  const [resolving, setResolving] = useState(false);
   const inputId = useId();
   const messageId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -37,14 +39,28 @@ export default function AddressForm() {
     return () => document.removeEventListener("keydown", onKey);
   }, []);
 
-  function onSubmit(e: FormEvent<HTMLFormElement>) {
+  // Wallet or token: one cheap lookup on the server (see lib/tools/address-kind.ts); on any failure, the wallet
+  // report, as before.
+  async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (resolving) return;
     if (!isValidAddressInput(value)) {
       setError(HOME.invalidInput);
       return;
     }
     setError(null);
-    router.push(`/wallet/${normalizeAddress(value)}`);
+    const address = normalizeAddress(value);
+    setResolving(true);
+    let kind: string | null = null;
+    try {
+      const res = await fetch(`/api/address-kind/${address}`, { cache: "no-store", headers: { accept: "application/json" } });
+      const body = (await res.json()) as { ok?: boolean; kind?: string };
+      kind = body.ok ? (body.kind ?? null) : null;
+    } catch {
+      kind = null;
+    }
+    setResolving(false);
+    router.push(reportPath(kind, address));
   }
 
   return (
@@ -72,7 +88,7 @@ export default function AddressForm() {
           /
         </kbd>
         <button type="submit" className="btn">
-          {HOME.submit}
+          {resolving ? HOME.resolving : HOME.submit}
         </button>
       </div>
       <p id={messageId} className="form-message" role="alert" aria-live="polite">

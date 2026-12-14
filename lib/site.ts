@@ -38,6 +38,7 @@ export type NavLink = { href: string; label: string };
 
 export const NAV = {
   check: { href: "/", label: "Check a wallet" },
+  checkToken: { href: "/token", label: "Check a token" },
   launches: { href: "/#launches", label: "Latest launches" },
   docs: { href: "/docs", label: "Docs" },
   method: { href: "/method", label: "Method" },
@@ -52,7 +53,7 @@ export const NAV = {
 
 /** The footer's link columns. The desktop rail and the mobile bottom bar group the same links their own way (lib/rail.ts). */
 export const LINK_GROUPS: { title: string; links: NavLink[] }[] = [
-  { title: "Product", links: [NAV.check, NAV.launches, NAV.docs, NAV.method, NAV.forwardTest] },
+  { title: "Product", links: [NAV.check, NAV.checkToken, NAV.launches, NAV.docs, NAV.method, NAV.forwardTest] },
   { title: "Company", links: [NAV.about, NAV.litepaper, NAV.faq, NAV.privacy, NAV.terms, NAV.disclaimer] },
 ];
 

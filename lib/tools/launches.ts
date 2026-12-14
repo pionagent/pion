@@ -63,7 +63,7 @@ export class LaunchDataError extends Error {
   }
 }
 
-type TokenMeta = { name: string | null; symbol: string | null; decimals: number };
+export type TokenMeta = { name: string | null; symbol: string | null; decimals: number };
 type CacheEntry = LaunchRecord | NotALaunch;
 
 const isTxHash = (k: string) => /^0x[0-9a-f]{64}$/.test(k);
@@ -302,6 +302,17 @@ export async function loadLaunchRecord(ctx: { calls: number }, txHash: string): 
   receiptStore.set(hash, entry);
   await receiptStore.flush();
   return entry;
+}
+
+/** Token name, symbol and decimals from the metadata cache only (no call); null when unknown. */
+export function cachedTokenMeta(token: Address): TokenMeta | null {
+  return metaStore.get(token) ?? null;
+}
+
+/** Saves a standard token's name, symbol and decimals (they never change) to the metadata cache. */
+export async function saveTokenMeta(token: Address, meta: TokenMeta): Promise<void> {
+  metaStore.set(token, meta);
+  await metaStore.flush();
 }
 
 /** Token decimals from the metadata cache only (no call); null when unknown. */

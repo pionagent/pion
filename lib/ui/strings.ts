@@ -11,17 +11,54 @@ export const SITE = {
 export const NEUTRAL_NOTE = "Unusual means rare compared with ordinary launches. It is not a judgment of intent and not financial advice.";
 
 export const HOME = {
-  inputLabel: "Wallet address",
-  inputPlaceholder: "Search by wallet address (0x…)",
-  submit: "Check wallet",
-  invalidInput: "Enter a wallet address: 0x followed by 40 hexadecimal characters (0-9, a-f).",
+  inputLabel: "Wallet or token address",
+  inputPlaceholder: "Search by wallet or token address (0x…)",
+  submit: "Check",
+  /** Shown on the button while the search box finds out whether the address is a wallet or a token. */
+  resolving: "Checking…",
+  invalidInput: "Enter a wallet or token address: 0x followed by 40 hexadecimal characters (0-9, a-f).",
   invalidFromUrl: "That is not a valid wallet address, so there is no report for it. An address is 0x followed by 40 hexadecimal characters.",
   examplesTitle: "Examples",
   examples: [
-    { address: "0xab2f7579a94275e6d6904c6db83aecc1fa4e4557", note: "a wallet with many small launches" },
-    { address: "0x63abdbeaa0601300d04879f9df3c741f587d72ae", note: "a launch made through an EIP-7702 wallet" },
-  ],
+    { kind: "wallet", address: "0xab2f7579a94275e6d6904c6db83aecc1fa4e4557", note: "a wallet with many small launches" },
+    { kind: "wallet", address: "0x63abdbeaa0601300d04879f9df3c741f587d72ae", note: "a launch made through an EIP-7702 wallet" },
+    { kind: "token", address: "0xac5c54ee8a213f5ca167a095e350d1424238e122", note: "a token launched on Montra" },
+  ] as const,
   methodLink: "How Pion works",
+};
+
+/** The token report (/token/<address>). Facts only: no price, no assessment. */
+export const TOKEN = {
+  reportTitle: "Token report",
+  checkAnother: "Check another address",
+  openWalletReport: "Open the wallet report for this address",
+  note: "Listing facts about a token is not a judgment of it. No price is shown.",
+  unnamed: "Token without a name",
+  creatorReport: "Creator's wallet report",
+  walletReport: "Wallet report",
+  sections: { facts: "Token facts", activity: "Transfer activity", holders: "Holders", limits: "Limitations" },
+  soFar: "(so far: not every transfer is read yet)",
+  byHour: "Transfers and distinct addresses by hour",
+  byDay: "Transfers and distinct addresses by day",
+  byHourNote: "By UTC hour, newest first. Distinct addresses: addresses that sent or received the token in that hour, the pool included.",
+  byDayNote: "By UTC day, newest first. Distinct addresses: addresses that sent or received the token that day, the pool included.",
+  latestRows: (n: number) => `Only the latest ${n} rows are shown.`,
+  noHeadline: "The concentration figure is shown once every transfer is read and the balances are confirmed.",
+  topNHeadline: (n: number, pct: string) => `Top ${n} holders hold ${pct} of the supply outside the pool.`,
+  topNOfTotal: (pct: string) => `That is ${pct} of the total supply.`,
+  inPoolAlmostAll: (pct: string) => `Almost all of the supply (${pct}) is still in the pool.`,
+  inPoolWithLabelled: (pct: string) => `Almost all of the supply is in the pool and the labelled addresses; the pool holds ${pct}.`,
+  inPoolUnknown: "Almost all of the supply is in the pool and the labelled addresses.",
+  outsideAmount: (amount: string, pct: string | null, across: string) =>
+    `Outside the pool: ${amount} tokens${pct === null ? "" : ` (${pct} of supply)`} across ${across}.`,
+  nothingOutside: "Nothing is held outside the pool and the labelled addresses.",
+  holdersCaption: "Largest balances, labelled addresses included",
+  checkAgrees: (n: number, block: number) => `Cross-check: ${n} balances and the total supply read from the token contract at block ${block.toLocaleString("en-US")} match the balances rebuilt from transfers.`,
+  checkDiffers: (block: number) => `Cross-check: the balances read from the token contract at block ${block.toLocaleString("en-US")} do not match the rebuilt balances, so the figures are marked partial.`,
+  checkNotDone: "Cross-check: the token contract could not be read, so the balances are not confirmed.",
+  labelsNote: "Labelled addresses (pool, launcher, routers, zero and burn addresses) are listed but not counted as holders.",
+  coverage: (n: number, block: number) => `${n.toLocaleString("en-US")} transfers applied, up to block ${block.toLocaleString("en-US")}.`,
+  fromCache: "Earlier transfers came from the cache; only new ones were read.",
 };
 
 export const SECTION = {
@@ -68,6 +105,14 @@ export const LOGIN = {
 };
 
 /** The hero at the top of the home page and the report page. */
+/** The hero on the token pages: same layout and search box, token wording. */
+export const TOKEN_HERO = {
+  label: "Token report",
+  titleLead: "Check a Montra token:",
+  titleAccent: "its holders and activity.",
+  body: "Basic facts, the largest holders and the transfer activity of a token launched on Montra, rebuilt from its transfers. No price, and not an assessment.",
+};
+
 export const HERO = {
   label: "Wallet report",
   titleLead: "Check an Elysium wallet:",
@@ -91,6 +136,7 @@ export const LAYOUT = {
   /** Short tab label for the "Limitations and missing signals" section (the heading keeps the full text). */
   tabLimits: "Limitations",
   checking: "Checking wallet…",
+  checkingToken: "Checking token…",
 };
 
 export const SUMMARY = {

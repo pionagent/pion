@@ -14,7 +14,7 @@ const B = HOME.examples[1].address;
 describe("rail groups", () => {
   it("five groups, in order, with exactly these links", () => {
     expect(RAIL_GROUPS.map((g) => [g.title, groupLinks(g).map((l) => `${l.label} ${l.href}`)])).toEqual([
-      ["Check", ["Check a wallet /", "0xab2f…4557 /wallet/" + A, "0x63ab…72ae /wallet/" + B]],
+      ["Check", ["Check a wallet /", "Check a token /token", "0xab2f…4557 /wallet/" + A, "0x63ab…72ae /wallet/" + B]],
       ["Launches", ["Latest launches /#launches"]],
       ["Learn", ["Docs /docs", "Method /method", "FAQ /faq"]],
       ["Research", ["Litepaper /litepaper", "Forward test /forward-test"]],

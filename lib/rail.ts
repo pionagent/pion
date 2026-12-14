@@ -24,8 +24,11 @@ export const RAIL_GROUPS: readonly RailGroup[] = [
   {
     id: "check",
     title: "Check",
-    links: [NAV.check],
-    sub: { title: "Example wallets", links: HOME.examples.map((e) => ({ href: `/wallet/${e.address}`, label: shortAddress(e.address) })) },
+    links: [NAV.check, NAV.checkToken],
+    sub: {
+      title: "Example wallets",
+      links: HOME.examples.filter((e) => e.kind === "wallet").map((e) => ({ href: `/wallet/${e.address}`, label: shortAddress(e.address) })),
+    },
   },
   { id: "launches", title: "Launches", links: [NAV.launches] },
   { id: "learn", title: "Learn", links: [NAV.docs, NAV.method, NAV.faq] },
@@ -53,14 +56,14 @@ export function isRailLinkCurrent(href: string, pathname: string, hash: string):
 
 /**
  * The rail item shown as active: "home" on the home page with no hash, "launches" on /#launches, "check" on a
- * wallet report, otherwise the group holding the current page; null when none does.
+ * wallet or token report, otherwise the group holding the current page; null when none does.
  */
 export function activeRailItem(pathname: string, hash: string): "home" | RailGroupId | null {
   if (pathname === "/") {
     if (hash === "" || hash === "#") return "home";
     return hash === "#launches" ? "launches" : null;
   }
-  if (pathname.startsWith("/wallet/")) return "check";
+  if (pathname.startsWith("/wallet/") || pathname === "/token" || pathname.startsWith("/token/")) return "check";
   const g = RAIL_GROUPS.find((grp) => groupLinks(grp).some((l) => !l.href.includes("#") && l.href !== "/" && isRailLinkCurrent(l.href, pathname, hash)));
   return g?.id ?? null;
 }
