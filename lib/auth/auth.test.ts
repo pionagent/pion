@@ -1,8 +1,8 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { decideAccess, gateMode, isPublicPath, MIN_SECRET_LENGTH, safeNextPath, type GateMode } from "@/lib/auth/gate";
+import { decideAccess, gateMode, isPublicPath, isWebhookRequest, MIN_SECRET_LENGTH, safeNextPath, WEBHOOK_PATH, type GateMode } from "@/lib/auth/gate";
 import { passwordMatches, SESSION_COOKIE, SESSION_TTL_SECONDS, signSession, verifySession } from "@/lib/auth/session";
 import { BLOCK_MS, clientIp, LoginThrottle, loginThrottle, MAX_FAILURES } from "@/lib/auth/throttle";
 
@@ -288,5 +288,102 @@ describe("wording of the new pages and routes", () => {
     for (const f of files) {
       expect(readFileSync(path.join(process.cwd(), f), "utf8").match(FORBIDDEN)?.[0], f).toBeUndefined();
     }
+  });
+});
+
+// The Telegram webhook is the only gate exception besides the login page: one exact path, POST only.
+describe("Telegram webhook and the gate", () => {
+  const MODES: [string, GateMode][] = [
+    ["on", { kind: "on", password: PASSWORD, secret: SECRET }],
+    ["closed", { kind: "closed" }],
+  ];
+  const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
+
+  /** Every API route in the app, with [params] filled in. */
+  function apiPaths(): string[] {
+    const out: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const p = path.join(dir, name);
+        if (statSync(p).isDirectory()) walk(p);
+        else if (name === "route.ts") {
+          const rel = path.relative(path.join(process.cwd(), "app"), dir).split(path.sep).join("/");
+          out.push("/" + rel.replace(/\[[^\]]+\]/g, "0xab2f7579a94275e6d6904c6db83aecc1fa4e4557"));
+        }
+      }
+    };
+    walk(path.join(process.cwd(), "app", "api"));
+    return out;
+  }
+
+  it("lets only POST to the exact webhook path through without a session", () => {
+    for (const [, mode] of MODES) {
+      expect(decideAccess(WEBHOOK_PATH, mode, false, "POST")).toEqual({ action: "allow" });
+      for (const m of METHODS.filter((x) => x !== "POST")) expect(decideAccess(WEBHOOK_PATH, mode, false, m), m).toEqual({ action: "unauthorized" });
+    }
+    expect(isWebhookRequest("/api/telegram/webhook", "POST")).toBe(true);
+    for (const near of ["/api/telegram", "/api/telegram/", "/api/telegram/webhook/", "/api/telegram/webhookx", "/api/telegram/webhook/x", "/API/telegram/webhook", "/api/Telegram/webhook", "/api/telegram//webhook", "/api/telegram/webhook%2F", "/x/api/telegram/webhook"]) {
+      expect(isWebhookRequest(near, "POST"), near).toBe(false);
+      for (const [, mode] of MODES) expect(decideAccess(near, mode, false, "POST"), near).not.toEqual({ action: "allow" });
+    }
+    expect(isWebhookRequest(WEBHOOK_PATH, "post")).toBe(false);
+  });
+
+  it("every other API route still needs a session, for every method", () => {
+    const paths = apiPaths();
+    expect(paths).toContain(WEBHOOK_PATH);
+    expect(paths.length).toBeGreaterThan(10);
+    for (const p of paths) {
+      if (p === "/api/login" || p === "/api/logout") continue; // the sign-in routes, public by design
+      for (const [name, mode] of MODES) {
+        for (const m of METHODS) {
+          if (p === WEBHOOK_PATH && m === "POST") continue;
+          expect(decideAccess(p, mode, false, m), `${name} ${m} ${p}`).toEqual({ action: "unauthorized" });
+        }
+      }
+    }
+  });
+
+  it("the real proxy: webhook POST passes, GET and any other path answer 401", async () => {
+    vi.unstubAllEnvs();
+    vi.stubEnv("VERCEL", "");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("PION_ACCESS_PASSWORD", PASSWORD);
+    vi.stubEnv("PION_SESSION_SECRET", SECRET);
+    try {
+      const { proxy } = await import("@/proxy");
+      const call = (pathname: string, method: string) => proxy(new NextRequest(`https://pion.test${pathname}`, { method }));
+      const pass = await call(WEBHOOK_PATH, "POST");
+      expect(pass.status).toBe(200);
+      expect(pass.headers.get("x-middleware-next")).toBe("1");
+      expect((await call(WEBHOOK_PATH, "GET")).status).toBe(401);
+      expect((await call("/api/telegram/webhook/", "POST")).status).toBe(401);
+      expect((await call("/api/wallet/0xab2f7579a94275e6d6904c6db83aecc1fa4e4557", "POST")).status).toBe(401);
+      expect((await call("/api/token/0xab2f7579a94275e6d6904c6db83aecc1fa4e4557", "GET")).status).toBe(401);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("the webhook is not linked anywhere and not indexed", async () => {
+    // Only the route itself, the gate and the bot's own files name the path: no page, link or other route.
+    const allowed = new Set(["app/api/telegram/webhook/route.ts", "lib/auth/gate.ts"]);
+    const hits: string[] = [];
+    const walk = (dir: string) => {
+      for (const name of readdirSync(dir)) {
+        const p = path.join(dir, name);
+        if (statSync(p).isDirectory()) walk(p);
+        else if (/\.(ts|tsx|css|md|txt)$/.test(name)) {
+          const rel = path.relative(process.cwd(), p).split(path.sep).join("/");
+          // Tests are not served; the bot's own files may name it.
+          if (rel.startsWith("lib/bot/") || rel.endsWith(".test.ts") || allowed.has(rel)) continue;
+          if (readFileSync(p, "utf8").includes("/api/telegram")) hits.push(rel);
+        }
+      }
+    };
+    for (const d of ["app", "lib", "public"]) walk(path.join(process.cwd(), d));
+    expect(hits).toEqual([]);
+    const robots = (await import("@/app/robots")).default();
+    expect(robots.rules).toEqual({ userAgent: "*", disallow: "/" });
   });
 });

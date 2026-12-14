@@ -73,13 +73,16 @@ the uppercase drive path, which avoids a test-runner startup error in VS Code te
 
 ## Telegram bot
 
-The bot runs only on your own computer. It is not part of the Vercel deployment: no page or API route imports
-it, so `next build` never bundles it (a test checks this).
-
 A private Telegram bot that replies to a wallet address with a short report (score, launch behavior, first
-funder, Montra launches, observations, limitations). It runs on your computer with long polling, so no
-server or webhook is needed, and it reuses the same code and `.cache/` as the web app (no AI calls,
-read-only).
+funder, Montra launches, observations, limitations). It reuses the same code and cache as the web app (no AI
+calls, read-only). It runs in one of two ways, with the same message handling:
+
+- **Local polling** on your own computer, for development (below).
+- **A webhook on the hosted site**: Telegram sends messages to `POST /api/telegram/webhook`, guarded by a
+  secret header. Setup, the switch between the two modes and the known limits are in
+  [docs/telegram-bot.md](docs/telegram-bot.md). Only that route imports the bot code (a test checks this).
+
+Local polling:
 
 1. Create a bot with @BotFather and put its token in `.env.local` as `TELEGRAM_BOT_TOKEN`.
 2. Put your numeric Telegram user ID in `TELEGRAM_ALLOWED_USER_IDS` (comma-separated for several people).
@@ -89,11 +92,12 @@ read-only).
 4. Start it with `npm.cmd run bot` (Windows) or `npm run bot`, and stop it with Ctrl+C.
 
 In Telegram, send `/help`, `/check 0x...` or just a wallet address. The bot needs Node.js 22.18 or newer
-(it runs the TypeScript sources directly). Only one copy of the bot can poll at a time.
+(it runs the TypeScript sources directly). Only one copy of the bot can poll at a time. While a webhook is set,
+Telegram refuses polling: remove it first with `npm.cmd run telegram:webhook -- delete`.
 
 ## Forward test
 
-Like the bot, the forward test runs only on your own computer and is not part of the Vercel deployment.
+The forward test runs only on your own computer and is not part of the Vercel deployment.
 
 Checks, without hindsight, whether the launch-behavior patterns relate to what happens to a token
 afterwards. New launches are recorded as they happen and measured 7 days later. The metrics and thresholds

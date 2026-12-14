@@ -17,7 +17,7 @@ export async function proxy(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   const valid = mode.kind === "on" && token ? await verifySession(mode, token, Date.now()) : false;
-  const decision = decideAccess(pathname, mode, valid);
+  const decision = decideAccess(pathname, mode, valid, request.method);
 
   if (decision.action === "allow") return withSecurityHeaders(NextResponse.next());
 

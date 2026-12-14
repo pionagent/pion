@@ -16,6 +16,8 @@ import { LastUpdated, SubSection } from "./section";
 //   server caches   lib/tools/json-store.ts (folder, never expire) and the lib/tools/* stores
 //   logging         lib/tools/json-store.ts (the only log line the app writes: cache read/write warnings)
 //   referrer        lib/security-headers.ts
+//   Telegram bot    lib/bot/webhook.ts, lib/bot/webhook-bot.ts, lib/bot/bot.ts (allowlist, per-user limit and
+//                   repeat filter in memory only; log lines without message text, IDs or addresses)
 
 const sessionDays = Math.round(SESSION_TTL_SECONDS / 86_400);
 const blockMinutes = Math.round(BLOCK_MS / 60_000);
@@ -30,6 +32,11 @@ export default function PrivacyContent() {
           <li>
             <strong>The wallet addresses you submit.</strong> They are used to read that wallet&apos;s public data. Wallet addresses and everything Pion
             shows about them are public on-chain data that anyone can read.
+          </li>
+          <li>
+            <strong>Messages to the Telegram bot.</strong> If you use Pion&apos;s private Telegram bot, the server receives your message, your
+            Telegram user ID and the chat ID, as Telegram delivers them. The text is read to answer it, and the user ID is used to check that you are
+            allowed to use the bot and to limit how many checks you run per minute.
           </li>
           <li>
             <strong>Standard request data.</strong> Like any website, the server receives your IP address, the page requested, the time and your
@@ -91,8 +98,15 @@ export default function PrivacyContent() {
             counted.
           </li>
           <li>
+            <strong>The Telegram bot&apos;s memory.</strong> The bot keeps, in memory only on the server instance that answered, the times of your
+            recent checks by Telegram user ID (for the per-minute limit) and the numbers of recent messages for 10 minutes (so a message Telegram
+            delivers twice is answered once). Nothing is written to disk, and all of it is gone when the instance restarts. Message text is not kept
+            after the answer.
+          </li>
+          <li>
             <strong>Logs.</strong> Pion itself writes no request logs and no list of addresses checked. The only messages it writes are short warnings
-            when a cache file cannot be read or saved, without addresses. The hosting provider keeps its own standard server logs.
+            when a cache file cannot be read or saved, without addresses, and short status lines from the Telegram bot (a check started, finished or
+            failed, and how long it took), without message text, Telegram IDs or addresses. The hosting provider keeps its own standard server logs.
           </li>
         </ul>
       </SubSection>
@@ -108,6 +122,10 @@ export default function PrivacyContent() {
           </li>
           <li>
             <strong>The hosting provider.</strong> It processes every request to run the site and keeps standard server logs.
+          </li>
+          <li>
+            <strong>Telegram.</strong> If you use the bot, Telegram carries the conversation and sees everything in it, under its own privacy
+            policy.
           </li>
         </ul>
         <p>Nothing is sold or shared for advertising.</p>

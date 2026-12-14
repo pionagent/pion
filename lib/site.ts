@@ -32,7 +32,7 @@ export function socialItems(links: Record<SocialId, string> = SOCIAL_LINKS): { i
 export const CONTACT_EMAIL: string = "";
 
 /** Date shown as "Last updated" on Privacy, Terms and the Litepaper. Change it when their text changes. */
-export const LAST_UPDATED = "13 December 2026";
+export const LAST_UPDATED = "15 December 2026";
 
 export type NavLink = { href: string; label: string };
 

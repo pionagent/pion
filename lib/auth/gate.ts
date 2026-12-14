@@ -47,6 +47,17 @@ export function isPublicPath(pathname: string): boolean {
 
 export const isApiPath = (pathname: string) => pathname === "/api" || pathname.startsWith("/api/");
 
+/**
+ * The Telegram webhook (app/api/telegram/webhook/route.ts): Telegram cannot sign in, so this one exact path,
+ * and only for POST, skips the session check. The route checks Telegram's secret header itself and refuses
+ * everything when TELEGRAM_WEBHOOK_SECRET is not set (fail closed). Every other path and method stays gated.
+ * (Same value as TELEGRAM_WEBHOOK_PATH in lib/bot/webhook-logic.ts; a test keeps them equal.)
+ */
+export const WEBHOOK_PATH = "/api/telegram/webhook";
+export function isWebhookRequest(pathname: string, method: string): boolean {
+  return pathname === WEBHOOK_PATH && method === "POST";
+}
+
 export type AccessDecision =
   | { action: "allow" }
   /** Pages: send the browser to /login. */
@@ -54,8 +65,8 @@ export type AccessDecision =
   /** API routes: 401 with a short JSON message. */
   | { action: "unauthorized" };
 
-export function decideAccess(pathname: string, mode: GateMode, hasValidSession: boolean): AccessDecision {
-  if (isPublicPath(pathname) || mode.kind === "open") return { action: "allow" };
+export function decideAccess(pathname: string, mode: GateMode, hasValidSession: boolean, method = "GET"): AccessDecision {
+  if (isPublicPath(pathname) || mode.kind === "open" || isWebhookRequest(pathname, method)) return { action: "allow" };
   if (mode.kind === "on" && hasValidSession) return { action: "allow" };
   if (isApiPath(pathname)) return { action: "unauthorized" };
   return { action: "login", error: mode.kind === "closed" ? "config" : null };

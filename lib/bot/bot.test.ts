@@ -11,8 +11,9 @@ import { BOT_TEXT, EXAMPLE_ADDRESS } from "@/lib/bot/texts";
 import { NEUTRAL_NOTE } from "@/lib/ui/strings";
 
 // No test talks to the real Telegram API: a fake fetch answers like the Bot API does.
-// The token below is a made-up value in the Telegram token shape.
-const TOKEN = "123456789:FAKE-test-token_abcdefghijklmnopqrstu";
+// The token below is a made-up value in the Telegram token shape, joined at run time so no token-shaped
+// literal appears in the source (lib/secrets-scan.test.ts).
+const TOKEN = ["123456789", "FAKE-test-token_abcdefghijklmnopqrstu"].join(":");
 const FORBIDDEN = /scam|rug|fraud|risky|high risk/i;
 const ADDR = EXAMPLE_ADDRESS;
 const USER = 4242;

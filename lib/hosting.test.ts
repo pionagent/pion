@@ -112,7 +112,8 @@ describe("hosted time limit", () => {
 
 describe("hosting boundary", () => {
   // Follows every import from the files Next.js builds (app/, proxy.ts, next.config.ts) and checks that the
-  // Telegram bot, the forward test and the scripts are never reached, so `next build` never bundles them.
+  // forward test and the scripts are never reached, so `next build` never bundles them. The Telegram bot is
+  // reached only through its webhook route (app/api/telegram/webhook/route.ts), never from a page or another route.
   function resolveImport(from: string, spec: string): string | null {
     let base: string;
     if (spec.startsWith("@/")) base = path.join(root, spec.slice(2));
@@ -145,7 +146,34 @@ describe("hosting boundary", () => {
     expect(config).toContain('"next-server":');
   });
 
-  it("app code never imports lib/bot, lib/forward or scripts/", () => {
+  function reachedFrom(entries: string[]): string[] {
+    const seen = new Set<string>();
+    const queue = [...entries];
+    while (queue.length) {
+      const file = queue.pop()!;
+      if (seen.has(file)) continue;
+      seen.add(file);
+      const text = readFileSync(file, "utf8");
+      for (const m of text.matchAll(/(?:from\s+|import\s*\(\s*|import\s+)["']([^"']+)["']/g)) {
+        const target = resolveImport(file, m[1]);
+        if (target) queue.push(target);
+      }
+    }
+    return [...seen].map((f) => path.relative(root, f).split(path.sep).join("/"));
+  }
+
+  it("only the webhook route reaches lib/bot; nothing reaches lib/forward or scripts/", () => {
+    const webhook = path.join(root, "app/api/telegram/webhook/route.ts");
+    const others = entryFiles().filter((f) => f !== webhook);
+    const fromOthers = reachedFrom(others);
+    expect(fromOthers.filter((f) => f.startsWith("lib/bot/"))).toEqual([]);
+    const fromAll = reachedFrom(entryFiles());
+    expect(fromAll.filter((f) => f.startsWith("lib/forward/") || f.startsWith("scripts/"))).toEqual([]);
+    expect(fromAll).toContain("lib/bot/webhook.ts");
+    expect(fromAll.filter((f) => f.endsWith(".test.ts"))).toEqual([]);
+  });
+
+  it("app code never imports lib/forward or scripts/ (full import graph)", () => {
     const seen = new Set<string>();
     const queue = entryFiles();
     while (queue.length) {
@@ -161,7 +189,7 @@ describe("hosting boundary", () => {
     const rel = [...seen].map((f) => path.relative(root, f).split(path.sep).join("/"));
     expect(rel.length).toBeGreaterThan(30);
     expect(rel).toContain("lib/tools/json-store.ts");
-    const reached = rel.filter((f) => f.startsWith("lib/bot/") || f.startsWith("lib/forward/") || f.startsWith("scripts/"));
+    const reached = rel.filter((f) => f.startsWith("lib/forward/") || f.startsWith("scripts/"));
     expect(reached).toEqual([]);
   });
 });

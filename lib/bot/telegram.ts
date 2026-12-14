@@ -1,8 +1,9 @@
 import { redactSecrets, safeErrorText } from "@/lib/bot/safe-error";
 
-// Minimal Telegram Bot API client over plain fetch (long polling only, no webhook).
-// The bot token stays inside the closure created by createTelegramClient: the API URL is built only in
-// call(), and no error, log line or return value ever contains that URL or the token.
+// Minimal Telegram Bot API client over plain fetch: the calls the bot makes (polling or webhook), plus the
+// three webhook settings calls used by scripts/telegram-webhook.mts. The bot token stays inside the closure
+// created by createCaller: the API URL is built only in call(), and no error, log line or return value ever
+// contains that URL or the token.
 
 export type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
@@ -34,6 +35,13 @@ export class TelegramError extends Error {
   }
 }
 
+/** What the update handler needs to answer: sending and editing messages (lib/bot/bot.ts). */
+export type BotSender = {
+  sendMessage(chatId: number, text: string): Promise<TelegramMessage>;
+  /** Returns false when Telegram says the message is unchanged (not an error). */
+  editMessageText(chatId: number, messageId: number, text: string): Promise<boolean>;
+};
+
 export type TelegramClient = {
   getMe(): Promise<TelegramUser>;
   getUpdates(params: { offset: number; timeout: number }, signal?: AbortSignal): Promise<TelegramUpdate[]>;
@@ -58,7 +66,12 @@ export function isTelegramTokenShape(token: string | undefined): boolean {
   return typeof token === "string" && TOKEN_SHAPE.test(token.trim());
 }
 
-export function createTelegramClient(rawToken: string | undefined, opts: TelegramClientOptions = {}): TelegramClient {
+type Caller = {
+  call<T>(method: string, params: Record<string, unknown>, signal?: AbortSignal): Promise<T>;
+  withRetry<T>(run: () => Promise<T>): Promise<T>;
+};
+
+function createCaller(rawToken: string | undefined, opts: TelegramClientOptions): Caller {
   if (!isTelegramTokenShape(rawToken)) {
     throw new Error("TELEGRAM_BOT_TOKEN is missing or not in the expected format (digits, a colon, then letters).");
   }
@@ -113,6 +126,11 @@ export function createTelegramClient(rawToken: string | undefined, opts: Telegra
     }
   }
 
+  return { call, withRetry };
+}
+
+export function createTelegramClient(rawToken: string | undefined, opts: TelegramClientOptions = {}): TelegramClient {
+  const { call, withRetry } = createCaller(rawToken, opts);
   return {
     getMe: () => call<TelegramUser>("getMe", {}),
     getUpdates: ({ offset, timeout }, signal) =>
@@ -131,5 +149,37 @@ export function createTelegramClient(rawToken: string | undefined, opts: Telegra
           throw err;
         }
       }),
+  };
+}
+
+/** What getWebhookInfo returns (the fields Pion reads). Telegram never returns the secret token. */
+export type WebhookInfo = {
+  url: string;
+  pending_update_count: number;
+  last_error_date?: number;
+  last_error_message?: string;
+  max_connections?: number;
+  allowed_updates?: string[];
+};
+
+export type WebhookAdmin = {
+  /** Points Telegram at `url` with the secret header, for messages only. */
+  setWebhook(url: string, secretToken: string): Promise<void>;
+  getWebhookInfo(): Promise<WebhookInfo>;
+  /** Removes the webhook, so long polling (npm run bot) works again. */
+  deleteWebhook(dropPendingUpdates: boolean): Promise<void>;
+};
+
+/** The webhook settings calls (scripts/telegram-webhook.mts only; never called by the app). */
+export function createWebhookAdmin(rawToken: string | undefined, opts: TelegramClientOptions = {}): WebhookAdmin {
+  const { call } = createCaller(rawToken, opts);
+  return {
+    setWebhook: async (url, secretToken) => {
+      await call("setWebhook", { url, secret_token: secretToken, allowed_updates: ["message"] });
+    },
+    getWebhookInfo: () => call<WebhookInfo>("getWebhookInfo", {}),
+    deleteWebhook: async (dropPendingUpdates) => {
+      await call("deleteWebhook", { drop_pending_updates: dropPendingUpdates });
+    },
   };
 }

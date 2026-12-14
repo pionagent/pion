@@ -1,5 +1,7 @@
-// Pion Telegram bot: long polling, read-only, no AI calls.
-// Start: npm.cmd run bot (Windows) or npm run bot. Stop: Ctrl+C.
+// Pion Telegram bot: long polling, read-only, no AI calls. For local development; the hosted site answers
+// through its webhook instead (docs/telegram-bot.md). Both use the same handleUpdate (lib/bot/bot.ts).
+// Start: npm.cmd run bot (Windows) or npm run bot. Stop: Ctrl+C. While a webhook is set, Telegram refuses
+// polling (the bot logs a conflict and waits): remove it first with npm run telegram:webhook -- delete.
 // Reads TELEGRAM_BOT_TOKEN, TELEGRAM_ALLOWED_USER_IDS and ELYSIUM_RPC_URL from .env.local (loaded by the npm
 // script). Never logs the token, user IDs, chat IDs or message text.
 import { abortableSleep, createHandler, pollLoop } from "@/lib/bot/bot";

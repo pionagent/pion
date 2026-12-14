@@ -3,17 +3,21 @@ import { isAllowed, parseMessage, splitMessage, type RateLimiter } from "@/lib/b
 import { formatReport } from "@/lib/bot/report";
 import { plural } from "@/lib/plural";
 import { safeErrorText } from "@/lib/bot/safe-error";
-import { TelegramError, type TelegramClient, type TelegramUpdate } from "@/lib/bot/telegram";
+import { TelegramError, type BotSender, type TelegramClient, type TelegramUpdate } from "@/lib/bot/telegram";
 import { BOT_TEXT } from "@/lib/bot/texts";
 import { shortenAddress } from "@/lib/ui/format";
 
-// Update handling and the long-polling loop. Logs never contain message text, user IDs, chat IDs or the
-// token: only what happened and secret-free error reasons.
+// Update handling and the long-polling loop. createHandler builds the one handleUpdate function that both
+// runners use: the local long-polling loop below (scripts/bot.mts) and the webhook route on the hosted site
+// (app/api/telegram/webhook/route.ts via lib/bot/webhook.ts). It answers only through a BotSender, so tests and
+// both runners can pass their own. Logs never contain message text, user IDs, chat IDs or the token: only what
+// happened and secret-free error reasons.
 
 export type Logger = (line: string) => void;
 
 export type HandlerDeps = {
-  client: TelegramClient;
+  /** Sends the answers: the Telegram client, or a fake in tests. */
+  client: BotSender;
   allowed: ReadonlySet<number>;
   limiter: RateLimiter;
   checksPerMinute: number;
@@ -24,8 +28,14 @@ export type HandlerDeps = {
   now?: () => number;
 };
 
-/** Handles one update. Never throws: one failed check must not stop the loop. */
-export function createHandler(deps: HandlerDeps): (update: TelegramUpdate) => Promise<void> {
+/** handleUpdate: answers one update. Never throws: one failed check must not stop the loop or the route. */
+export type UpdateHandler = (update: TelegramUpdate) => Promise<void>;
+
+/**
+ * Builds handleUpdate. Its state (checks in progress, the per-user limit) lives in this closure: one per
+ * polling process, or one per server instance for the webhook.
+ */
+export function createHandler(deps: HandlerDeps): UpdateHandler {
   const running = new Set<number>(); // users with a check in progress
   const safe = (err: unknown) => safeErrorText(err, deps.secrets);
 
