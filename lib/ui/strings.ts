@@ -46,6 +46,7 @@ export const TOKEN = {
   noHeadline: "The concentration figure is shown once every transfer is read and the balances are confirmed.",
   topNHeadline: (n: number, pct: string) => `Top ${n} holders hold ${pct} of the supply outside the pool.`,
   topNOfTotal: (pct: string) => `That is ${pct} of the total supply.`,
+  inPoolAll: "All of the supply (100%) is still in the pool.",
   inPoolAlmostAll: (pct: string) => `Almost all of the supply (${pct}) is still in the pool.`,
   inPoolWithLabelled: (pct: string) => `Almost all of the supply is in the pool and the labelled addresses; the pool holds ${pct}.`,
   inPoolUnknown: "Almost all of the supply is in the pool and the labelled addresses.",

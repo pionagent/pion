@@ -344,7 +344,23 @@ describe("holders headline", () => {
   it("below the threshold with nothing outside the pool", () => {
     li = 0;
     const hl = headlineFor([row(100, "2026-12-01T10:00:00Z", ZERO as Address, POOL, SUPPLY)], SUPPLY);
-    expect(hl).toEqual({ kind: "in-pool", text: "Almost all of the supply (100%) is still in the pool. Nothing is held outside the pool and the labelled addresses." });
+    expect(hl).toEqual({ kind: "in-pool", text: "All of the supply (100%) is still in the pool. Nothing is held outside the pool and the labelled addresses." });
+  });
+
+  it("exactly 100% in the pool says All; just below says Almost all; Almost all never sits next to 100%", () => {
+    li = 0;
+    const exact = headlineFor([row(100, "t", ZERO as Address, POOL, SUPPLY)], SUPPLY);
+    expect(exact.text).toBe("All of the supply (100%) is still in the pool. Nothing is held outside the pool and the labelled addresses.");
+    li = 0;
+    const justBelow = headlineFor([row(100, "t", ZERO as Address, POOL, SUPPLY), row(101, "t", POOL, ALICE, BigInt(1))], SUPPLY);
+    expect(justBelow.text).toBe("Almost all of the supply (99.99%) is still in the pool. Outside the pool: <0.000001 tokens (<0.01% of supply) across 1 address.");
+    for (const amount of [BigInt(0), BigInt(1), E18, units("159938.5"), SUPPLY / BigInt(200)]) {
+      li = 0;
+      const rows = [row(100, "t", ZERO as Address, POOL, SUPPLY), ...(amount > BigInt(0) ? [row(101, "t", POOL, ALICE, amount)] : [])];
+      const text = headlineFor(rows, SUPPLY).text;
+      expect(text, String(amount)).not.toMatch(/Almost all[^.]*100%/);
+      expect(text.startsWith("All of the supply (100%)"), String(amount)).toBe(amount === BigInt(0));
+    }
   });
 
   it("just below and at the threshold", () => {
@@ -454,6 +470,7 @@ describe("holders headline", () => {
       TOKEN.topNHeadline(10, "62%"),
       TOKEN.topNOfTotal("12%"),
       TOKEN.inPoolAlmostAll("99.99%"),
+      TOKEN.inPoolAll,
       TOKEN.inPoolWithLabelled("97%"),
       TOKEN.inPoolUnknown,
       TOKEN.outsideAmount("1", "1%", "1 address"),

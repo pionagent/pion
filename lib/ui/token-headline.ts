@@ -33,7 +33,9 @@ export function holdersHeadline(h: HoldersHeadlineInput): HoldersHeadline {
     const first =
       pool === null
         ? TOKEN.inPoolUnknown
-        : pool >= 100 - OUTSIDE_POOL_MIN_PCT_OF_SUPPLY
+        : formatShare(pool) === "100%" // only an exact 100% (formatShare never rounds up to it)
+          ? TOKEN.inPoolAll
+          : pool >= 100 - OUTSIDE_POOL_MIN_PCT_OF_SUPPLY
           ? TOKEN.inPoolAlmostAll(formatShare(pool))
           : TOKEN.inPoolWithLabelled(formatShare(pool));
     const second =
