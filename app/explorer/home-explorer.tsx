@@ -180,7 +180,7 @@ export function LatestLaunchesView({ launches, nowMs }: { launches: CacheRead<Re
   }
 
   return (
-    <section id="launches" className="panel launches" aria-labelledby="launches-title">
+    <section className="panel launches" aria-labelledby="launches-title">
       <div className="launches-head">
         <h2 id="launches-title">Latest launches</h2>
         <span className="muted small">Montra · last {WINDOW_HOURS} hours</span>

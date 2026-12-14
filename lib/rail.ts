@@ -45,24 +45,45 @@ export const groupLinks = (g: RailGroup): NavLink[] => [...g.links, ...(g.sub?.l
 /** The path a link leads to, without its hash ("/#launches" -> "/"). */
 export const pathOf = (href: string): string => href.split("#")[0] || "/";
 
+/** Where the home page is scrolled to: the top part, or the latest launches (null when unknown or elsewhere). */
+export type HomeSection = "top" | "launches";
+
+/** The id of the home page's latest launches section (a stable wrapper, present while the list loads). */
+export const LAUNCHES_ID = "launches";
+
+/**
+ * "launches" once the launches section's top has reached the upper 40% of the window (or gone above it), else
+ * "top". Simple and stable: no flicker while the section is partly visible.
+ */
+export function homeSectionAt(launchesTop: number, viewportHeight: number): HomeSection {
+  return launchesTop <= viewportHeight * 0.4 ? "launches" : "top";
+}
+
+/** The home page section to treat as current: where the page is scrolled, else what the hash says. */
+function homeSection(hash: string, section: HomeSection | null): HomeSection {
+  if (section) return section;
+  return hash === `#${LAUNCHES_ID}` ? "launches" : "top";
+}
+
 /** True when a flyout link is the page (or home page section) being shown. */
-export function isRailLinkCurrent(href: string, pathname: string, hash: string): boolean {
+export function isRailLinkCurrent(href: string, pathname: string, hash: string, section: HomeSection | null = null): boolean {
   const i = href.indexOf("#");
-  if (i >= 0) return pathname === href.slice(0, i) && hash === href.slice(i);
-  if (href === "/") return (pathname === "/" && (hash === "" || hash === "#")) || pathname.startsWith("/wallet/");
+  if (i >= 0) {
+    if (pathname !== href.slice(0, i)) return false;
+    return href.slice(i) === `#${LAUNCHES_ID}` && pathname === "/" ? homeSection(hash, section) === "launches" : hash === href.slice(i);
+  }
+  if (href === "/") return (pathname === "/" && homeSection(hash, section) === "top") || pathname.startsWith("/wallet/");
   if (href.startsWith("/wallet/")) return pathname.toLowerCase() === href.toLowerCase();
   return isCurrentPath(href, pathname);
 }
 
 /**
- * The rail item shown as active: "home" on the home page with no hash, "launches" on /#launches, "check" on a
- * wallet or token report, otherwise the group holding the current page; null when none does.
+ * The rail item shown as active. On the home page: "launches" while the latest launches are in view (or, before
+ * the page can be measured, on /#launches), "home" otherwise. "check" on a wallet or token report, otherwise
+ * the group holding the current page; null when none does.
  */
-export function activeRailItem(pathname: string, hash: string): "home" | RailGroupId | null {
-  if (pathname === "/") {
-    if (hash === "" || hash === "#") return "home";
-    return hash === "#launches" ? "launches" : null;
-  }
+export function activeRailItem(pathname: string, hash: string, section: HomeSection | null = null): "home" | RailGroupId | null {
+  if (pathname === "/") return homeSection(hash, section) === "launches" ? "launches" : "home";
   if (pathname.startsWith("/wallet/") || pathname === "/token" || pathname.startsWith("/token/")) return "check";
   const g = RAIL_GROUPS.find((grp) => groupLinks(grp).some((l) => !l.href.includes("#") && l.href !== "/" && isRailLinkCurrent(l.href, pathname, hash)));
   return g?.id ?? null;
@@ -108,7 +129,7 @@ export const BAR_SHEETS: Readonly<Record<BarSheetId, BarSheet>> = {
 };
 
 /** The bar item shown as active: the rail's choice, with Research and Company folded into More. */
-export function activeBarItem(pathname: string, hash: string): BarItemId | null {
-  const item = activeRailItem(pathname, hash);
+export function activeBarItem(pathname: string, hash: string, section: HomeSection | null = null): BarItemId | null {
+  const item = activeRailItem(pathname, hash, section);
   return item === "research" || item === "company" ? "more" : item;
 }

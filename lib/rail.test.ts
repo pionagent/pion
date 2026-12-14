@@ -52,11 +52,11 @@ describe("rail groups", () => {
 });
 
 describe("rail highlight", () => {
-  it("Home is active on / only, with no hash", () => {
+  it("Home is active on / except at the latest launches", () => {
     expect(activeRailItem("/", "")).toBe("home");
     expect(activeRailItem("/", "#")).toBe("home");
     expect(activeRailItem("/", "#launches")).toBe("launches");
-    expect(activeRailItem("/", "#other")).toBeNull();
+    expect(activeRailItem("/", "#other")).toBe("home");
     expect(activeRailItem("/docs", "")).not.toBe("home");
   });
 

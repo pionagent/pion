@@ -4,9 +4,10 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import { activeRailItem, groupHref, isRailLinkCurrent, pathOf, RAIL_GROUPS, RAIL_HOME, type RailGroup, type RailGroupId } from "@/lib/rail";
+import { activeRailItem, groupHref, isRailLinkCurrent, RAIL_GROUPS, RAIL_HOME, type HomeSection, type RailGroup, type RailGroupId } from "@/lib/rail";
 import { LAYOUT, LOGIN } from "@/lib/ui/strings";
 import { applyTheme, useTheme } from "../theme-toggle";
+import { LOCATION_EVENT, readHomeSection, subscribeHomeSection } from "./home-section";
 import { Icon, type IconName } from "./icons";
 
 // The icon rail on the left of every page, 1024px and wider (CSS hides it below; the Stage 17 header takes over
@@ -20,7 +21,7 @@ const FLYOUT_ID = "rail-flyout";
 const HOVER_OPEN_MS = 250;
 const HOVER_CLOSE_MS = 200;
 /** Fired after an in-page link (/#launches) is followed: Next.js changes the hash without a hashchange event. */
-export const LOCATION_EVENT = "pion-locationchange";
+export { LOCATION_EVENT };
 
 const GROUP_ICONS: Record<RailGroupId, IconName> = {
   check: "search",
@@ -42,9 +43,23 @@ export const readHash = () => window.location.hash;
 export const announceLocation = () => setTimeout(() => window.dispatchEvent(new Event(LOCATION_EVENT)), 60);
 
 /** The links of one group: only this group's links are ever rendered in the flyout. */
-export function FlyoutContent({ group, pathname, hash, open, onFollow }: { group: RailGroup; pathname: string; hash: string; open: boolean; onFollow?: (href: string) => void }) {
+export function FlyoutContent({
+  group,
+  pathname,
+  hash,
+  section = null,
+  open,
+  onFollow,
+}: {
+  group: RailGroup;
+  pathname: string;
+  hash: string;
+  section?: HomeSection | null;
+  open: boolean;
+  onFollow?: (href: string) => void;
+}) {
   const row = (href: string, label: string, mono = false) => {
-    const current = isRailLinkCurrent(href, pathname, hash);
+    const current = isRailLinkCurrent(href, pathname, hash, section);
     return (
       <li key={href}>
         <Link
@@ -79,6 +94,7 @@ export default function SideRail({ showSignOut }: { showSignOut: boolean }) {
 
 export function SideRailView({ showSignOut, pathname }: { showSignOut: boolean; pathname: string }) {
   const hash = useSyncExternalStore(subscribeHash, readHash, () => "");
+  const section = useSyncExternalStore(subscribeHomeSection, readHomeSection, () => null);
   // The open group, tied to the page it was opened for, so a route change closes it without an effect.
   const [state, setState] = useState<{ group: RailGroupId; path: string } | null>(null);
   const openGroup = state && state.path === pathname ? state.group : null;
@@ -89,7 +105,7 @@ export function SideRailView({ showSignOut, pathname }: { showSignOut: boolean; 
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const quietFocus = useRef(false);
   const theme = useTheme();
-  const active = activeRailItem(pathname, hash);
+  const active = activeRailItem(pathname, hash, section);
 
   const clearTimer = () => {
     if (timer.current) clearTimeout(timer.current);
@@ -220,7 +236,10 @@ export function SideRailView({ showSignOut, pathname }: { showSignOut: boolean; 
             data-home=""
             onPointerEnter={onPlainEnter}
             onFocus={() => hide()}
-            onClick={() => announceLocation()}
+            onClick={() => {
+              hide();
+              announceLocation();
+            }}
           >
             <Icon name="home" />
             <span className="rail-tip" aria-hidden="true">
@@ -244,7 +263,8 @@ export function SideRailView({ showSignOut, pathname }: { showSignOut: boolean; 
                 }}
                 onKeyDown={onIconKey(g.id)}
                 onClick={() => {
-                  show(g.id, pathOf(href));
+                  // Following the icon's link closes its flyout, like every flyout link, so it never covers the page.
+                  hide();
                   followed(href);
                 }}
               >
@@ -288,6 +308,7 @@ export function SideRailView({ showSignOut, pathname }: { showSignOut: boolean; 
           group={shownGroup}
           pathname={pathname}
           hash={hash}
+          section={section}
           open={Boolean(openGroup)}
           onFollow={(href) => {
             followed(href);

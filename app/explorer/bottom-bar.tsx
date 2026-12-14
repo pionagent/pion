@@ -8,7 +8,8 @@ import { LAYOUT, LOGIN } from "@/lib/ui/strings";
 import { applyTheme, useTheme } from "../theme-toggle";
 import BottomSheet from "./bottom-sheet";
 import { Icon, type IconName } from "./icons";
-import { announceLocation, LOCATION_EVENT, readHash, subscribeHash } from "./side-rail";
+import { LOCATION_EVENT, readHomeSection, subscribeHomeSection } from "./home-section";
+import { announceLocation, readHash, subscribeHash } from "./side-rail";
 
 // The bottom icon bar on phones and tablets (below 1024px; CSS hides it on wider screens, where the left rail
 // takes over). Five items from lib/rail.ts: Home, Check and Launches are links; Learn and More open a sheet
@@ -60,12 +61,13 @@ export default function BottomBar({ showSignOut }: { showSignOut: boolean }) {
 /** The bar itself. pathname "" (the Suspense fallback in the static shell) marks no item as active. */
 export function BottomBarView({ showSignOut, pathname }: { showSignOut: boolean; pathname: string }) {
   const hash = useSyncExternalStore(subscribeHash, readHash, () => "");
+  const homeSection = useSyncExternalStore(subscribeHomeSection, readHomeSection, () => null);
   const typing = useSyncExternalStore(subscribeFocus, typingNow, () => false);
   const theme = useTheme();
   // The open sheet, tied to the page it was opened on, so a route change closes it without an effect.
   const [state, setState] = useState<{ sheet: BarSheetId; path: string } | null>(null);
   const openSheet = state && state.path === pathname ? state.sheet : null;
-  const active = activeBarItem(pathname, hash);
+  const active = activeBarItem(pathname, hash, homeSection);
 
   // After a route change the URL (and its hash) is final by the time effects run: re-read the hash then.
   useEffect(() => {
@@ -170,7 +172,7 @@ export function BottomBarView({ showSignOut, pathname }: { showSignOut: boolean;
                 {section.title && <p className="sheet-label">{section.title}</p>}
                 <ul className="sheet-links">
                   {section.links.map((l) => {
-                    const current = isRailLinkCurrent(l.href, pathname, hash);
+                    const current = isRailLinkCurrent(l.href, pathname, hash, homeSection);
                     return (
                       <li key={l.href}>
                         <Link href={l.href} className={current ? "sheet-row current" : "sheet-row"} aria-current={current ? "page" : undefined} onClick={closeAll}>

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Suspense } from "react";
 import { SITE } from "@/lib/ui/strings";
 import BottomBar, { BottomBarView } from "./explorer/bottom-bar";
+import HashScroll from "./explorer/hash-scroll";
 import SideRail, { SideRailView } from "./explorer/side-rail";
 import StatusBar, { StatusBarView } from "./explorer/status-bar";
 import SiteFooter from "./site-footer";
@@ -81,6 +82,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={<BottomBarView showSignOut={showSignOut} pathname="" />}>
           <BottomBar showSignOut={showSignOut} />
         </Suspense>
+        {/* Lands same-site hash links (/#launches) on their target once the page has streamed in. */}
+        <HashScroll />
       </body>
     </html>
   );
