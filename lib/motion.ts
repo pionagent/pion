@@ -132,9 +132,14 @@ export function nextCompact(scrollY: number, compact: boolean): boolean {
 
 // ---- Chessboard drift with scroll ----------------------------------------------------------------------------
 
-/** Over the first BOARD_RANGE_PX of scroll, the board moves down up to BOARD_MAX_SHIFT_PX and fades a little. */
-export const BOARD_RANGE_PX = 1200;
-export const BOARD_MAX_SHIFT_PX = 120;
+/**
+ * The board is fixed to the window (globals.css .bg-layer). Over the first BOARD_RANGE_PX of scroll it rises up
+ * to BOARD_MAX_RISE_PX (a parallax at a fifth of the content's speed, lifting the horizon toward the header) and
+ * fades a little. The stage is BOARD_MAX_RISE_PX taller than the window (--board-rise), so rising never opens
+ * a gap at the bottom.
+ */
+export const BOARD_RANGE_PX = 1000;
+export const BOARD_MAX_RISE_PX = 200;
 export const BOARD_MIN_OPACITY = 0.75;
 /** Below this width the board does not follow the scroll (small phones: saves work while scrolling). */
 export const BOARD_MIN_WIDTH = 700;
@@ -145,10 +150,11 @@ export function scrollProgress(scrollY: number, range: number): number {
   return Math.min(1, Math.max(0, scrollY / range));
 }
 
-/** The board's shift (px, rounded to 0.5) and opacity for a scroll position. */
+/** The board's vertical shift (px, rounded to 0.5; negative = up) and opacity for a scroll position. */
 export function boardState(scrollY: number): { shift: number; opacity: number } {
   const p = scrollProgress(scrollY, BOARD_RANGE_PX);
-  return { shift: Math.round(p * BOARD_MAX_SHIFT_PX * 2) / 2, opacity: Math.round((1 - p * (1 - BOARD_MIN_OPACITY)) * 1000) / 1000 };
+  const rise = Math.round(p * BOARD_MAX_RISE_PX * 2) / 2;
+  return { shift: rise === 0 ? 0 : -rise, opacity: Math.round((1 - p * (1 - BOARD_MIN_OPACITY)) * 1000) / 1000 };
 }
 
 // ---- Data arrival (report pages) -----------------------------------------------------------------------------

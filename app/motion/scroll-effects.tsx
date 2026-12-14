@@ -10,8 +10,8 @@ import { BOARD_MIN_WIDTH, boardState, nextCompact, pinnedHeight } from "@/lib/mo
 //   a transform of the bar (it slides partly out of view) plus a background: the layout never changes, so the
 //   page does not jump. The offsets that keep content clear of it (--chrome-pin: sticky tabs, scroll margins)
 //   are set in globals.css.
-// - Chessboard: the board moves down a little and fades slightly with scroll (lib/motion.ts boardState), via
-//   two custom properties on .bg-stage only. Off under reduced motion and on screens under BOARD_MIN_WIDTH.
+// - Chessboard: the window-fixed board rises slowly and fades slightly with scroll (lib/motion.ts boardState),
+//   via two custom properties on .bg-stage only. Off under reduced motion and on screens under BOARD_MIN_WIDTH.
 
 export default function ScrollEffects() {
   useEffect(() => {

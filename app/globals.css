@@ -30,6 +30,9 @@
   --board-w: 3200px;
   --board-h: 900px;
   --board-top: 295px;
+  /* How far the board rises with scroll on wide screens (lib/motion.ts BOARD_MAX_RISE_PX): the stage is this
+     much taller than the window. */
+  --board-rise: 200px;
   /* Room kept clear at the top for the pinned compact header (0 until JavaScript pins it; see below). */
   --chrome-pin: 0px;
   /* How far the compact header slides up: part of the status bar on desktop, all of it (and a little of the
@@ -131,27 +134,37 @@ a:hover {
 
 /* ---------- Chessboard background ---------- */
 
-/* Covers the whole page height (header to past the footer), behind everything, never catches the pointer. */
+/* Fixed to the window, so the board fills it down to the bottom edge at every scroll position, on every page
+   (behind the footer and the phone bottom bar too). 100lvh is the tallest the window gets: it also covers the
+   area behind a phone's collapsing toolbars and home indicator. Behind everything, never catches the pointer.
+   (It used to span the page from the top, with a board box about 1800px tall: on long pages, scrolled down,
+   there was no board at all.) */
 .bg-layer {
-  position: absolute;
-  inset: 0;
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 100vh;
+  height: 100lvh;
   z-index: 0;
   overflow: hidden;
   pointer-events: none;
-  background: linear-gradient(to bottom, transparent calc(100% - 520px), var(--bg2));
+  background: linear-gradient(to bottom, transparent 55%, var(--bg2));
 }
 
-/* The perspective box. Its radial mask softens the board's edges. */
+/* The perspective box: the window plus room for the scroll rise (--board-rise, app/motion/scroll-effects.tsx)
+   and a little more, so moving it never opens a gap at the bottom. Its mask is a soft vignette that never goes fully transparent:
+   the edges and the bottom are dimmed a little, the board still shows all the way down. */
 .bg-stage {
   position: absolute;
   top: 0;
   left: 0;
   right: 0;
-  height: calc(var(--board-top) + 1500px);
+  height: calc(100% + var(--board-rise) + 40px);
   perspective: var(--board-perspective);
   perspective-origin: 70% 0;
-  -webkit-mask-image: radial-gradient(ellipse 75% 70% at 70% 55%, #000 22%, transparent 85%);
-  mask-image: radial-gradient(ellipse 75% 70% at 70% 55%, #000 22%, transparent 85%);
+  -webkit-mask-image: radial-gradient(ellipse 85% 80% at 70% 45%, #000 35%, rgb(0 0 0 / 0.55) 100%);
+  mask-image: radial-gradient(ellipse 85% 80% at 70% 45%, #000 35%, rgb(0 0 0 / 0.55) 100%);
 }
 
 /* Fade from the page color to transparent just below the horizon line. */
@@ -2807,8 +2820,9 @@ html.chrome-pinned .top-chrome {
   }
 }
 
-/* Moving chessboard: a small downward drift and a slight fade with scroll, from two custom properties that
-   app/motion/scroll-effects.tsx sets on .bg-stage (never on phones under 700px). The board keeps its drift. */
+/* Moving chessboard: with scroll the board rises slowly (a parallax: the window-fixed board moves at a fifth of
+   the content's speed, so the horizon climbs toward the header) and fades slightly, from two custom properties
+   that app/motion/scroll-effects.tsx sets on .bg-stage (never on phones under 700px). The board keeps its drift. */
 .bg-stage {
   transform: translate3d(0, var(--board-shift, 0px), 0);
   opacity: var(--board-opacity, 1);

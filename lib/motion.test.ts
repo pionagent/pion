@@ -32,7 +32,7 @@ import {
   ringOffset,
   sectionDelayMs,
   staggerMs,
-  BOARD_MAX_SHIFT_PX,
+  BOARD_MAX_RISE_PX,
   BOARD_MIN_OPACITY,
   BOARD_RANGE_PX,
   boardState,
@@ -243,10 +243,24 @@ describe("moving chessboard", () => {
     expect(scrollProgress(Number.NaN, 1200)).toBe(0);
   });
 
-  it("shifts down and fades a little, never past the limits", () => {
+  it("rises slowly (a fifth of the scroll) and fades a little, never past the limits", () => {
     expect(boardState(0)).toEqual({ shift: 0, opacity: 1 });
-    expect(boardState(BOARD_RANGE_PX / 2)).toEqual({ shift: BOARD_MAX_SHIFT_PX / 2, opacity: 1 - (1 - BOARD_MIN_OPACITY) / 2 });
-    expect(boardState(1e6)).toEqual({ shift: BOARD_MAX_SHIFT_PX, opacity: BOARD_MIN_OPACITY });
+    expect(Object.is(boardState(0).shift, 0)).toBe(true);
+    expect(boardState(BOARD_RANGE_PX / 2)).toEqual({ shift: -BOARD_MAX_RISE_PX / 2, opacity: 1 - (1 - BOARD_MIN_OPACITY) / 2 });
+    expect(boardState(1e6)).toEqual({ shift: -BOARD_MAX_RISE_PX, opacity: BOARD_MIN_OPACITY });
+    expect(BOARD_MAX_RISE_PX / BOARD_RANGE_PX).toBeCloseTo(0.2);
+    for (let y = 0; y <= 3000; y += 50) expect(-boardState(y).shift).toBeLessThanOrEqual(BOARD_MAX_RISE_PX);
+  });
+
+  it("the board is fixed to the window and its stage has room for the full rise (no gap at the bottom)", () => {
+    const c = css();
+    expect(c).toMatch(/\.bg-layer \{\s*position: fixed;\s*top: 0;\s*left: 0;\s*right: 0;\s*height: 100vh;\s*height: 100lvh;/);
+    expect(c).toContain(`--board-rise: ${BOARD_MAX_RISE_PX}px;`);
+    expect(c).toMatch(/\.bg-stage \{[^}]*height: calc\(100% \+ var\(--board-rise\) \+ 40px\);/);
+    // The vignette never goes fully transparent, so the board shows down to the bottom edge.
+    const mask = c.match(/\.bg-stage \{[^}]*?\n\s*mask-image: ([^;]+);/)?.[1] ?? "";
+    expect(mask).toContain("radial-gradient");
+    expect(mask).not.toContain("transparent");
   });
 
   it("keeps the drift and the board itself; moves only the stage, by transform and opacity", () => {
