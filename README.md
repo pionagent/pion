@@ -95,6 +95,12 @@ In Telegram, send `/help`, `/check 0x...` or just a wallet address. The bot need
 (it runs the TypeScript sources directly). Only one copy of the bot can poll at a time. While a webhook is set,
 Telegram refuses polling: remove it first with `npm.cmd run telegram:webhook -- delete`.
 
+## Telegram alert channel
+
+The hosted site can post new Montra launches whose creator shows unusual launch patterns to a public Telegram
+channel, called every 10 minutes by an outside scheduler. Setup, settings and costs:
+[docs/telegram-alerts.md](docs/telegram-alerts.md).
+
 ## Forward test
 
 The forward test runs only on your own computer and is not part of the Vercel deployment.
@@ -216,7 +222,8 @@ lib/chain.ts    Elysium chain definition and read-only client
 lib/tools/      Chain data: wallet history, funding, launches, early buyers
 lib/scoring/    Rule-based wallet score and launch-behavior assessment
 lib/forward/    Forward test: selection, metrics, files and report (local only, not deployed)
-lib/bot/        Telegram bot (local only, not deployed)
+lib/bot/        Telegram bot (local polling or the webhook route)
+lib/alerts/     Telegram alert channel (the alert-run route)
 lib/ui/         Formatting helpers and all page texts
 docs/           Base-rate survey summary and forward-test results
 scripts/        Survey and test helper scripts

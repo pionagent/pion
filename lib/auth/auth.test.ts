@@ -2,7 +2,8 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { decideAccess, gateMode, isPublicPath, isWebhookRequest, MIN_SECRET_LENGTH, safeNextPath, WEBHOOK_PATH, type GateMode } from "@/lib/auth/gate";
+import { ALERTS_PATH, decideAccess, gateMode, isAlertsRunRequest, isPublicPath, isWebhookRequest, MIN_SECRET_LENGTH, safeNextPath, WEBHOOK_PATH, type GateMode } from "@/lib/auth/gate";
+import { ALERTS_RUN_PATH } from "@/lib/alerts/logic";
 import { passwordMatches, SESSION_COOKIE, SESSION_TTL_SECONDS, signSession, verifySession } from "@/lib/auth/session";
 import { BLOCK_MS, clientIp, LoginThrottle, loginThrottle, MAX_FAILURES } from "@/lib/auth/throttle";
 
@@ -329,6 +330,19 @@ describe("Telegram webhook and the gate", () => {
     expect(isWebhookRequest(WEBHOOK_PATH, "post")).toBe(false);
   });
 
+  it("lets only POST to the exact alert-run path through without a session", () => {
+    expect(ALERTS_PATH).toBe(ALERTS_RUN_PATH);
+    for (const [, mode] of MODES) {
+      expect(decideAccess(ALERTS_PATH, mode, false, "POST")).toEqual({ action: "allow" });
+      for (const m of METHODS.filter((x) => x !== "POST")) expect(decideAccess(ALERTS_PATH, mode, false, m), m).toEqual({ action: "unauthorized" });
+    }
+    for (const near of ["/api/alerts", "/api/alerts/", "/api/alerts/run/", "/api/alerts/runx", "/api/alerts/run/x", "/API/alerts/run", "/api/alerts//run", "/x/api/alerts/run"]) {
+      expect(isAlertsRunRequest(near, "POST"), near).toBe(false);
+      for (const [, mode] of MODES) expect(decideAccess(near, mode, false, "POST"), near).not.toEqual({ action: "allow" });
+    }
+    expect(isAlertsRunRequest(ALERTS_PATH, "post")).toBe(false);
+  });
+
   it("every other API route still needs a session, for every method", () => {
     const paths = apiPaths();
     expect(paths).toContain(WEBHOOK_PATH);
@@ -337,7 +351,7 @@ describe("Telegram webhook and the gate", () => {
       if (p === "/api/login" || p === "/api/logout") continue; // the sign-in routes, public by design
       for (const [name, mode] of MODES) {
         for (const m of METHODS) {
-          if (p === WEBHOOK_PATH && m === "POST") continue;
+          if ((p === WEBHOOK_PATH || p === ALERTS_PATH) && m === "POST") continue;
           expect(decideAccess(p, mode, false, m), `${name} ${m} ${p}`).toEqual({ action: "unauthorized" });
         }
       }

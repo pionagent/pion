@@ -58,6 +58,16 @@ export function isWebhookRequest(pathname: string, method: string): boolean {
   return pathname === WEBHOOK_PATH && method === "POST";
 }
 
+/**
+ * The alert run (app/api/alerts/run/route.ts): an outside scheduler cannot sign in either, so this one exact path,
+ * and only for POST, skips the session check. The route checks ALERTS_CRON_SECRET itself (fail closed).
+ * (Same value as ALERTS_RUN_PATH in lib/alerts/logic.ts; a test keeps them equal.)
+ */
+export const ALERTS_PATH = "/api/alerts/run";
+export function isAlertsRunRequest(pathname: string, method: string): boolean {
+  return pathname === ALERTS_PATH && method === "POST";
+}
+
 export type AccessDecision =
   | { action: "allow" }
   /** Pages: send the browser to /login. */
@@ -66,7 +76,7 @@ export type AccessDecision =
   | { action: "unauthorized" };
 
 export function decideAccess(pathname: string, mode: GateMode, hasValidSession: boolean, method = "GET"): AccessDecision {
-  if (isPublicPath(pathname) || mode.kind === "open" || isWebhookRequest(pathname, method)) return { action: "allow" };
+  if (isPublicPath(pathname) || mode.kind === "open" || isWebhookRequest(pathname, method) || isAlertsRunRequest(pathname, method)) return { action: "allow" };
   if (mode.kind === "on" && hasValidSession) return { action: "allow" };
   if (isApiPath(pathname)) return { action: "unauthorized" };
   return { action: "login", error: mode.kind === "closed" ? "config" : null };
