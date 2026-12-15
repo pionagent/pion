@@ -14,6 +14,7 @@ import SiteFooter from "./site-footer";
 import SiteHeader from "./site-header";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
+import { isPublicSite } from "@/lib/public-site";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -28,13 +29,15 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   title: { default: `${SITE.name}: ${SITE.tagline}`, template: `%s · ${SITE.name}` },
   description: SITE.description,
-  // Pion is private: no search engine should index or follow it (also sent as X-Robots-Tag and in robots.txt).
-  robots: { index: false, follow: false, googleBot: { index: false, follow: false } },
+  // A private Pion asks search engines not to index or follow it (also sent as X-Robots-Tag and in robots.txt).
+  // A public one (PION_PUBLIC, lib/public-site.ts) may be indexed.
+  robots: isPublicSite() ? { index: true, follow: true } : { index: false, follow: false, googleBot: { index: false, follow: false } },
 };
 
 // The sign-out button only makes sense when the access gate can be on: in production, or locally with a
-// password set (see lib/auth/gate.ts). Plain `npm run dev` without a password has no gate and no button.
-const showSignOut = process.env.NODE_ENV === "production" || Boolean(process.env.PION_ACCESS_PASSWORD?.trim());
+// password set (see lib/auth/gate.ts). Plain `npm run dev` without a password has no gate and no button, and
+// neither has a public site (nobody signs in there).
+const showSignOut = !isPublicSite() && (process.env.NODE_ENV === "production" || Boolean(process.env.PION_ACCESS_PASSWORD?.trim()));
 
 export const viewport: Viewport = {
   themeColor: "#060b0a",

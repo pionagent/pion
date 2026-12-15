@@ -21,6 +21,12 @@ export async function proxy(request: NextRequest) {
 
   if (decision.action === "allow") return withSecurityHeaders(NextResponse.next());
 
+  if (decision.action === "home") {
+    const res = NextResponse.redirect(new URL("/", request.url), 307);
+    res.headers.set("Cache-Control", "no-store");
+    return withSecurityHeaders(res);
+  }
+
   if (decision.action === "unauthorized") {
     const res = NextResponse.json({ ok: false, error: GATE_TEXT.unauthorized }, { status: 401 });
     res.headers.set("Cache-Control", "no-store");

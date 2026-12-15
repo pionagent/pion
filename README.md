@@ -38,6 +38,8 @@ Only the Montra launchpad is checked so far; the report says which launchpads ar
    | `PION_CACHE_DIR` | no | Where cached chain facts are stored. Default: `.cache/` in the project folder (on Vercel: a folder in the system temp directory). |
    | `PION_ACCESS_PASSWORD` | for hosting | The shared password for the sign-in page. Leave it empty for local development. |
    | `PION_SESSION_SECRET` | for hosting | A random string of at least 32 characters used to sign session cookies. |
+   | `PION_PUBLIC` | no | `1` makes the hosted site public (no password). See "Make the site public" below. |
+   | `SITE_DAILY_CU_BUDGET` | no | Daily compute-unit ceiling for all website requests together. Default 600000. |
 
    `.env.local` and `.cache/` are git-ignored. No keys, tokens or RPC URLs are stored in this repository.
 
@@ -192,6 +194,23 @@ What changes when hosted:
 - **Privacy.** Every response carries `X-Robots-Tag: noindex, nofollow`, `/robots.txt` disallows everything,
   and pages send `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`.
 - **Not deployed.** The Telegram bot and the forward test keep running on your own computer.
+
+### Make the site public
+
+Set `PION_PUBLIC=1` in the Vercel dashboard and redeploy. Then:
+
+- Anyone can use Pion without the password; `/login` goes to the home page and **Sign out** is hidden.
+  Keep `PION_ACCESS_PASSWORD` and `PION_SESSION_SECRET` set: remove `PION_PUBLIC` (and redeploy) to make the
+  site private again. The session secret also keys the hashed visitor counters.
+- Search engines may index the pages: `/robots.txt` allows them (except `/api/`), and the `noindex` header and
+  meta tag are no longer sent.
+- **Per-visitor limit.** Reports and searches are limited per visitor (lib/rate-limit.ts). With the Upstash
+  database connected (the same one as the alert channel), every server instance shares one count; without it,
+  or when it cannot be reached, each instance counts on its own.
+- **Daily ceiling.** All chain-reading website requests together may use `SITE_DAILY_CU_BUDGET` Alchemy compute
+  units per UTC day (default 600,000). After that, reports answer "Pion has used today's data allowance" until
+  00:00 UTC. The alert channel has its own ceiling, so a busy site never stops the alerts. Check that both
+  ceilings together fit your Alchemy plan. Each website request costs about two database commands.
 
 ## API
 

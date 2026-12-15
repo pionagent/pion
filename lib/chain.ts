@@ -1,4 +1,5 @@
 import { createPublicClient, defineChain, http, type PublicClient } from "viem";
+import { noteRpcBody } from "@/lib/rpc-usage";
 
 // Read-only connection settings for the Elysium network (Kinetiq's Hyperliquid L2).
 // Pion never signs or sends transactions, so only a public client is defined here.
@@ -35,7 +36,12 @@ export function getPublicClient(): PublicClient {
   if (!client) {
     client = createPublicClient({
       chain: elysium,
-      transport: http(rpcUrl, { timeout: 10_000, retryCount: 1 }),
+      transport: http(rpcUrl, {
+        timeout: 10_000,
+        retryCount: 1,
+        // Counts the methods of each request for the site's daily compute-unit ceiling (lib/rpc-usage.ts).
+        onFetchRequest: (_request, init) => noteRpcBody(init.body),
+      }),
     });
   }
   return client;

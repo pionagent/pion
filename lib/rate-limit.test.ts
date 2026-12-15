@@ -3,17 +3,24 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
   createVisitorLimiter,
+  DEFAULT_SITE_DAILY_CU,
+  defaultStore,
   ENTRY_LIFETIME_MS,
   IP_RULE_FACTOR,
   LOOKUP_RULE,
   MemoryRateLimitStore,
   REPORT_RULE,
+  RedisRateLimitStore,
   REQUESTS_PER_REPORT,
   scaled,
+  siteDailyCeiling,
+  usageKey,
   sessionCookieValue,
   visitorKeys,
   type LimitRule,
 } from "@/lib/rate-limit";
+import type { Redis } from "@/lib/redis-rest";
+import { noteRpcBody } from "@/lib/rpc-usage";
 import { STATE } from "@/lib/ui/strings";
 
 const read = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8");
@@ -239,8 +246,9 @@ describe("wiring and wording", () => {
     const privacy = read("app/page-content/privacy.tsx");
     expect(privacy).toContain("A short-lived request counter.");
     expect(privacy).toContain("hashed form of your session cookie and of your IP address, never the");
-    expect(privacy).toContain("It is kept in memory only");
-    expect(privacy).toContain("not written to disk, not logged and not shared");
+    expect(privacy).toContain("It is kept in the site&apos;s own database");
+    expect(privacy).toContain("not logged and not shared");
+    expect(privacy).toContain("one total per day");
     expect(read("app/page-content/docs.tsx")).toContain("asks you to wait a minute");
     expect(read("app/page-content/faq.tsx")).toContain("Why does Pion ask me to wait a minute?");
   });
@@ -251,5 +259,125 @@ describe("wiring and wording", () => {
     for (const t of [STATE.rateLimited, read("lib/rate-limit.ts"), read("app/page-content/privacy.tsx"), read("app/page-content/faq.tsx"), read("app/page-content/docs.tsx")]) {
       expect(t.match(FORBIDDEN)?.[0]).toBeUndefined();
     }
+  });
+});
+
+describe("daily ceiling for the whole site", () => {
+  const T0 = Date.parse("2026-12-14T12:00:00Z");
+
+  function daily(ceiling: number) {
+    let now = T0;
+    const store = new MemoryRateLimitStore({ timer: false });
+    const limiter = createVisitorLimiter({ store, hashKey: "test-key-0123456789abcdef0123456789", now: () => now, dailyCeiling: ceiling });
+    let handled = 0;
+    // A handler that sends one transfers page (120 CU) and one eth_call (26 CU), as lib/chain.ts reports them.
+    const reads = async () => {
+      handled++;
+      noteRpcBody(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "alchemy_getAssetTransfers", params: [{ toAddress: "0xabc" }] }));
+      noteRpcBody(JSON.stringify([{ method: "eth_call" }]));
+      return Response.json({ ok: true });
+    };
+    return { store, limiter, reads, handled: () => handled, setNow: (ms: number) => (now = ms) };
+  }
+
+  it("counts the compute units of the RPC methods each request sends, per UTC day", async () => {
+    const t = daily(10_000);
+    expect((await t.limiter.run(req(IP_A), { class: "report" }, t.reads)).status).toBe(200);
+    expect(t.store.usageOf(usageKey(T0))).toBe(146);
+    expect(usageKey(T0)).toBe("pion:site:cu:2026-12-14");
+  });
+
+  it("answers 503 with a neutral message once the day's total reaches the ceiling, without running the handler", async () => {
+    const t = daily(146 * 2);
+    for (let i = 0; i < 2; i++) expect((await t.limiter.run(req(IP_A), { class: "report" }, t.reads)).status).toBe(200);
+    const res = await t.limiter.run(req(IP_B), { class: "report" }, t.reads);
+    expect(res.status).toBe(503);
+    expect(res.headers.get("Retry-After")).toBe("3600");
+    expect(await res.json()).toEqual({ ok: false, error: STATE.dailyLimit, kind: "paused" });
+    expect(t.handled()).toBe(2);
+    // A new UTC day starts from zero.
+    t.setNow(Date.parse("2026-12-15T00:00:01Z"));
+    expect((await t.limiter.run(req(IP_B), { class: "report" }, t.reads)).status).toBe(200);
+  });
+
+  it("answers from the cache cost nothing toward the ceiling", async () => {
+    const t = daily(10_000);
+    await t.limiter.run(req(IP_A), { class: "report" }, async () => Response.json({ ok: true }));
+    expect(t.store.usageOf(usageKey(T0))).toBe(0);
+  });
+
+  it("the ceiling comes from SITE_DAILY_CU_BUDGET, with a safe default", () => {
+    expect(siteDailyCeiling({})).toBe(DEFAULT_SITE_DAILY_CU);
+    expect(siteDailyCeiling({ SITE_DAILY_CU_BUDGET: "250000" })).toBe(250_000);
+    for (const bad of ["", "abc", "-5", "0", "1.5"]) expect(siteDailyCeiling({ SITE_DAILY_CU_BUDGET: bad }), bad).toBe(DEFAULT_SITE_DAILY_CU);
+  });
+
+  it("the wording is neutral and uses no forbidden word", () => {
+    expect(STATE.dailyLimit).toBe("Pion has used today's data allowance. Checks start again at 00:00 UTC.");
+    expect(STATE.dailyLimit.match(/scam|rug|fraud|risky/i)).toBeNull();
+  });
+});
+
+describe("shared store in Redis", () => {
+  const rule: LimitRule = { capacity: 4, perWindow: 10, windowMs: 10 * MIN };
+
+  function fakeRedis(answer: (args: string[]) => unknown) {
+    const calls: string[][] = [];
+    const redis: Redis = {
+      async command(args) {
+        const a = args.map(String);
+        calls.push(a);
+        return answer(a);
+      },
+    };
+    return { redis, calls };
+  }
+
+  it("one script call per request, with only hashed bucket keys and the day's key", async () => {
+    const f = fakeRedis(() => [1, 0]);
+    const s = new RedisRateLimitStore(f.redis);
+    expect(await s.consume([{ key: "report:ip:abc", rule, cost: 5 }], 1000, { key: "pion:site:cu:2026-12-14", ceiling: 600_000 })).toEqual({ ok: true });
+    expect(f.calls).toHaveLength(1);
+    const [cmd, , numkeys, k1, k2] = f.calls[0];
+    expect([cmd, numkeys, k1, k2]).toEqual(["EVAL", "2", "pion:rl:report:ip:abc", "pion:site:cu:2026-12-14"]);
+    expect(f.calls[0].slice(5)).toEqual(["1000", "1", "600000", "4", String(10 / (10 * MIN)), "5", String(10 * MIN)]);
+  });
+
+  it("reads the script's answers: wait, daily limit", async () => {
+    expect(await new RedisRateLimitStore(fakeRedis(() => [0, 1234]).redis).consume([{ key: "k", rule, cost: 1 }], 0)).toEqual({ ok: false, retryAfterMs: 1234 });
+    expect(await new RedisRateLimitStore(fakeRedis(() => [-1, 0]).redis).consume([{ key: "k", rule, cost: 1 }], 0, { key: "d", ceiling: 1 })).toEqual({
+      ok: false,
+      dailyLimit: true,
+    });
+  });
+
+  it("adds the day's usage with one call that also sets an expiry", async () => {
+    const f = fakeRedis(() => 146);
+    await new RedisRateLimitStore(f.redis).addUsage("pion:site:cu:2026-12-14", 146);
+    expect(f.calls[0][0]).toBe("EVAL");
+    expect(f.calls[0].slice(2)).toEqual(["1", "pion:site:cu:2026-12-14", "146", String(2 * 24 * 60 * 60)]);
+  });
+
+  it("falls back to this instance's memory when the database fails, so the site keeps working", async () => {
+    const fallback = new MemoryRateLimitStore({ timer: false });
+    const s = new RedisRateLimitStore(
+      fakeRedis(() => {
+        throw new Error("down");
+      }).redis,
+      fallback,
+    );
+    for (let i = 0; i < 4; i++) expect(await s.consume([{ key: "k", rule, cost: 1 }], 0)).toEqual({ ok: true });
+    expect(await s.consume([{ key: "k", rule, cost: 1 }], 0)).toEqual({ ok: false, retryAfterMs: MIN });
+    await s.addUsage("d", 50);
+    expect(fallback.usageOf("d")).toBe(50);
+    // A strange answer counts as a failure too.
+    const odd = new RedisRateLimitStore(fakeRedis(() => "OK").redis, new MemoryRateLimitStore({ timer: false }));
+    expect(await odd.consume([{ key: "k", rule, cost: 1 }], 0)).toEqual({ ok: true });
+  });
+
+  it("the routes use Redis when it is connected, memory otherwise", () => {
+    expect(defaultStore({ KV_REST_API_URL: "https://example.upstash.io", KV_REST_API_TOKEN: "t" })).toBeInstanceOf(RedisRateLimitStore);
+    expect(defaultStore({})).toBeInstanceOf(MemoryRateLimitStore);
+    expect(defaultStore({ KV_REST_API_URL: "http://insecure", KV_REST_API_TOKEN: "t" })).toBeInstanceOf(MemoryRateLimitStore);
   });
 });

@@ -81,6 +81,8 @@ export const STATE = {
   errorPrefix: "Could not load this section:",
   /** Shown when a visitor reaches the per-visitor request limit (lib/rate-limit.ts); the API answers 429. */
   rateLimited: "You are checking quite fast. Please wait a minute and try again.",
+  /** Shown when the whole site has used its daily data allowance (lib/rate-limit.ts); the API answers 503. */
+  dailyLimit: "Pion has used today's data allowance. Checks start again at 00:00 UTC.",
   networkError: "The request did not reach the server. Check your connection and try again.",
   empty: "Nothing to show.",
   copy: "Copy",

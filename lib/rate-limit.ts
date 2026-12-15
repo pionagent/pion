@@ -2,6 +2,9 @@ import { createHmac, randomBytes } from "node:crypto";
 import { SESSION_COOKIE } from "@/lib/auth/session";
 import { clientIp } from "@/lib/auth/throttle";
 import { MIN_SECRET_LENGTH } from "@/lib/auth/gate";
+import { createRedis, redisConfig, type Redis } from "@/lib/redis-rest";
+import { withRpcUsage } from "@/lib/rpc-usage";
+import { cuOf, utcDay } from "@/lib/tools/token-budget";
 import { STATE } from "@/lib/ui/strings";
 
 // Per-visitor rate limit for the API routes that read the chain (wallet and token reports, the search box's
@@ -17,10 +20,15 @@ import { STATE } from "@/lib/ui/strings";
 // stored or logged. A request must fit BOTH buckets, so clearing cookies does not reset the limit: the IP
 // bucket still applies. The IP bucket is larger, to be fair to several people behind one network.
 //
-// Best effort: entries live in memory only, per server instance, and expire once their bucket is full again.
-// On Vercel several instances run at once, so the real limit can be higher. A shared store (for example
-// Upstash Redis) can replace MemoryRateLimitStore later without changing any caller: it only has to implement
-// RateLimitStore (consume all-or-nothing, refund).
+// Where the buckets live: in the site's Redis database (Upstash) when it is connected, so every server instance
+// shares one count, and they expire there once their bucket is full again. Without a database, or when it
+// cannot be reached, each server instance keeps its own buckets in memory (best effort: on Vercel several
+// instances run at once, so the real limit can then be higher).
+//
+// Daily ceiling: all chain-reading API requests together may use SITE_DAILY_CU_BUDGET Alchemy compute units
+// per UTC day (default DEFAULT_SITE_DAILY_CU). The methods each request sends are counted (lib/rpc-usage.ts).
+// Once the day's total reaches the ceiling, new requests get 503 until 00:00 UTC. The alert channel has its own,
+// separate ceiling (lib/alerts), so a busy site never stops the alerts.
 
 /** A token bucket: `capacity` at once, refilled at `perWindow` per `windowMs`. Units are requests. */
 export type LimitRule = { capacity: number; perWindow: number; windowMs: number };
@@ -58,15 +66,35 @@ const RULES: Record<LimitClass, LimitRule> = { report: REPORT_RULE, lookup: LOOK
 export const scaled = (r: LimitRule, f: number): LimitRule => ({ capacity: r.capacity * f, perWindow: r.perWindow * f, windowMs: r.windowMs });
 
 export type BucketTake = { key: string; rule: LimitRule; cost: number };
-export type ConsumeResult = { ok: true } | { ok: false; retryAfterMs: number };
+/** The site's daily compute-unit total: refuse new requests once `key` holds `ceiling` or more. */
+export type DailyCeiling = { key: string; ceiling: number };
+export type ConsumeResult = { ok: true } | { ok: false; retryAfterMs: number } | { ok: false; dailyLimit: true };
 
-/** Storage for the buckets. Swap the in-memory one for a shared store without touching callers. */
+/** Storage for the buckets and the daily total. */
 export interface RateLimitStore {
-  /** Takes every cost, or none of them if any bucket lacks room; then says how long until all would fit. */
-  consume(takes: BucketTake[], nowMs: number): ConsumeResult | Promise<ConsumeResult>;
+  /**
+   * Takes every cost, or none of them if any bucket lacks room; then says how long until all would fit. With a
+   * ceiling, takes nothing and says so when the day's total has reached it.
+   */
+  consume(takes: BucketTake[], nowMs: number, daily?: DailyCeiling): ConsumeResult | Promise<ConsumeResult>;
   /** Gives back what consume took, for a request that turned out to read nothing from the chain. */
   refund(takes: BucketTake[], nowMs: number): void | Promise<void>;
+  /** Adds compute units to the day's total. */
+  addUsage(key: string, cu: number): void | Promise<void>;
 }
+
+/** Default daily ceiling of compute units for the whole site (the alert channel's 400,000 come on top). */
+export const DEFAULT_SITE_DAILY_CU = 600_000;
+/** How long a day's total is kept: two days, so the key outlives its UTC day. */
+const USAGE_TTL_SECONDS = 2 * 24 * 60 * 60;
+
+export function siteDailyCeiling(env: Record<string, string | undefined> = process.env): number {
+  const raw = (env.SITE_DAILY_CU_BUDGET ?? "").trim();
+  const n = Number(raw);
+  return raw !== "" && Number.isInteger(n) && n > 0 ? n : DEFAULT_SITE_DAILY_CU;
+}
+
+export const usageKey = (nowMs: number) => `pion:site:cu:${utcDay(nowMs)}`;
 
 type Bucket = { tokens: number; at: number };
 
@@ -74,6 +102,7 @@ const ratePerMs = (r: LimitRule) => r.perWindow / r.windowMs;
 
 export class MemoryRateLimitStore implements RateLimitStore {
   private readonly buckets = new Map<string, Bucket>();
+  private readonly usage = new Map<string, number>();
   private lastSweep = 0;
   private timer: ReturnType<typeof setInterval> | null = null;
 
@@ -112,8 +141,9 @@ export class MemoryRateLimitStore implements RateLimitStore {
     this.prune(nowMs);
   }
 
-  consume(takes: BucketTake[], nowMs: number): ConsumeResult {
+  consume(takes: BucketTake[], nowMs: number, daily?: DailyCeiling): ConsumeResult {
     if (nowMs - this.lastSweep >= SWEEP_EVERY_MS) this.sweep(nowMs);
+    if (daily && (this.usage.get(daily.key) ?? 0) >= daily.ceiling) return { ok: false, dailyLimit: true };
     let waitMs = 0;
     for (const t of takes) {
       const missing = t.cost - this.level(t.key, t.rule, nowMs);
@@ -126,6 +156,17 @@ export class MemoryRateLimitStore implements RateLimitStore {
 
   refund(takes: BucketTake[], nowMs: number): void {
     for (const t of takes) this.set(t.key, t.rule, Math.min(t.rule.capacity, this.level(t.key, t.rule, nowMs) + t.cost), nowMs);
+  }
+
+  addUsage(key: string, cu: number): void {
+    // Only today's and yesterday's totals matter; keep the map from growing on a long-lived instance.
+    if (!this.usage.has(key) && this.usage.size >= 2) this.usage.delete(this.usage.keys().next().value as string);
+    this.usage.set(key, (this.usage.get(key) ?? 0) + cu);
+  }
+
+  /** For tests: the day's total. */
+  usageOf(key: string): number {
+    return this.usage.get(key) ?? 0;
   }
 
   /** For tests: the stored keys (hashed). */
@@ -145,6 +186,146 @@ export class MemoryRateLimitStore implements RateLimitStore {
       this.buckets.delete(k);
     }
   }
+}
+
+// ---- Shared store (Redis) ---------------------------------------------------------------------------------
+
+// One script call per request: checks the day's total, then takes from every bucket or from none. A bucket is
+// a hash {t: tokens left, at: time of last change} that expires once it would be full again.
+const CONSUME_SCRIPT = `
+local now = tonumber(ARGV[1])
+local n = tonumber(ARGV[2])
+local ceiling = tonumber(ARGV[3])
+if ceiling > 0 then
+  local used = tonumber(redis.call('GET', KEYS[n + 1]) or '0')
+  if used >= ceiling then return {-1, 0} end
+end
+local wait = 0
+local levels = {}
+for i = 1, n do
+  local b = 3 + (i - 1) * 4
+  local cap = tonumber(ARGV[b + 1])
+  local rate = tonumber(ARGV[b + 2])
+  local cost = tonumber(ARGV[b + 3])
+  local window = tonumber(ARGV[b + 4])
+  local v = redis.call('HMGET', KEYS[i], 't', 'at')
+  local level = cap
+  if v[1] and v[2] then level = math.min(cap, tonumber(v[1]) + math.max(0, now - tonumber(v[2])) * rate) end
+  levels[i] = level
+  local missing = cost - level
+  if missing > 0 then
+    local w = missing / rate
+    if cost > cap then w = window end
+    if w > wait then wait = w end
+  end
+end
+if wait > 0 then return {0, math.ceil(wait)} end
+for i = 1, n do
+  local b = 3 + (i - 1) * 4
+  redis.call('HSET', KEYS[i], 't', tostring(levels[i] - tonumber(ARGV[b + 3])), 'at', tostring(now))
+  redis.call('PEXPIRE', KEYS[i], tonumber(ARGV[b + 4]))
+end
+return {1, 0}
+`;
+
+const REFUND_SCRIPT = `
+local now = tonumber(ARGV[1])
+for i = 1, #KEYS do
+  local b = 1 + (i - 1) * 4
+  local cap = tonumber(ARGV[b + 1])
+  local rate = tonumber(ARGV[b + 2])
+  local cost = tonumber(ARGV[b + 3])
+  local v = redis.call('HMGET', KEYS[i], 't', 'at')
+  if v[1] and v[2] then
+    local level = math.min(cap, tonumber(v[1]) + math.max(0, now - tonumber(v[2])) * rate + cost)
+    if level >= cap then redis.call('DEL', KEYS[i]) else
+      redis.call('HSET', KEYS[i], 't', tostring(level), 'at', tostring(now))
+      redis.call('PEXPIRE', KEYS[i], tonumber(ARGV[b + 4]))
+    end
+  end
+end
+return 1
+`;
+
+const USAGE_SCRIPT = `
+local total = redis.call('INCRBY', KEYS[1], ARGV[1])
+redis.call('EXPIRE', KEYS[1], ARGV[2])
+return total
+`;
+
+const REDIS_PREFIX = "pion:rl:";
+const bucketArgs = (t: BucketTake) => [t.rule.capacity, ratePerMs(t.rule), t.cost, t.rule.windowMs];
+
+/**
+ * Buckets and the daily total in Redis, shared by every server instance. When the database cannot be reached,
+ * that request falls back to the in-memory store of this instance (and a line is logged, without details).
+ */
+export class RedisRateLimitStore implements RateLimitStore {
+  private readonly fallback: MemoryRateLimitStore;
+  private warned = false;
+
+  constructor(
+    private readonly redis: Redis,
+    fallback?: MemoryRateLimitStore,
+  ) {
+    this.fallback = fallback ?? new MemoryRateLimitStore();
+  }
+
+  private failed(): void {
+    if (this.warned) return;
+    this.warned = true;
+    console.warn("[rate-limit] The database could not be used; this server instance counts in memory for now.");
+  }
+
+  async consume(takes: BucketTake[], nowMs: number, daily?: DailyCeiling): Promise<ConsumeResult> {
+    const keys = takes.map((t) => REDIS_PREFIX + t.key);
+    if (daily) keys.push(daily.key);
+    try {
+      const r = (await this.redis.command([
+        "EVAL",
+        CONSUME_SCRIPT,
+        keys.length,
+        ...keys,
+        nowMs,
+        takes.length,
+        daily ? daily.ceiling : 0,
+        ...takes.flatMap(bucketArgs),
+      ])) as unknown;
+      this.warned = false;
+      const [code, wait] = Array.isArray(r) ? r.map(Number) : [NaN, 0];
+      if (code === 1) return { ok: true };
+      if (code === -1) return { ok: false, dailyLimit: true };
+      if (code === 0) return { ok: false, retryAfterMs: Math.max(1, wait) };
+      throw new Error("unexpected answer");
+    } catch {
+      this.failed();
+      return this.fallback.consume(takes, nowMs, daily);
+    }
+  }
+
+  async refund(takes: BucketTake[], nowMs: number): Promise<void> {
+    try {
+      await this.redis.command(["EVAL", REFUND_SCRIPT, takes.length, ...takes.map((t) => REDIS_PREFIX + t.key), nowMs, ...takes.flatMap(bucketArgs)]);
+    } catch {
+      this.failed();
+      this.fallback.refund(takes, nowMs);
+    }
+  }
+
+  async addUsage(key: string, cu: number): Promise<void> {
+    try {
+      await this.redis.command(["EVAL", USAGE_SCRIPT, 1, key, Math.round(cu), USAGE_TTL_SECONDS]);
+    } catch {
+      this.failed();
+      this.fallback.addUsage(key, cu);
+    }
+  }
+}
+
+/** The store the routes use: Redis when it is configured, otherwise memory. */
+export function defaultStore(env: Record<string, string | undefined> = process.env): RateLimitStore {
+  const config = redisConfig(env);
+  return config ? new RedisRateLimitStore(createRedis(config)) : new MemoryRateLimitStore();
 }
 
 // ---- Visitor keys ------------------------------------------------------------------------------------------
@@ -193,8 +374,19 @@ export function rateLimitedResponse(retryAfterMs: number): Response {
   );
 }
 
-export function createVisitorLimiter(opts: { store?: RateLimitStore; hashKey?: string; now?: () => number } = {}) {
+export function dailyLimitResponse(): Response {
+  return Response.json(
+    { ok: false, error: STATE.dailyLimit, kind: "paused" },
+    { status: 503, headers: { "Retry-After": "3600", "Cache-Control": "no-store" } },
+  );
+}
+
+export function createVisitorLimiter(
+  opts: { store?: RateLimitStore; hashKey?: string; now?: () => number; dailyCeiling?: number | null } = {},
+) {
   const store = opts.store ?? new MemoryRateLimitStore();
+  // null: no daily ceiling (tests); undefined: from the environment.
+  const ceiling = opts.dailyCeiling === undefined ? siteDailyCeiling() : opts.dailyCeiling;
   let hashKey = opts.hashKey;
   const now = opts.now ?? Date.now;
 
@@ -214,16 +406,19 @@ export function createVisitorLimiter(opts: { store?: RateLimitStore; hashKey?: s
    */
   async function run(request: Request, o: LimitOptions, handler: (usage: Usage) => Promise<Response>): Promise<Response> {
     const takes = takesFor(request, o);
-    const result = await store.consume(takes, now());
-    if (!result.ok) return rateLimitedResponse(result.retryAfterMs);
+    const day = usageKey(now());
+    const result = await store.consume(takes, now(), ceiling ? { key: day, ceiling } : undefined);
+    if (!result.ok) return "dailyLimit" in result ? dailyLimitResponse() : rateLimitedResponse(result.retryAfterMs);
     let free = false;
-    const response = await handler({ noChainReads: () => void (free = true) });
+    const { value: response, methods } = await withRpcUsage(() => handler({ noChainReads: () => void (free = true) }));
     if (free || response.status === 400) await store.refund(takes, now());
+    const cu = methods.reduce((sum, m) => sum + cuOf(m), 0);
+    if (cu > 0) await store.addUsage(day, cu);
     return response;
   }
 
   return { run, store };
 }
 
-/** One limiter per server instance (see the note at the top). */
-export const visitorLimiter = createVisitorLimiter();
+/** The limiter of the API routes: shared buckets in Redis when it is configured (see the note at the top). */
+export const visitorLimiter = createVisitorLimiter({ store: defaultStore() });

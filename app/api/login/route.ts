@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
   const next = safeNextPath(form?.get("next"));
   const mode = gateMode(process.env);
 
-  if (mode.kind === "open") return redirect(request, next);
+  if (mode.kind === "open" || mode.kind === "public") return redirect(request, next);
   if (mode.kind === "closed") return backToLogin(request, "config", next);
 
   const ip = clientIp(request.headers);

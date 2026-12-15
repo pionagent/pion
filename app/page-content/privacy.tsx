@@ -12,7 +12,8 @@ import { LastUpdated, SubSection } from "./section";
 //   session cookie  lib/auth/session.ts (name, lifetime) and app/api/login/route.ts (flags)
 //   theme choice    lib/theme.ts
 //   sign-in limit   lib/auth/throttle.ts (in memory only)
-//   request counter lib/rate-limit.ts (hashed keys, in memory only, deleted after ENTRY_LIFETIME_MS idle)
+//   request counter lib/rate-limit.ts (hashed keys in the site's database, or in memory without one; deleted
+//                   after ENTRY_LIFETIME_MS idle) and the site's daily total (one number per day, no visitor data)
 //   server caches   lib/tools/json-store.ts (folder, never expire) and the lib/tools/* stores
 //   logging         lib/tools/json-store.ts (the only log line the app writes: cache read/write warnings)
 //   referrer        lib/security-headers.ts
@@ -93,9 +94,10 @@ export default function PrivacyContent() {
           <li>
             <strong>A short-lived request counter.</strong> To keep reports fast for everyone, the server counts how many reports and searches each
             visitor requests in the last few minutes. The counter is keyed by a hashed form of your session cookie and of your IP address, never the
-            raw values. It is kept in memory only, on the server instance that answered: it is not written to disk, not logged and not shared, and it
-            is deleted at the latest {counterMinutes} minutes after your last request. Answers served from the cache without reading the chain are not
-            counted.
+            raw values. It is kept in the site&apos;s own database (or, when that cannot be reached, in memory on the server instance that answered): it
+            is not logged and not shared, and it is deleted at the latest {counterMinutes} minutes after your last request. Answers served from the
+            cache without reading the chain are not counted. The site also keeps one total per day of how much chain data all visitors together
+            used, with nothing about any visitor in it.
           </li>
           <li>
             <strong>The Telegram bot&apos;s memory.</strong> The bot keeps, in memory only on the server instance that answered, the times of your

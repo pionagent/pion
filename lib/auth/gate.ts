@@ -1,4 +1,5 @@
 import type { SessionKeys } from "@/lib/auth/session";
+import { isPublicSite } from "@/lib/public-site";
 
 // The access gate: one shared password for the whole site. Pure decisions only; proxy.ts applies them.
 //
@@ -7,6 +8,8 @@ import type { SessionKeys } from "@/lib/auth/session";
 //              API route needs a valid session cookie.
 //  - "open":   local development only (NODE_ENV is not "production" and VERCEL is unset) with
 //              PION_ACCESS_PASSWORD unset. No gate, so `npm run dev` keeps working.
+//  - "public": PION_PUBLIC is "1" or "true" (lib/public-site.ts). No sign-in at all; /login goes to the home page.
+//              The per-visitor rate limit and the daily ceiling (lib/rate-limit.ts) still apply.
 //  - "closed": fail closed. Production (or Vercel) without a password, or a password without a usable secret.
 //              Pages go to the login page, which says access is not configured; API routes answer 401.
 
@@ -17,11 +20,13 @@ export type GateEnv = {
   VERCEL?: string;
   PION_ACCESS_PASSWORD?: string;
   PION_SESSION_SECRET?: string;
+  PION_PUBLIC?: string;
 };
 
-export type GateMode = { kind: "open" } | { kind: "closed" } | ({ kind: "on" } & SessionKeys);
+export type GateMode = { kind: "public" } | { kind: "open" } | { kind: "closed" } | ({ kind: "on" } & SessionKeys);
 
 export function gateMode(env: GateEnv): GateMode {
+  if (isPublicSite(env)) return { kind: "public" };
   const password = env.PION_ACCESS_PASSWORD ?? "";
   const secret = env.PION_SESSION_SECRET ?? "";
   const production = env.NODE_ENV === "production" || Boolean(env.VERCEL);
@@ -70,12 +75,15 @@ export function isAlertsRunRequest(pathname: string, method: string): boolean {
 
 export type AccessDecision =
   | { action: "allow" }
+  /** Public site: the sign-in page is not needed, so send the browser to the home page. */
+  | { action: "home" }
   /** Pages: send the browser to /login. */
   | { action: "login"; error: "config" | null }
   /** API routes: 401 with a short JSON message. */
   | { action: "unauthorized" };
 
 export function decideAccess(pathname: string, mode: GateMode, hasValidSession: boolean, method = "GET"): AccessDecision {
+  if (mode.kind === "public") return pathname === "/login" ? { action: "home" } : { action: "allow" };
   if (isPublicPath(pathname) || mode.kind === "open" || isWebhookRequest(pathname, method) || isAlertsRunRequest(pathname, method)) return { action: "allow" };
   if (mode.kind === "on" && hasValidSession) return { action: "allow" };
   if (isApiPath(pathname)) return { action: "unauthorized" };

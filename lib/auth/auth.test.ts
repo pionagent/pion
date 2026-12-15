@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { isPublicSite } from "@/lib/public-site";
 import { ALERTS_PATH, decideAccess, gateMode, isAlertsRunRequest, isPublicPath, isWebhookRequest, MIN_SECRET_LENGTH, safeNextPath, WEBHOOK_PATH, type GateMode } from "@/lib/auth/gate";
 import { ALERTS_RUN_PATH } from "@/lib/alerts/logic";
 import { passwordMatches, SESSION_COOKIE, SESSION_TTL_SECONDS, signSession, verifySession } from "@/lib/auth/session";
@@ -39,6 +40,48 @@ describe("gate mode", () => {
     for (const NODE_ENV of ["production", "development"]) {
       expect(gateMode({ NODE_ENV, PION_ACCESS_PASSWORD: PASSWORD, PION_SESSION_SECRET: SECRET })).toEqual(ON);
     }
+  });
+});
+
+const read = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8");
+
+describe("public site (PION_PUBLIC)", () => {
+  it("only 1 or true (any case, spaces ignored) makes the site public", () => {
+    for (const v of ["1", "true", " TRUE ", "True"]) expect(isPublicSite({ PION_PUBLIC: v }), v).toBe(true);
+    for (const v of [undefined, "", "0", "false", "yes", "on", "2"]) expect(isPublicSite({ PION_PUBLIC: v }), String(v)).toBe(false);
+  });
+
+  it("wins over every other setting: a public site needs no password and never fails closed", () => {
+    expect(gateMode({ PION_PUBLIC: "1", NODE_ENV: "production" })).toEqual({ kind: "public" });
+    expect(gateMode({ PION_PUBLIC: "1", VERCEL: "1", PION_ACCESS_PASSWORD: PASSWORD, PION_SESSION_SECRET: SECRET })).toEqual({ kind: "public" });
+    expect(gateMode({ PION_PUBLIC: "0", NODE_ENV: "production" })).toEqual({ kind: "closed" });
+  });
+
+  it("allows every page and API route without a session, and sends /login to the home page", () => {
+    const pub: GateMode = { kind: "public" };
+    for (const p of ["/", "/wallet/0x1", "/method", "/api/score/0x1", "/api/wallet/0x1", "/api/health", "/api/telegram/webhook", "/api/login"]) {
+      expect(decideAccess(p, pub, false), p).toEqual({ action: "allow" });
+    }
+    expect(decideAccess("/login", pub, false)).toEqual({ action: "home" });
+    expect(read("proxy.ts")).toContain('decision.action === "home"');
+    expect(read("app/api/login/route.ts")).toContain('mode.kind === "open" || mode.kind === "public"');
+  });
+
+  it("robots.txt, the noindex header and the Sign out button follow the setting", async () => {
+    const robots = (await import("@/app/robots")).default;
+    const before = process.env.PION_PUBLIC;
+    try {
+      delete process.env.PION_PUBLIC;
+      expect(robots()).toEqual({ rules: { userAgent: "*", disallow: "/" } });
+      process.env.PION_PUBLIC = "1";
+      expect(robots()).toEqual({ rules: { userAgent: "*", allow: "/", disallow: "/api/" } });
+    } finally {
+      if (before === undefined) delete process.env.PION_PUBLIC;
+      else process.env.PION_PUBLIC = before;
+    }
+    expect(read("lib/security-headers.ts")).toContain('...(isPublicSite() ? [] : [{ key: "X-Robots-Tag", value: "noindex, nofollow" }])');
+    expect(read("app/layout.tsx")).toContain("robots: isPublicSite() ?");
+    expect(read("app/layout.tsx")).toContain("const showSignOut = !isPublicSite() &&");
   });
 });
 
