@@ -6,7 +6,7 @@
 
 export const SOCIAL_LINKS: { x: string; telegram: string; github: string } = {
   x: "",
-  telegram: "",
+  telegram: "https://t.me/PionElysiumBot",
   github: "",
 };
 
