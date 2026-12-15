@@ -14,9 +14,13 @@ const walk = (dir: string): string[] =>
   });
 
 describe("social links", () => {
-  it("renders nothing while every link is empty (the shipped state)", () => {
-    expect(SOCIAL_LINKS).toEqual({ x: "", telegram: "", github: "" });
-    expect(socialItems()).toEqual([]);
+  it("ships only the Telegram channel link (the shipped state)", () => {
+    expect(SOCIAL_LINKS).toEqual({ x: "", telegram: "https://t.me/pionalerts", github: "" });
+    expect(socialItems().map((i) => [i.id, i.url])).toEqual([["telegram", "https://t.me/pionalerts"]]);
+  });
+
+  it("renders nothing while every link is empty", () => {
+    expect(socialItems({ x: "", telegram: "", github: "" })).toEqual([]);
   });
 
   it("renders only the links that have a URL, in a fixed order", () => {
