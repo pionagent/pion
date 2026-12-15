@@ -29,7 +29,7 @@ export function socialItems(links: Record<SocialId, string> = SOCIAL_LINKS): { i
  * Contact address shown on the Privacy section and the Litepaper. Put an email address between the quotes, for
  * example "hello@example.com". Empty means no contact line is shown.
  */
-export const CONTACT_EMAIL: string = "";
+export const CONTACT_EMAIL: string = "pionagent@gmail.com";
 
 /** Date shown as "Last updated" on Privacy, Terms and the Litepaper. Change it when their text changes. */
 export const LAST_UPDATED = "16 December 2026";

@@ -123,14 +123,14 @@ describe("information pages", () => {
     expect(docs).toContain("ELYSIUM_CHAIN_ID");
   });
 
-  it("Privacy imports its facts and hides the contact line while the address is empty", () => {
+  it("Privacy imports its facts and shows the contact line only when an address is set", () => {
     const privacy = read("app/page-content/privacy.tsx");
     expect(privacy).toContain("This is a plain-language summary of how this site works.");
     for (const name of ["SESSION_COOKIE", "SESSION_TTL_SECONDS", "THEME_STORAGE_KEY", "MAX_FAILURES", "BLOCK_MS"]) {
       expect(privacy, name).toMatch(new RegExp(`import \\{[^}]*\\b${name}\\b`));
     }
     expect(privacy).toContain("{CONTACT_EMAIL && (");
-    expect(CONTACT_EMAIL).toBe("");
+    expect(CONTACT_EMAIL).toBe("pionagent@gmail.com");
     expect(read("app/page-content/terms.tsx")).toContain(`href="/disclaimer"`);
   });
 
