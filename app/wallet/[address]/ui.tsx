@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { shortenAddress } from "@/lib/ui/format";
-import { STATE } from "@/lib/ui/strings";
+import { NAME_TAG, STATE } from "@/lib/ui/strings";
 import { SkeletonGhost, useArrival, useArrivalGhost } from "../../motion/arrival";
 
 export type Load<T> =
@@ -219,5 +219,16 @@ export function Fact({ label, children }: { label: string; children: ReactNode }
       <dt>{label}</dt>
       <dd>{children}</dd>
     </div>
+  );
+}
+
+/** A small name tag after an address: Pion's own name, or a contract name published on the explorer. */
+export function NameTag({ names, address }: { names?: Record<string, { name: string; source: "pion" | "explorer" }>; address: string }) {
+  const n = names?.[address] ?? Object.entries(names ?? {}).find(([k]) => k.toLowerCase() === address.toLowerCase())?.[1];
+  if (!n) return null;
+  return (
+    <span className={`badge name-tag name-tag-${n.source}`} title={n.source === "pion" ? NAME_TAG.pion : NAME_TAG.explorer}>
+      {n.name}
+    </span>
   );
 }

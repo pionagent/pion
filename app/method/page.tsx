@@ -29,8 +29,13 @@ export default function MethodPage() {
             transfers. It finds a wallet&apos;s first funder, its launches on Montra and each token&apos;s first buyers.
           </li>
           <li>
-            <strong>The Elysium explorer</strong> (elysium.kinetiq.xyz, Blockscout): whether a token&apos;s source code is published there. Only the
-            token address is sent; it uses no Alchemy credits, and when the explorer does not answer, the report says so.
+            <strong>The Elysium explorer</strong> (elysium.kinetiq.xyz, Blockscout): whether a token&apos;s source code is published there, and the
+            contract names published with source code, shown as name tags next to a funder or a holder. Only the addresses on the report are
+            sent; it uses no Alchemy credits, and when the explorer does not answer, the report says so or shows no name.
+          </li>
+          <li>
+            <strong>Name tags</strong> come from Pion&apos;s own short list of contracts it already relies on (Uniswap v4, Montra, Multicall3) or
+            from contract names published on the explorer, which whoever published the code chose. An address without a name is ordinary.
           </li>
           <li>
             Bitquery is optional. Its data covers only a few recent days, so it never replaces the full-history RPC data; when it is unavailable,

@@ -22,6 +22,7 @@ import {
   DISCOVERY_PATH,
   FACTS,
   FUNDING,
+  NAME_TAG,
   LAUNCHES,
   LAYOUT,
   LIMITS,
@@ -35,7 +36,7 @@ import { countKindOf, RING_LENGTH, RING_RADIUS, ringOffset } from "@/lib/motion"
 import { SkeletonGhost, useArrival, useArrivalGhost, useScoreArrival } from "../../motion/arrival";
 import CountUp from "../../motion/count-up";
 import type { BehaviorResponse, EarlyBuyersResponse, FundingResponse, Launch, LaunchesResponse, OutcomeResponse, ScoreResponse, WalletResponse } from "./api-types";
-import { CopyValue, dataOf, ErrorBox, Fact, PartialBadge, Section, Skeleton, useApi, type Load } from "./ui";
+import { CopyValue, dataOf, ErrorBox, Fact, NameTag, PartialBadge, Section, Skeleton, useApi, type Load } from "./ui";
 
 const LAUNCH_PAGE = 20;
 
@@ -423,46 +424,53 @@ function FundingBody({ f }: { f: FundingResponse }) {
   if (f.status !== "found" || !f.funding) return <p>{FUNDING.noIncoming}</p>;
   const x = f.funding;
   return (
-    <dl className="facts">
-      <Fact label={FUNDING.firstFunder}>
-        <CopyValue value={x.funder} />
-      </Fact>
-      <Fact label={FUNDING.amount}>{formatAmount(x.amountHype, "HYPE")}</Fact>
-      <Fact label={FUNDING.time}>{formatDateTime(x.time)}</Fact>
-      <Fact label={FUNDING.funderType}>
-        {x.funderType === "contract" ? FUNDING.funderContract : FUNDING.funderEoa}
-        {x.funderEip7702Delegated && ` (${FUNDING.delegated})`}
-      </Fact>
-      <Fact label={FUNDING.fanOut}>
-        {formatCountOf(x.funderFanOut.distinctRecipients, "address", "addresses")}
-        {x.funderFanOut.isLowerBound ? " or more" : ""}
-        <span className="muted">
-          {" "}
-          {x.funderFanOut.isLowerBound
-            ? `(${FUNDING.fanOutWindow} ${formatCountOf(x.funderFanOut.transfersScanned, "outgoing HYPE transfer")})`
-            : `(${FUNDING.fanOutAll}: ${formatCountOf(x.funderFanOut.transfersScanned, "outgoing HYPE transfer")})`}
-        </span>
-        <p className="small" style={{ marginTop: 4 }}>
-          {x.funderFanOut.high ? `⚠ ${FUNDING.highVolume}` : FUNDING.notHighVolume}
+    <>
+      <dl className="facts">
+        <Fact label={FUNDING.firstFunder}>
+          <CopyValue value={x.funder} /> <NameTag names={f.names} address={x.funder} />
+        </Fact>
+        <Fact label={FUNDING.amount}>{formatAmount(x.amountHype, "HYPE")}</Fact>
+        <Fact label={FUNDING.time}>{formatDateTime(x.time)}</Fact>
+        <Fact label={FUNDING.funderType}>
+          {x.funderType === "contract" ? FUNDING.funderContract : FUNDING.funderEoa}
+          {x.funderEip7702Delegated && ` (${FUNDING.delegated})`}
+        </Fact>
+        <Fact label={FUNDING.fanOut}>
+          {formatCountOf(x.funderFanOut.distinctRecipients, "address", "addresses")}
+          {x.funderFanOut.isLowerBound ? " or more" : ""}
+          <span className="muted">
+            {" "}
+            {x.funderFanOut.isLowerBound
+              ? `(${FUNDING.fanOutWindow} ${formatCountOf(x.funderFanOut.transfersScanned, "outgoing HYPE transfer")})`
+              : `(${FUNDING.fanOutAll}: ${formatCountOf(x.funderFanOut.transfersScanned, "outgoing HYPE transfer")})`}
+          </span>
+          <p className="small" style={{ marginTop: 4 }}>
+            {x.funderFanOut.high ? `⚠ ${FUNDING.highVolume}` : FUNDING.notHighVolume}
+          </p>
+        </Fact>
+        {x.parentChain && (
+          <Fact label={FUNDING.parentChain}>
+            {x.parentChain.description}
+            {x.parentChain.sameAddressAsRecipient ? " (from this wallet's own address on the parent chain)" : ""}
+          </Fact>
+        )}
+        {f.firstLargerFunding && (
+          <Fact label={FUNDING.firstLarger}>
+            {formatAmount(f.firstLargerFunding.amountHype, "HYPE")} from <CopyValue value={f.firstLargerFunding.funder} /> <NameTag names={f.names} address={f.firstLargerFunding.funder} /> on {formatDateTime(f.firstLargerFunding.time)}
+          </Fact>
+        )}
+        {f.funderFirstFunding && (
+          <Fact label={FUNDING.oneHopBack}>
+            <CopyValue value={f.funderFirstFunding.from} /> <NameTag names={f.names} address={f.funderFirstFunding.from} /> ({formatAmount(f.funderFirstFunding.amountHype, "HYPE")}, {formatDateTime(f.funderFirstFunding.time)})
+          </Fact>
+        )}
+      </dl>
+      {f.names && Object.keys(f.names).length > 0 && (
+        <p className="muted small" style={{ marginTop: 10 }}>
+          {NAME_TAG.note}
         </p>
-      </Fact>
-      {x.parentChain && (
-        <Fact label={FUNDING.parentChain}>
-          {x.parentChain.description}
-          {x.parentChain.sameAddressAsRecipient ? " (from this wallet's own address on the parent chain)" : ""}
-        </Fact>
       )}
-      {f.firstLargerFunding && (
-        <Fact label={FUNDING.firstLarger}>
-          {formatAmount(f.firstLargerFunding.amountHype, "HYPE")} from <CopyValue value={f.firstLargerFunding.funder} /> on {formatDateTime(f.firstLargerFunding.time)}
-        </Fact>
-      )}
-      {f.funderFirstFunding && (
-        <Fact label={FUNDING.oneHopBack}>
-          <CopyValue value={f.funderFirstFunding.from} /> ({formatAmount(f.funderFirstFunding.amountHype, "HYPE")}, {formatDateTime(f.funderFirstFunding.time)})
-        </Fact>
-      )}
-    </dl>
+    </>
   );
 }
 

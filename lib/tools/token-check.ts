@@ -8,6 +8,7 @@ import { holdersHeadline, type HoldersHeadline } from "@/lib/ui/token-headline";
 import { cachedTokenMeta, loadLaunchRecord, saveTokenMeta, type TokenMeta } from "@/lib/tools/launches";
 import { LAUNCHPADS, MULTICALL3, UNISWAP_V4 } from "@/lib/tools/launchpads";
 import { safeRpcReason } from "@/lib/tools/rpc-errors";
+import { nameAddresses, type AddressName } from "@/lib/tools/address-names";
 import { getSourceCode, type SourceCode } from "@/lib/tools/source-code";
 import { cuOf, TokenChecksPausedError, tokenBudget, type CuBudget } from "@/lib/tools/token-budget";
 import {
@@ -118,6 +119,8 @@ export type TokenCheck = {
   check: CrossCheck & { block: number };
   /** Whether the token's source code is published on the Elysium explorer (lib/tools/source-code.ts; no CU). */
   sourceCode: SourceCode;
+  /** Names for unlabelled top holders that are known or published contracts (lib/tools/address-names.ts). */
+  names: Record<string, AddressName>;
   status: "complete" | "partial";
   coverage: { transfersApplied: number; readToChainHead: boolean; throughBlock: number; throughTime: string | null; pagesThisRequest: number };
   limitations: string[];
@@ -300,6 +303,7 @@ async function compute(token: Address, budget: CuBudget, now: Date): Promise<Tok
   );
 
   const sourceCode = await sourceCodeP;
+  const names = await nameAddresses(summary.top.filter((h) => !h.label).map((h) => h.address));
   const burnedRaw = BigInt(state.balances[ZERO] ?? "0") + BigInt(state.balances["0x000000000000000000000000000000000000dead"] ?? "0");
   const series = activitySeries(state);
   const outsidePool = fmtUnits(summary.outsidePoolRaw, decimals);
@@ -330,6 +334,7 @@ async function compute(token: Address, budget: CuBudget, now: Date): Promise<Tok
     },
     check: { ...check, block: state.cursorBlock },
     sourceCode,
+    names,
     status: partial ? "partial" : "complete",
     coverage: { transfersApplied: state.transfersApplied, readToChainHead: read.complete, throughBlock: state.cursorBlock, throughTime: state.lastTransferAt, pagesThisRequest: read.pages },
     limitations,

@@ -219,6 +219,13 @@ export const FUNDING = {
   noIncoming: "No incoming HYPE transfer was found for this wallet.",
 };
 
+/** Name tags next to addresses (lib/tools/address-names.ts). */
+export const NAME_TAG = {
+  pion: "Name from Pion's list of known Elysium contracts",
+  explorer: "Contract name published with its source code on the Elysium explorer (chosen by whoever published it)",
+  note: "Names come from Pion's own list of known contracts or from contract names published on the Elysium explorer. An address without a name is ordinary.",
+};
+
 export const LAUNCHES = {
   coverage: "Coverage",
   foundOne: "launch transaction found in total",

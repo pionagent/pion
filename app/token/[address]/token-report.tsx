@@ -6,7 +6,7 @@ import { LAYOUT, STATE, TOKEN } from "@/lib/ui/strings";
 import type { HoldersHeadline } from "@/lib/ui/token-headline";
 import { SkeletonGhost, useArrival, useArrivalGhost } from "../../motion/arrival";
 import { ReportTabs } from "../../wallet/[address]/report";
-import { BusyNote, CopyValue, dataOf, Fact, isRateLimited, PartialBadge, Section, Skeleton, useApi, type Load } from "../../wallet/[address]/ui";
+import { BusyNote, CopyValue, dataOf, Fact, isRateLimited, NameTag, PartialBadge, Section, Skeleton, useApi, type Load } from "../../wallet/[address]/ui";
 
 // The token report: one API route (/api/token/:address) feeds every section, because one transfer read gives
 // the basic facts, the activity and the holders. Facts only: no price and no assessment.
@@ -42,6 +42,8 @@ export type TokenCheckResponse = {
     explorerUrl: string;
     cloneOf?: { base: string; baseStatus: "published" | "not-published" | "unknown"; montraBase: boolean; baseExplorerUrl: string } | null;
   };
+  /** Optional: older cached answers have no names. */
+  names?: Record<string, { name: string; source: "pion" | "explorer" }>;
   status: "complete" | "partial";
   coverage: { transfersApplied: number; readToChainHead: boolean; throughBlock: number; throughTime: string | null; pagesThisRequest: number };
   limitations: string[];
@@ -354,9 +356,12 @@ function HoldersBody({ d }: { d: TokenCheckResponse }) {
                 {x.label ? (
                   <span className="badge token-label">{x.label}</span>
                 ) : (
-                  <Link href={`/wallet/${x.address}`} className="small">
-                    {TOKEN.walletReport}
-                  </Link>
+                  <>
+                    <NameTag names={d.names} address={x.address} />{" "}
+                    <Link href={`/wallet/${x.address}`} className="small">
+                      {TOKEN.walletReport}
+                    </Link>
+                  </>
                 )}
               </td>
               <td data-label="Balance">{formatAmount(x.balance)}</td>

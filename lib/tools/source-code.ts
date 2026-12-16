@@ -108,13 +108,13 @@ export function clearSourceCodeCache() {
 }
 
 /** Never throws: a slow or failing explorer gives "unknown". Both questions are asked in parallel. */
-export async function getSourceCode(address: Address, opts: { fetchImpl?: FetchLike; now?: number } = {}): Promise<SourceCode> {
-  const key = address.toLowerCase();
+export async function getSourceCode(address: Address, opts: { fetchImpl?: FetchLike; now?: number; skipClone?: boolean } = {}): Promise<SourceCode> {
+  const key = `${opts.skipClone ? "own:" : ""}${address.toLowerCase()}`;
   const now = opts.now ?? Date.now();
   const hit = cache.get(key);
   if (hit && hit.until > now) return hit.value;
   const fetchImpl = opts.fetchImpl ?? (fetch as unknown as FetchLike);
-  const [own, cloneOf] = await Promise.all([ownStatus(fetchImpl, address), cloneInfo(fetchImpl, address, now)]);
+  const [own, cloneOf] = await Promise.all([ownStatus(fetchImpl, address), opts.skipClone ? null : cloneInfo(fetchImpl, address, now)]);
   const value: SourceCode = { ...own, cloneOf };
   remember(key, value, now);
   return value;

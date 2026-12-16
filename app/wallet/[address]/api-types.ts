@@ -64,6 +64,8 @@ export type FundingResponse = {
     | null;
   firstLargerFunding: Transfer | null;
   funderFirstFunding: { from: string; amountHype: string; txHash: string; block: number; time: string | null } | null;
+  /** Names for the addresses above, keyed by checksummed address (lib/tools/address-names.ts). Optional. */
+  names?: Record<string, { name: string; source: "pion" | "explorer" }>;
   rpcCalls: number;
   limitations: string[];
 };
