@@ -8,6 +8,7 @@ import { holdersHeadline, type HoldersHeadline } from "@/lib/ui/token-headline";
 import { cachedTokenMeta, loadLaunchRecord, saveTokenMeta, type TokenMeta } from "@/lib/tools/launches";
 import { LAUNCHPADS, MULTICALL3, UNISWAP_V4 } from "@/lib/tools/launchpads";
 import { safeRpcReason } from "@/lib/tools/rpc-errors";
+import { getSourceCode, type SourceCode } from "@/lib/tools/source-code";
 import { cuOf, TokenChecksPausedError, tokenBudget, type CuBudget } from "@/lib/tools/token-budget";
 import {
   activitySeries,
@@ -115,6 +116,8 @@ export type TokenCheck = {
     burned: string;
   };
   check: CrossCheck & { block: number };
+  /** Whether the token's source code is published on the Elysium explorer (lib/tools/source-code.ts; no CU). */
+  sourceCode: SourceCode;
   status: "complete" | "partial";
   coverage: { transfersApplied: number; readToChainHead: boolean; throughBlock: number; throughTime: string | null; pagesThisRequest: number };
   limitations: string[];
@@ -227,6 +230,8 @@ const LABELS = holderLabels({ poolManager: UNISWAP_V4.poolManager, launcher: LAU
 
 async function compute(token: Address, budget: CuBudget, now: Date): Promise<TokenCheck> {
   const ctx: Ctx = { calls: 0, cu: 0, budget };
+  // Asked in parallel with the RPC work; it never throws and gives "unknown" after 4 seconds at most.
+  const sourceCodeP = getSourceCode(token);
   const prior = store.get(token);
   let launch: StoredLaunch;
   let state: ReplayState;
@@ -290,9 +295,11 @@ async function compute(token: Address, budget: CuBudget, now: Date): Promise<Tok
     "Balances are rebuilt from every transfer of the token since its launch. Labelled addresses (the Uniswap v4 pool, the Montra launcher, Uniswap routers, the zero and burn addresses) are listed but left out of the holder count and the concentration figure.",
     "An address is counted as one holder; one person or service may control several addresses, and one address (such as an exchange) may hold for many people.",
     "Activity counts every transfer, including transfers to and from the pool, by UTC hour for the first 72 hours after the launch and by UTC day.",
+    "Source code status comes from the Elysium explorer (elysium.kinetiq.xyz). Most tokens launched on Montra do not publish their source code there; published code shows what the contract does, but is not an audit.",
     "No price is shown, and nothing here is an assessment of the token.",
   );
 
+  const sourceCode = await sourceCodeP;
   const burnedRaw = BigInt(state.balances[ZERO] ?? "0") + BigInt(state.balances["0x000000000000000000000000000000000000dead"] ?? "0");
   const series = activitySeries(state);
   const outsidePool = fmtUnits(summary.outsidePoolRaw, decimals);
@@ -322,6 +329,7 @@ async function compute(token: Address, budget: CuBudget, now: Date): Promise<Tok
       burned: fmtUnits(burnedRaw, decimals),
     },
     check: { ...check, block: state.cursorBlock },
+    sourceCode,
     status: partial ? "partial" : "complete",
     coverage: { transfersApplied: state.transfersApplied, readToChainHead: read.complete, throughBlock: state.cursorBlock, throughTime: state.lastTransferAt, pagesThisRequest: read.pages },
     limitations,

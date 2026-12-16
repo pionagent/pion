@@ -34,6 +34,8 @@ export type TokenCheckResponse = {
     burned: string;
   };
   check: { status: "agrees" | "differs" | "not-checked"; block: number; checked?: number; reason?: string };
+  /** Optional: older cached answers have no source code field. */
+  sourceCode?: { status: "published" | "not-published" | "unknown"; contractName?: string | null; compiler?: string | null; explorerUrl: string };
   status: "complete" | "partial";
   coverage: { transfersApplied: number; readToChainHead: boolean; throughBlock: number; throughTime: string | null; pagesThisRequest: number };
   limitations: string[];
@@ -165,7 +167,45 @@ function FactsBody({ d }: { d: TokenCheckResponse }) {
         <Fact label="Token">
           <CopyValue value={d.token} label="token address" />
         </Fact>
+        {d.sourceCode && (
+          <Fact label={TOKEN.sourceCode.label}>
+            <SourceCodeFact s={d.sourceCode} />
+          </Fact>
+        )}
       </dl>
+    </>
+  );
+}
+
+/** Published / not published / unknown, in neutral words, with a link to the explorer page. */
+export function SourceCodeFact({ s }: { s: NonNullable<TokenCheckResponse["sourceCode"]> }) {
+  const link = (
+    <a href={s.explorerUrl} className="small" target="_blank" rel="noopener noreferrer">
+      {TOKEN.sourceCode.open}
+    </a>
+  );
+  if (s.status === "published") {
+    const detail = [s.contractName, s.compiler].filter(Boolean).join(", ");
+    return (
+      <>
+        <span className="badge">{TOKEN.sourceCode.published}</span>
+        {detail && <span className="muted small"> ({detail})</span>} {link}
+      </>
+    );
+  }
+  if (s.status === "not-published") {
+    return (
+      <>
+        {TOKEN.sourceCode.notPublished} {link}
+        <span className="muted small" style={{ display: "block" }}>
+          {TOKEN.sourceCode.notPublishedNote}
+        </span>
+      </>
+    );
+  }
+  return (
+    <>
+      <span className="muted">{TOKEN.sourceCode.unknown}</span> {link}
     </>
   );
 }

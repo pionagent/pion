@@ -29,6 +29,10 @@ export default function MethodPage() {
             transfers. It finds a wallet&apos;s first funder, its launches on Montra and each token&apos;s first buyers.
           </li>
           <li>
+            <strong>The Elysium explorer</strong> (elysium.kinetiq.xyz, Blockscout): whether a token&apos;s source code is published there. Only the
+            token address is sent; it uses no Alchemy credits, and when the explorer does not answer, the report says so.
+          </li>
+          <li>
             Bitquery is optional. Its data covers only a few recent days, so it never replaces the full-history RPC data; when it is unavailable,
             the report still works. Reports call it &quot;an optional data source&quot;.
           </li>

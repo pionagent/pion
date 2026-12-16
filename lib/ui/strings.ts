@@ -60,6 +60,14 @@ export const TOKEN = {
   labelsNote: "Labelled addresses (pool, launcher, routers, zero and burn addresses) are listed but not counted as holders.",
   coverage: (n: number, block: number) => `${n.toLocaleString("en-US")} transfers applied, up to block ${block.toLocaleString("en-US")}.`,
   fromCache: "Earlier transfers came from the cache; only new ones were read.",
+  sourceCode: {
+    label: "Source code",
+    published: "Published on the Elysium explorer",
+    notPublished: "Not published on the Elysium explorer",
+    notPublishedNote: "Most tokens launched on Montra do not publish their source code.",
+    unknown: "Could not be read from the Elysium explorer right now",
+    open: "Open in explorer",
+  },
 };
 
 export const SECTION = {
