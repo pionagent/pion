@@ -5,7 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import { activeRailItem, groupHref, isRailLinkCurrent, RAIL_GROUPS, RAIL_HOME, type HomeSection, type RailGroup, type RailGroupId } from "@/lib/rail";
-import { LAYOUT, LOGIN } from "@/lib/ui/strings";
+import { LAYOUT, LOGIN, SITE } from "@/lib/ui/strings";
 import { applyTheme, useTheme } from "../theme-toggle";
 import { LOCATION_EVENT, readHomeSection, subscribeHomeSection } from "./home-section";
 import { Icon, type IconName } from "./icons";
@@ -206,6 +206,7 @@ export function SideRailView({ showSignOut, pathname }: { showSignOut: boolean; 
       <aside className="rail" aria-label="Site">
         <Link href="/" className="rail-logo" aria-label="Pion home" onPointerEnter={onPlainEnter}>
           <Image src="/pion-logo.svg" alt="" width={22} height={32} unoptimized />
+          <span className="rail-logo-name">{SITE.name}</span>
         </Link>
 
         <button
