@@ -1,30 +1,30 @@
 import { getAddress, type Address } from "viem";
 import { transfers, type TransferRow } from "@/lib/tools/launch-discovery";
 import { loadLaunchRecord } from "@/lib/tools/launches";
-import { LAUNCHPADS } from "@/lib/tools/launchpads";
+import { explorerApiUrl } from "@/lib/tools/explorer-api";
+import { LAUNCHPADS, TOPICS } from "@/lib/tools/launchpads";
 import { sharedCache, withTimeout, type CacheRead } from "@/lib/tools/shared-cache";
 import { HOUR_MS } from "@/lib/ui/explorer-format";
 
-// The newest Montra launches on the whole chain, for the home page's stat cards, chart and launch list.
+// The newest Pons launches on the whole chain, for the home page's stat cards, chart and launch list.
 // Facts only: token, creator, time. Read in server code only, shared by all visitors, refreshed at most every
 // 10 minutes.
 //
-// How: the same discovery signal as the forward test and launch-discovery.ts. Every Montra launch sends HYPE to
-// the launcher, so ONE page of the provider's transfer index into the launcher (newest first, up to 1,000
-// rows, direct and contract-made launches together) lists the launch transactions and their times. eth_getLogs
-// is not an option on the free plan (10 blocks per call). The token and the creator (the signer) of the
-// newest few come from the launch receipt, through loadLaunchRecord, which caches receipts on disk forever.
+// How, preferred (no Alchemy CU): the Pons factory's TokenLaunched events of the last 24 hours from the
+// explorer's logs API (explorer-api.ts; up to 1,000 per call, about 290 launches a day on 2026-12-16). Each
+// event names the token, its curve and the deployer (the signer), with its time: no receipt is needed.
+// Two explorer calls per refresh: the block at "24 hours ago", then the logs.
 //
-// Cost of one refresh (Alchemy compute units): alchemy_getAssetTransfers (120) plus one receipt read (20) for
-// each of the newest RECEIPT_CANDIDATES launches not cached yet: at most 120 + 10 x 20 = 320 CU, usually 120
-// plus a few receipts. At most 144 refreshes a day per server instance: about 17,000 to 46,000 CU a day.
+// Fallback, when the explorer key is missing or the explorer fails: ONE page of the provider's transfer
+// index into the Pons factory and router (newest first), then launch receipts through loadLaunchRecord
+// (cached on disk forever). Cost (fallback only, without the explorer key): about 2 x 120 CU plus up to 20 x 20 CU per refresh, about 92,000 CU a day.
 
 export const LAUNCHES_TTL_MS = 10 * 60_000;
 export const WINDOW_HOURS = 24;
 /** Launches shown in the list. */
 export const LIST_SIZE = 8;
 /** Newest transactions whose receipts are read to fill the list (a few may turn out not to be launches). */
-export const RECEIPT_CANDIDATES = 10;
+export const RECEIPT_CANDIDATES = 20;
 /** Rows in one page of the transfer index. */
 export const PAGE_ROWS = 1000;
 
@@ -56,12 +56,85 @@ export function launchTxsInWindow(rows: readonly TransferRow[], nowMs: number, h
   return out.sort((a, b) => b.timeMs - a.timeMs);
 }
 
+type ExplorerLog = { topics?: unknown; transactionHash?: unknown; timeStamp?: unknown };
+
+/** Launches from TokenLaunched logs (explorer answer), newest first. Pure. */
+export function launchesFromLogs(
+  body: unknown,
+  nowMs: number,
+  factory: string,
+  topic0: string,
+  hours = WINDOW_HOURS,
+): { launches: RecentLaunch[]; capped: boolean } | null {
+  const b = body as { status?: unknown; message?: unknown; result?: unknown };
+  if (typeof b !== "object" || b === null) return null;
+  if (b.status === "0" && typeof b.message === "string" && /no logs found/i.test(b.message)) return { launches: [], capped: false };
+  if (b.status !== "1" || !Array.isArray(b.result)) return null;
+  const out: RecentLaunch[] = [];
+  for (const l of b.result as (ExplorerLog & { address?: unknown })[]) {
+    if (!Array.isArray(l.topics) || l.topics.length < 4 || String(l.topics[0]).toLowerCase() !== topic0) continue;
+    if (typeof l.address === "string" && l.address.toLowerCase() !== factory.toLowerCase()) continue;
+    const t = typeof l.timeStamp === "string" ? Number(BigInt(l.timeStamp)) * 1000 : NaN;
+    if (!Number.isFinite(t) || nowMs - t >= hours * HOUR_MS || typeof l.transactionHash !== "string") continue;
+    out.push({
+      txHash: l.transactionHash.toLowerCase(),
+      token: getAddress(`0x${String(l.topics[1]).slice(26)}`),
+      creator: getAddress(`0x${String(l.topics[3]).slice(26)}`),
+      launchedAtMs: t,
+    });
+  }
+  out.sort((x, y) => y.launchedAtMs - x.launchedAtMs);
+  return { launches: out, capped: (b.result as unknown[]).length >= PAGE_ROWS };
+}
+
+/**
+ * Every Pons launch of the last `hours` (newest first) from the explorer's logs API, or null when the
+ * explorer key is missing or the explorer fails. No Alchemy CU. Also used by the alert run.
+ */
+export async function launchesFromExplorer(nowMs: number, hours = WINDOW_HOURS): Promise<{ launches: RecentLaunch[]; capped: boolean } | null> {
+  const pad = LAUNCHPADS[0];
+  const getJson = async (url: string | null) => {
+    if (!url) return null;
+    const res = await fetch(url, { signal: AbortSignal.timeout(6000), headers: { accept: "application/json" } });
+    return res.ok ? ((await res.json()) as unknown) : null;
+  };
+  try {
+    const since = Math.floor((nowMs - hours * HOUR_MS) / 1000);
+    const blockBody = (await getJson(explorerApiUrl({ module: "block", action: "getblocknobytime", timestamp: String(since), closest: "after" }))) as {
+      result?: unknown;
+    } | null;
+    const r = blockBody?.result;
+    const fromBlock = typeof r === "object" && r !== null ? (r as { blockNumber?: unknown }).blockNumber : r;
+    if (fromBlock === undefined || fromBlock === null || !/^\d+$/.test(String(fromBlock))) return null;
+    const logs = await getJson(
+      explorerApiUrl({ module: "logs", action: "getLogs", fromBlock: String(fromBlock), toBlock: "latest", address: pad.factory, topic0: TOPICS.tokenLaunched }),
+    );
+    return launchesFromLogs(logs, nowMs, pad.factory, TOPICS.tokenLaunched, hours);
+  } catch {
+    return null;
+  }
+}
+
+async function fromExplorer(nowMs: number): Promise<RecentLaunches | null> {
+  const parsed = await launchesFromExplorer(nowMs);
+  if (!parsed) return null;
+  return { timesMs: parsed.launches.map((l) => l.launchedAtMs), capped: parsed.capped, launches: parsed.launches.slice(0, LIST_SIZE), missingDetails: 0 };
+}
+
 export async function loadRecentLaunches(nowMs = Date.now()): Promise<RecentLaunches> {
+  const viaExplorer = await fromExplorer(nowMs);
+  if (viaExplorer) return viaExplorer;
   const pad = LAUNCHPADS[0];
   const ctx = { calls: 0 };
-  const res = await withTimeout(
-    transfers(ctx, { toAddress: pad.launcher, category: ["external", "internal"], order: "desc", maxCount: `0x${PAGE_ROWS.toString(16)}` }, 1),
-  );
+  const rows: TransferRow[] = [];
+  let truncated = false;
+  for (const launcher of pad.launchers) {
+    const res = await withTimeout(transfers(ctx, { toAddress: launcher, category: ["external"], order: "desc", maxCount: `0x${PAGE_ROWS.toString(16)}` }, 1));
+    rows.push(...res.rows);
+    truncated ||= res.truncated;
+  }
+  rows.sort((a, b) => (b.metadata?.blockTimestamp ?? "").localeCompare(a.metadata?.blockTimestamp ?? ""));
+  const res = { rows, truncated };
   const txs = launchTxsInWindow(res.rows, nowMs);
   // A full page whose oldest row is still inside the window: older launches in the window were not read.
   const oldest = Date.parse(res.rows.at(-1)?.metadata?.blockTimestamp ?? "");
@@ -79,7 +152,10 @@ export async function loadRecentLaunches(nowMs = Date.now()): Promise<RecentLaun
     if (r.value.kind !== "launch" || launches.length >= LIST_SIZE) return;
     launches.push({ txHash: candidates[i].txHash, token: getAddress(r.value.token), creator: getAddress(r.value.txFrom), launchedAtMs: candidates[i].timeMs });
   });
-  return { timesMs: txs.map((t) => t.timeMs), capped, launches, missingDetails };
+  // The router also receives ETH for ordinary curve buys, so in this fallback only launches confirmed by
+  // their receipt are counted, and the count is marked as capped (it is a lower bound).
+  void capped;
+  return { timesMs: launches.map((l) => l.launchedAtMs), capped: true, launches, missingDetails };
 }
 
 const cache = sharedCache({ ttlMs: LAUNCHES_TTL_MS, load: () => loadRecentLaunches() });

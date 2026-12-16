@@ -3,10 +3,12 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { getAddress, pad, type Address } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { TOPICS } from "@/lib/tools/launchpads";
 import { launchReceipt, MONTRA } from "@/lib/tools/launch-test-helpers";
 
-// A fake Elysium RPC with LAUNCH_COUNT direct Montra launches by CREATOR, plus launches made through another
-// address (contractLaunches): the signer's transaction reaches the launcher through `caller`.
+// A fake Robinhood Chain RPC and explorer with LAUNCH_COUNT direct Pons launches by CREATOR, plus launches made
+// through another address (contractLaunches): the signer's transaction reaches Pons through `caller`, which is
+// named as the deployer in TokenLaunched.
 const CREATOR = getAddress("0xab2f7579a94275e6d6904c6db83aecc1fa4e4557");
 let launchCount = 3;
 const hashOf = (i: number) => pad(`0x${(i + 1).toString(16)}`, { size: 32 });
@@ -15,8 +17,8 @@ const HEAD = 100_000;
 
 type ContractLaunch = { hash: string; signer: Address; caller: Address; callerCodeSize: number; token: Address; block: number; callerTokens: bigint };
 let contractLaunches: ContractLaunch[] = [];
-let signedScanTruncated = false;
-let signedScanFails = false;
+let explorerFails = false;
+const explorerUrls: string[] = [];
 
 const row = (hash: string, from: string, to: string, block: number, category: string) => ({
   hash,
@@ -39,7 +41,7 @@ const client = {
     const p = params[0] as Record<string, unknown>;
     const from = p.fromAddress ? getAddress(p.fromAddress as string) : null;
     if (p.toAddress === MONTRA.launcher && from) {
-      // Path 1: HYPE sent into the launcher by this address (direct, or internal when it is a contract/7702 wallet).
+      // Path 1: ETH sent into the launcher by this address (direct, or internal when it is a contract/7702 wallet).
       const direct = from === CREATOR ? Array.from({ length: launchCount }, (_, i) => row(hashOf(i), CREATOR, MONTRA.launcher, 1000 + i, "external")) : [];
       const internal = contractLaunches.filter((c) => c.caller === from).map((c) => row(c.hash, c.caller, MONTRA.launcher, c.block, "internal"));
       return { transfers: [...direct, ...internal] };
@@ -48,20 +50,22 @@ const client = {
       // Chain-wide index of internal transfers into the launcher.
       return { transfers: contractLaunches.filter((c) => inRange(p, c.block)).map((c) => row(c.hash, c.caller, MONTRA.launcher, c.block, "internal")) };
     }
-    if (from && p.excludeZeroValue === false) {
-      // Every transaction the wallet signed.
-      if (signedScanFails) throw new Error("upstream https://example.invalid/v2/SECRETKEY1234567890123456789");
-      const rows = contractLaunches.filter((c) => c.signer === from && inRange(p, c.block)).map((c) => row(c.hash, from, c.caller, c.block, "external"));
-      if (signedScanTruncated) return { transfers: [...rows, row(pad("0xdead", { size: 32 }), from, from, 5000, "external")], pageKey: "more" };
-      return { transfers: rows };
-    }
     return { transfers: [] }; // creator outflow and holder scans: nothing
   }),
   getBlockNumber: vi.fn(async () => BigInt(HEAD)),
   getTransactionReceipt: vi.fn(async ({ hash }: { hash: string }) => {
     const c = contractLaunches.find((x) => x.hash === hash);
     if (c) {
-      const r = launchReceipt({ txHash: hash, creator: c.caller, token: c.token, blockNumber: c.block, firstBuyTokens: c.callerTokens, firstBuyHype: BigInt(10) ** BigInt(18) });
+      const r = launchReceipt({
+        txHash: hash,
+        creator: c.signer,
+        deployer: c.caller,
+        firstBuyRecipient: c.caller,
+        token: c.token,
+        blockNumber: c.block,
+        firstBuyTokens: c.callerTokens,
+        firstBuyHype: BigInt(10) ** BigInt(18),
+      });
       return { ...r, from: c.signer, to: c.caller, blockNumber: BigInt(r.blockNumber) };
     }
     const i = Number(BigInt(hash)) - 1;
@@ -82,7 +86,8 @@ const client = {
 };
 
 vi.mock("@/lib/chain", () => ({
-  ELYSIUM_CHAIN_ID: 99901,
+  CHAIN_ID: 4663,
+  NATIVE_SYMBOL: "ETH",
   isRpcConfigured: true,
   getPublicClient: () => client,
 }));
@@ -93,17 +98,43 @@ async function startServer() {
   return import("@/lib/tools/launches");
 }
 
+// The explorer's getLogs: TokenLaunched events whose deployer (topic3) is the asked wallet.
+const word = (a: string) => `0x${a.toLowerCase().slice(2).padStart(64, "0")}`;
+const explorerLog = (hash: string, token: string, deployer: string, block: number) => ({
+  address: MONTRA.factory.toLowerCase(),
+  topics: [TOPICS.tokenLaunched, word(token), word(token), word(deployer)],
+  data: "0x",
+  transactionHash: hash,
+  blockNumber: `0x${block.toString(16)}`,
+  timeStamp: `0x${Math.floor((Date.UTC(2026, 11, 1) + block * 1000) / 1000).toString(16)}`,
+});
+const fetchMock = vi.fn(async (url: string) => {
+  explorerUrls.push(url);
+  if (explorerFails) return { ok: false, status: 500, json: async () => ({ message: "upstream https://example.invalid/SECRETKEY1234567890" }) };
+  const q = new URL(url).searchParams;
+  const topic3 = (q.get("topic3") ?? "").toLowerCase();
+  const logs = [
+    ...Array.from({ length: launchCount }, (_, i) => explorerLog(hashOf(i), tokenOf(i), CREATOR, 1000 + i)),
+    ...contractLaunches.map((c) => explorerLog(c.hash, c.token, c.caller, c.block)),
+  ].filter((l) => l.topics[3] === topic3);
+  return { ok: true, status: 200, json: async () => (logs.length ? { status: "1", message: "OK", result: logs } : { status: "0", message: "No logs found", result: [] }) };
+});
+
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "pion-launches-"));
   process.env.PION_CACHE_DIR = dir;
+  process.env.BLOCKSCOUT_API_KEY = "test-key";
   launchCount = 3;
   contractLaunches = [];
-  signedScanTruncated = false;
-  signedScanFails = false;
+  explorerFails = false;
+  explorerUrls.length = 0;
   vi.clearAllMocks();
+  vi.stubGlobal("fetch", fetchMock);
 });
 afterEach(() => {
   delete process.env.PION_CACHE_DIR;
+  delete process.env.BLOCKSCOUT_API_KEY;
+  vi.unstubAllGlobals();
   rmSync(dir, { recursive: true, force: true });
 });
 
@@ -145,7 +176,7 @@ describe("launch cache", () => {
     expect(cold.launches[0]).toMatchObject({ symbol: "TST", name: "Test" });
 
     const saved = JSON.parse(readFileSync(path.join(dir, "launch-receipts.json"), "utf8"));
-    expect(Object.keys(saved.chains["99901"])).toHaveLength(3);
+    expect(Object.keys(saved.chains["4663"])).toHaveLength(3);
     expect(existsSync(path.join(dir, "token-metadata.json"))).toBe(true);
 
     vi.clearAllMocks();
@@ -167,108 +198,60 @@ describe("launch cache", () => {
   });
 });
 
-// Stage 8: launches made through another address.
-const SIGNER = getAddress("0x63abdbeaa0601300d04879f9df3c741f587d72ae");
-const WALLET_7702 = getAddress("0x34a876700d971ec0ecf64fe07c04ef12ea792754");
-const ROUTER = getAddress("0x00000000000000000000000000000000000000c7");
-const OWN_7702 = getAddress("0x00000000000000000000000000000000000000d7");
+// Launches made through another address.
+const SIGNER = getAddress("0x9b237131572f8da2e89980199a22203ec7a4b119");
+const VIA = getAddress("0x5b766499569cb19a22cbfff0035f4f5f856dfeeb");
 const E18 = BigInt(10) ** BigInt(18);
-const viaWallet: ContractLaunch = {
+const viaContract: ContractLaunch = {
   hash: pad("0x4f52", { size: 32 }),
   signer: SIGNER,
-  caller: WALLET_7702,
+  caller: VIA,
   callerCodeSize: 23,
-  token: getAddress("0x74f811f35134d73221e5491135e4c8f963316953"),
-  block: 6062131 % HEAD,
+  token: getAddress("0x710634fe1c98a6b0d86a51c32c19705c853fe0d1"),
+  block: 6000,
   callerTokens: BigInt(10_000_000) * E18,
 };
 
 describe("discovery paths", () => {
-  it("regression 0x63ab: finds a launch signed by the wallet and sent through its EIP-7702 wallet", async () => {
-    contractLaunches = [viaWallet];
-    const r = await (await startServer()).findLaunchesByCreator(SIGNER);
-    expect(r.launchCount).toBe(1);
-    expect(r.launches[0].token).toBe(viaWallet.token);
-    expect(r.launches[0].discovery).toMatchObject({
-      path: "signed-via-7702-wallet",
-      creatorDefinition: "signer",
-      signer: SIGNER,
-      launcherCaller: WALLET_7702,
-      otherAddressFirstBuy: { address: WALLET_7702, tokens: "10000000", shareOfSupplyPct: 1 },
-    });
-    expect(r.launches[0].creatorFirstBuy).toBeNull(); // the signer itself received no tokens
-    expect(r.coverage.launchesByPath).toEqual({ "signed-via-7702-wallet": 1 });
+  it("finds launches from the explorer's launch events (deployer = this wallet) and calls the list complete", async () => {
+    const r = await (await startServer()).findLaunchesByCreator(CREATOR);
+    expect(r.launchCount).toBe(3);
     expect(r.coverage.completeForCheckedLaunchpads).toBe(true);
+    expect(r.coverage.launchesByPath).toEqual({ direct: 3 });
+    expect(explorerUrls[0]).toMatch(/^https:\/\/api\.blockscout\.com\/4663\/api\?module=logs&action=getLogs&.*topic3=0x0{24}ab2f7579/);
+    expect(r.limitations.join(" ")).toMatch(/launch events that name this address as the deployer/);
+    // No transfer-index call was needed to find them.
+    const calls = client.request.mock.calls.map((c) => c[0] as { params: Record<string, unknown>[] });
+    expect(calls.some((c) => c.params[0]?.toAddress === MONTRA.launcher)).toBe(false);
   });
 
-  it("finds the same launch from the 7702 wallet's side, with the caller as creator", async () => {
-    contractLaunches = [viaWallet];
-    const r = await (await startServer()).findLaunchesByCreator(WALLET_7702);
-    expect(r.launches[0].discovery).toMatchObject({ path: "called-by-this-address", creatorDefinition: "caller", signer: SIGNER, launcherCaller: WALLET_7702 });
+  it("finds a launch made through another contract when this address is named as the deployer", async () => {
+    contractLaunches = [viaContract];
+    const r = await (await startServer()).findLaunchesByCreator(VIA);
+    expect(r.launchCount).toBe(1);
+    expect(r.launches[0].discovery).toMatchObject({ path: "called-by-this-address", creatorDefinition: "caller", signer: SIGNER, launcherCaller: VIA });
     expect(r.launches[0].creatorFirstBuy).toMatchObject({ tokens: "10000000", shareOfSupplyPct: 1, quoteSpent: "1" });
   });
 
-  it("labels a launch through a contract, and merges the two paths for the wallet's own 7702 code", async () => {
-    contractLaunches = [
-      { ...viaWallet, hash: pad("0xc1", { size: 32 }), caller: ROUTER, callerCodeSize: 9000, token: tokenOf(0x500), block: 2000 },
-      { ...viaWallet, hash: pad("0xd1", { size: 32 }), signer: OWN_7702, caller: OWN_7702, token: tokenOf(0x501), block: 2001 },
-    ];
-    const viaRouter = await (await startServer()).findLaunchesByCreator(SIGNER);
-    expect(viaRouter.launches.map((l) => l.discovery.path)).toEqual(["signed-via-contract"]);
-
-    // OWN_7702 both signed the transaction and called the launcher: found by both paths, listed once.
-    const own = await (await startServer()).findLaunchesByCreator(OWN_7702);
-    expect(own.launchCount).toBe(1);
-    expect(own.coverage.launchTransactionsFound).toBe(1);
-    expect(own.launches[0].discovery).toMatchObject({ path: "own-7702-code", creatorDefinition: "signer and caller", otherAddressFirstBuy: null });
-  });
-
-  it("lists direct and signed-through-contract launches together, without duplicates", async () => {
-    contractLaunches = [{ ...viaWallet, signer: CREATOR, hash: pad("0xe1", { size: 32 }), block: 3000 }];
-    const r = await (await startServer()).findLaunchesByCreator(CREATOR);
-    expect(r.launchCount).toBe(4);
-    expect(r.coverage.launchesByPath).toEqual({ direct: 3, "signed-via-7702-wallet": 1 });
-    expect(new Set(r.launches.map((l) => l.txHash)).size).toBe(4);
-  });
-
-  it("caches the chain-wide index and the wallet's scan; later requests read only new blocks", async () => {
-    contractLaunches = [viaWallet];
-    await (await startServer()).findLaunchesByCreator(SIGNER);
-    expect(existsSync(path.join(dir, "launcher-internal-calls.json"))).toBe(true);
-    expect(existsSync(path.join(dir, "wallet-signed-launches.json"))).toBe(true);
-
-    vi.clearAllMocks();
-    const warm = await (await startServer()).findLaunchesByCreator(SIGNER);
-    expect(warm.launchCount).toBe(1);
-    expect(client.getTransactionReceipt).not.toHaveBeenCalled();
-    const calls = client.request.mock.calls.map((c) => c[0] as { params: Record<string, unknown>[] });
-    const indexCall = calls.find((c) => c.params[0]?.toAddress === MONTRA.launcher && !c.params[0]?.fromAddress);
-    expect(Number(indexCall?.params[0].fromBlock)).toBe(HEAD - 100 + 1); // only blocks after the cached ones
-    // No launch through a contract happened in the new blocks, so the wallet's own list is not read again.
-    expect(calls.some((c) => c.params[0]?.excludeZeroValue === false)).toBe(false);
-  });
-
-  it("never presents a partial signed-transaction scan as complete, and says what is still missed", async () => {
-    contractLaunches = [viaWallet];
-    signedScanTruncated = true;
-    const r = await (await startServer()).findLaunchesByCreator(SIGNER);
-    expect(r.coverage.completeForCheckedLaunchpads).toBe(false);
-    expect(r.coverage.discoveryPaths.signedByThisAddress.complete).toBe(false);
-    const text = r.limitations.join(" ");
-    expect(text).toMatch(/Two discovery paths are checked/);
-    expect(text).toMatch(/Still not found: launches where this address neither signed the transaction nor called the launcher/);
-    expect(text).toMatch(/checked through block \d+ only .*partial/);
-  });
-
-  it("keeps direct launches when the signed path fails, marks the list partial, and leaks no secret", async () => {
-    signedScanFails = true;
-    contractLaunches = [{ ...viaWallet, signer: CREATOR, hash: pad("0xe2", { size: 32 }), block: 3000 }];
+  it("falls back to ETH sent into Pons without the explorer key, and never calls that list complete", async () => {
+    delete process.env.BLOCKSCOUT_API_KEY;
     const r = await (await startServer()).findLaunchesByCreator(CREATOR);
     expect(r.launchCount).toBe(3);
+    expect(explorerUrls).toHaveLength(0);
     expect(r.coverage.completeForCheckedLaunchpads).toBe(false);
+    const text = r.limitations.join(" ");
+    expect(text).toMatch(/slower fallback was used/);
+    expect(text).toMatch(/Launches signed through another contract are not checked/);
+  });
+
+  it("falls back when the explorer fails, and leaks no secret", async () => {
+    explorerFails = true;
+    const r = await (await startServer()).findLaunchesByCreator(CREATOR);
+    expect(r.launchCount).toBe(3);
     const text = JSON.stringify(r);
-    expect(text).toMatch(/Launches signed through a contract could not be checked/);
+    expect(text).toMatch(/slower fallback was used/);
     expect(text).not.toContain("SECRETKEY");
+    expect(text).not.toContain("test-key");
     expect(text).not.toContain("example.invalid");
   });
 });

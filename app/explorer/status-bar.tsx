@@ -1,5 +1,5 @@
 import { connection } from "next/server";
-import { ELYSIUM_CHAIN_ID } from "@/lib/chain";
+import { CHAIN_ID } from "@/lib/chain";
 import { getNetworkStats, type NetworkStats } from "@/lib/tools/network-stats";
 import { formatBlockNumber, formatGwei, formatSeconds } from "@/lib/ui/explorer-format";
 
@@ -18,12 +18,12 @@ type State = { kind: "loading" } | { kind: "unavailable" } | { kind: "ok"; stats
 export function StatusBarView({ state }: { state: State }) {
   const tone = state.kind === "ok" ? "ok" : state.kind === "unavailable" ? "warn" : "idle";
   return (
-    <div className={`status-bar ${tone}`} role="status" aria-label="Elysium network status">
+    <div className={`status-bar ${tone}`} role="status" aria-label="Robinhood Chain status">
       <div className="wrap status-bar-inner">
         <span className="status-item">
           <span className="dot" aria-hidden="true" />
-          <span className="status-name">Elysium</span>
-          <span className="status-extra muted">chain {ELYSIUM_CHAIN_ID}</span>
+          <span className="status-name">Robinhood Chain</span>
+          <span className="status-extra muted">chain {CHAIN_ID}</span>
         </span>
         {state.kind === "unavailable" && <span className="status-item muted">Network data unavailable</span>}
         {state.kind === "ok" && (

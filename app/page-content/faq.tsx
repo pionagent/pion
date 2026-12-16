@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { ELYSIUM_CHAIN_ID } from "@/lib/chain";
+import { CHAIN_ID } from "@/lib/chain";
 import { SCORING_CONFIG as SC } from "@/lib/scoring/config";
 import { LOOKUP_RULE, REPORT_RULE, REQUESTS_PER_REPORT } from "@/lib/rate-limit";
 import { LAUNCHPADS, LAUNCHPADS_NOT_CHECKED } from "@/lib/tools/launchpads";
@@ -18,7 +18,7 @@ const GROUPS: { title: string; items: { q: string; a: ReactNode }[] }[] = [
         q: "What is Pion?",
         a: (
           <>
-            An independent, read-only tool that reads public data from the Elysium network and explains what it finds about a wallet and the tokens it
+            An independent, read-only tool that reads public data from Robinhood Chain and explains what it finds about a wallet and the tokens it
             launched. See <Link href="/about">About</Link> and the <Link href="/docs">Docs</Link>.
           </>
         ),
@@ -44,7 +44,7 @@ const GROUPS: { title: string; items: { q: string; a: ReactNode }[] }[] = [
         q: "What does the score mean?",
         a: (
           <>
-            It sums simple factors: wallet age (up to {SC.age.maxPoints} points), activity in active days (up to {SC.activity.maxPoints}) and HYPE balance
+            It sums simple factors: wallet age (up to {SC.age.maxPoints} points), activity in active days (up to {SC.activity.maxPoints}) and ETH balance
             (up to {SC.balance.maxPoints}). It describes the wallet&apos;s history, not the person behind it. <Link href="/docs#docs-factors">Score factors</Link>{" "}
             explains each one.
           </>
@@ -54,7 +54,7 @@ const GROUPS: { title: string; items: { q: string; a: ReactNode }[] }[] = [
         q: "Why is confidence often low?",
         a: (
           <>
-            Elysium is a young network, so many wallets have little history, and some signals are not available yet. Wallet score confidence is at most{" "}
+            Robinhood Chain is a young network, so many wallets have little history, and some signals are not available yet. Wallet score confidence is at most{" "}
             {SC.maxConfidenceWhileMissing} while signals are missing, and lower when data is thin or partial.
           </>
         ),
@@ -112,7 +112,7 @@ const GROUPS: { title: string; items: { q: string; a: ReactNode }[] }[] = [
     items: [
       {
         q: "Which networks and launchpads are covered?",
-        a: `Only the Elysium network (chain ID ${ELYSIUM_CHAIN_ID}). Launches are checked on ${pads}; ${LAUNCHPADS_NOT_CHECKED.join(", ")} are not checked yet.`,
+        a: `Only Robinhood Chain (chain ID ${CHAIN_ID}). Launches are checked on ${pads}; ${LAUNCHPADS_NOT_CHECKED.join(", ")} are not checked yet.`,
       },
       {
         q: "How fresh is the data?",

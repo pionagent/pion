@@ -1,7 +1,7 @@
 # Pion
 
-Pion checks a wallet on **Elysium** (Kinetiq's Hyperliquid L2, chain ID `99901`) and shows a readable
-report: a wallet score, where the wallet's first HYPE came from, the tokens it launched on Montra, and how
+Pion checks a wallet on **Robinhood Chain** (Kinetiq's Hyperliquid L2, chain ID `99901`) and shows a readable
+report: a wallet score, where the wallet's first ETH came from, the tokens it launched on Pons, and how
 those launches compare with ordinary launches.
 
 - **Read-only.** Pion only reads public chain data. It never holds funds, never uses private keys and never
@@ -14,12 +14,12 @@ those launches compare with ordinary launches.
 - **Honest about gaps.** Each result lists its limitations and missing signals, and a result that could not
   be finished in one request is marked "Partial result".
 
-Only the Montra launchpad is checked so far; the report says which launchpads are not.
+Only the Pons launchpad is checked so far; the report says which launchpads are not.
 
 ## Requirements
 
 - Node.js 20 or newer
-- An Elysium RPC URL (for example from Alchemy)
+- A Robinhood Chain RPC URL (for example from Alchemy)
 
 ## Setup
 
@@ -33,8 +33,9 @@ Only the Montra launchpad is checked so far; the report says which launchpads ar
 
    | Variable | Required | What it is |
    |---|---|---|
-   | `ELYSIUM_RPC_URL` | yes | Elysium RPC endpoint. Alchemy is recommended: Pion also uses its transfer index. |
-   | `BITQUERY_TOKEN` | no | Optional extra data source. Without it, every report still works. |
+   | `ROBINHOOD_RPC_URL` | yes | Robinhood Chain RPC endpoint. Alchemy is recommended: Pion also uses its transfer index. |
+   | `BLOCKSCOUT_API_KEY` | no | Free key from dev.blockscout.com for the Robinhood Chain explorer API (source code, names, pools, recent launches). |
+   | `BITQUERY_TOKEN` | no | Optional extra data source, off for now (it does not cover Robinhood Chain). |
    | `PION_CACHE_DIR` | no | Where cached chain facts are stored. Default: `.cache/` in the project folder (on Vercel: a folder in the system temp directory). |
    | `PION_ACCESS_PASSWORD` | for hosting | The shared password for the sign-in page. Leave it empty for local development. |
    | `PION_SESSION_SECRET` | for hosting | A random string of at least 32 characters used to sign session cookies. |
@@ -76,7 +77,7 @@ the uppercase drive path, which avoids a test-runner startup error in VS Code te
 ## Telegram bot
 
 A private Telegram bot that replies to a wallet address with a short report (score, launch behavior, first
-funder, Montra launches, observations, limitations). It reuses the same code and cache as the web app (no AI
+funder, Pons launches, observations, limitations). It reuses the same code and cache as the web app (no AI
 calls, read-only). It runs in one of two ways, with the same message handling:
 
 - **Local polling** on your own computer, for development (below).
@@ -99,7 +100,7 @@ Telegram refuses polling: remove it first with `npm.cmd run telegram:webhook -- 
 
 ## Telegram alert channel
 
-The hosted site can post new Montra launches whose creator shows unusual launch patterns to a public Telegram
+The hosted site can post new Pons launches whose creator shows unusual launch patterns to a public Telegram
 channel, called every 10 minutes by an outside scheduler. Setup, settings and costs:
 [docs/telegram-alerts.md](docs/telegram-alerts.md).
 
@@ -114,7 +115,7 @@ are fixed in advance in [docs/forward-test.md](docs/forward-test.md). Read-only,
 In Windows PowerShell use `npm.cmd`, because `npm` may be blocked by the script execution policy:
 
 ```
-npm.cmd run forward -- record    # new Montra launches at least 1 hour old: freeze one assessment each
+npm.cmd run forward -- record    # new Pons launches at least 1 hour old: freeze one assessment each
 npm.cmd run forward -- measure   # outcomes for records at least 7 days old (retries reads that are not complete)
 npm.cmd run forward -- report    # rewrite docs/forward-test.md from the records and outcomes (no network)
 ```
@@ -170,8 +171,9 @@ Pion can be hosted on Vercel as a private site behind one shared password. Check
 
   | Variable | Required | Notes |
   |---|---|---|
-  | `ELYSIUM_RPC_URL` | yes | Your Elysium RPC endpoint. |
-  | `BITQUERY_TOKEN` | no | Optional extra data source. |
+  | `ROBINHOOD_RPC_URL` | yes | Your Robinhood Chain RPC endpoint. |
+  | `BLOCKSCOUT_API_KEY` | no | Free key from dev.blockscout.com for the explorer API. |
+  | `BITQUERY_TOKEN` | no | Optional extra data source, off for now. |
   | `PION_ACCESS_PASSWORD` | yes | The shared password. Use a long one. |
   | `PION_SESSION_SECRET` | yes | At least 32 random characters, for example the output of `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`. |
 
@@ -223,7 +225,7 @@ session when the access gate is on (see Run).
 | `/api/wallet/[address]` | Age, transactions, active days, balance, contract or wallet |
 | `/api/score/[address]` | Wallet score, band, factors, flags, limitations |
 | `/api/funding/[address]` | First funder of the wallet and its type |
-| `/api/launches/[address]` | Tokens the wallet launched on Montra |
+| `/api/launches/[address]` | Tokens the wallet launched on Pons |
 | `/api/early-buyers/[token]` | Early buyers of one launched token |
 | `/api/outcome/[token]` | What happened to a launched token afterwards: true price peak, fall from peak, sampled horizons, supply bought and still held, creator and early-buyer sells |
 | `/api/creator-behavior/[address]` | Launch-behavior assessment for a creator wallet |
@@ -237,7 +239,7 @@ password and sets the session cookie; `/api/logout` clears it.
 app/            Pages (home, wallet report, method, sign-in) and API routes
 proxy.ts        Access gate: runs before every page and API route
 lib/auth/       Gate rules, signed session cookies, sign-in throttle
-lib/chain.ts    Elysium chain definition and read-only client
+lib/chain.ts    Robinhood Chain chain definition and read-only client
 lib/tools/      Chain data: wallet history, funding, launches, early buyers
 lib/scoring/    Rule-based wallet score and launch-behavior assessment
 lib/forward/    Forward test: selection, metrics, files and report (local only, not deployed)

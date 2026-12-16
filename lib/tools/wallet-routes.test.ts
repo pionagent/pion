@@ -29,7 +29,8 @@ const client = {
   }),
 };
 
-vi.mock("@/lib/chain", () => ({ ELYSIUM_CHAIN_ID: 99901, isRpcConfigured: true, getPublicClient: () => client }));
+vi.mock("@/lib/chain", () => ({ CHAIN_ID: 4663,
+  NATIVE_SYMBOL: "ETH", isRpcConfigured: true, getPublicClient: () => client }));
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("@/lib/tools/wallet-age", () => ({
   findFirstSentActivity: async () => ({
@@ -70,10 +71,12 @@ async function call(route: "wallet" | "score") {
 
 beforeEach(() => {
   process.env.BITQUERY_TOKEN = TOKEN;
+  process.env.BITQUERY_NETWORK = "robinhood";
   vi.clearAllMocks();
 });
 afterEach(() => {
   delete process.env.BITQUERY_TOKEN;
+  delete process.env.BITQUERY_NETWORK;
   vi.unstubAllGlobals();
 });
 

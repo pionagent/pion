@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ELYSIUM_CHAIN_ID } from "@/lib/chain";
+import { CHAIN_ID } from "@/lib/chain";
 import { LOOKUP_RULE, REPORT_RULE, REQUESTS_PER_REPORT } from "@/lib/rate-limit";
 import { OUTSIDE_POOL_MIN_PCT_OF_SUPPLY } from "@/lib/tools/token-check-parse";
 import { LAUNCH_BEHAVIOR_CONFIG as LB, SCORING_CONFIG as SC } from "@/lib/scoring/config";
@@ -46,7 +46,7 @@ export default function DocsContent() {
           The report opens on its own page and fills in section by section, because each part reads its own data.
         </p>
         <p>
-          You get a wallet score with its factors, the wallet&apos;s basic facts, where its first HYPE came from, the tokens it launched, how those launches
+          You get a wallet score with its factors, the wallet&apos;s basic facts, where its first ETH came from, the tokens it launched, how those launches
           compare with ordinary launches, and a list of limitations and missing signals. A section marked <strong>Partial result</strong> could not finish in
           one request; <strong>Check again to continue</strong> picks up where it stopped.
         </p>
@@ -94,7 +94,7 @@ export default function DocsContent() {
             </p>
           </div>
           <div>
-            <p className="factor-name">HYPE balance</p>
+            <p className="factor-name">ETH balance</p>
             <p className="mono muted">up to {SC.balance.maxPoints} points</p>
             <p>
               The current balance of the native token. A small weight only: a balance says little about intent. A near-zero balance earns no points but never
@@ -111,8 +111,8 @@ export default function DocsContent() {
 
       <CollapsibleSection id="docs-funding" title={title("docs-funding")}>
         <p>
-          Where the wallet&apos;s first HYPE came from: the first funder&apos;s address, the amount and time, whether the funder is a contract or a wallet, and
-          how many addresses that funder has sent HYPE to. A funder that sends to very many addresses is usually a shared service such as an exchange or a
+          Where the wallet&apos;s first ETH came from: the first funder&apos;s address, the amount and time, whether the funder is a contract or a wallet, and
+          how many addresses that funder has sent ETH to. A funder that sends to very many addresses is usually a shared service such as an exchange or a
           bridge, and says little about who controls the wallet. The report also goes one step back: who funded the funder.
         </p>
       </CollapsibleSection>
@@ -143,7 +143,7 @@ export default function DocsContent() {
           <li>
             <strong>Holders:</strong> the largest balances with their share of the supply, the number of addresses with a non-zero balance, and how
             much of the supply outside the pool the 10 largest holders hold, together with their share of the total supply. The Uniswap v4 pool, the
-            Montra launcher, Uniswap routers and the zero and burn addresses are labelled and left out of these figures. When less than {OUTSIDE_POOL_MIN_PCT_OF_SUPPLY}% of the
+            Pons router, Uniswap routers and the zero and burn addresses are labelled and left out of these figures. When less than {OUTSIDE_POOL_MIN_PCT_OF_SUPPLY}% of the
             supply is outside the pool, the report says how much is outside it instead of a top-10 share, because a share of a very small amount
             says little.
           </li>
@@ -192,7 +192,7 @@ export default function DocsContent() {
 
       <CollapsibleSection id="docs-limits" title={title("docs-limits")}>
         <ul>
-          <li>Pion sees only the Elysium network: not other chains, not off-chain identity, and never anyone&apos;s intent.</li>
+          <li>Pion sees only Robinhood Chain: not other chains, not off-chain identity, and never anyone&apos;s intent.</li>
           <li>History can be incomplete: data sources have limits, and very busy wallets or tokens are read in parts.</li>
           <li>
             Confidence is capped. A wallet score&apos;s confidence is at most {SC.maxConfidenceWhileMissing} while signals are missing, and launch behavior is
@@ -209,7 +209,7 @@ export default function DocsContent() {
 
       <CollapsibleSection id="docs-sources" title={title("docs-sources")}>
         <p>
-          Everything comes from public data on the Elysium network (chain ID {ELYSIUM_CHAIN_ID}, native token HYPE), read through an RPC provider and its
+          Everything comes from public data on Robinhood Chain (chain ID {CHAIN_ID}, native token ETH), read through an RPC provider and its
           transfer index. Launches are read from the launch transactions on {CHECKED_PADS} themselves. An optional indexing service can add transaction types
           when it is configured; reports work without it. The <Link href="/method">Method</Link> page has the details.
         </p>

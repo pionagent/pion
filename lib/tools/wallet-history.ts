@@ -1,11 +1,11 @@
 import { formatEther, getAddress, isAddress, type Address } from "viem";
-import { ELYSIUM_CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
+import { CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
 import { countActiveDays, dayStartBlockFor, estimateActiveDays, type ActiveDays, type ActiveDaysSource } from "@/lib/tools/active-days";
 import { getBitqueryEnrichment, type BitqueryEnrichment } from "@/lib/tools/bitquery-enrichment";
 import { LAUNCHPADS } from "@/lib/tools/launchpads";
 import { findFirstSentActivity, type FirstSentActivity } from "@/lib/tools/wallet-age";
 
-// Wallet history on Elysium, built from the RPC only (Alchemy):
+// Wallet history on Robinhood Chain, built from the RPC only (Alchemy):
 //  - balance, nonce, bytecode (3 calls),
 //  - wallet age: binary search over historical nonce (~28 calls cold, cached on disk),
 //  - active days: bisection over historical nonce (cached day-start blocks),
@@ -96,7 +96,7 @@ export type WalletHistory = {
   contractsCreatedCount: number | null;
   /** False when only the newest MAX_SENT_PAGES * 1,000 sent transactions of the window were read. */
   contractsCreatedComplete: boolean;
-  hypeBalance: string | null;
+  nativeBalance: string | null;
   nonce: number | null;
   isContract: boolean | null;
   /** RPC calls for everything except age and active days. */
@@ -298,7 +298,7 @@ export async function getWalletHistory(input: string): Promise<WalletHistory> {
 
   // Limitations, most important first.
   if (rpc === null) {
-    limitations.push("The Elysium RPC was unavailable, so balance, nonce, age and activity are unknown.");
+    limitations.push("The Robinhood Chain RPC was unavailable, so balance, nonce, age and activity are unknown.");
   } else if (rpc.isContract) {
     limitations.push(
       "This address is a contract, not a wallet. Its transaction count only counts contracts it created; contracts do not send transactions, so the recent-window counts do not apply.",
@@ -327,7 +327,7 @@ export async function getWalletHistory(input: string): Promise<WalletHistory> {
   }
   if (sent && rpc && !rpc.isContract) {
     limitations.push(
-      "Contracts created in the recent window cover direct deployments and launches sent to known launchpads (Montra). Contracts created by other factories inside the wallet's transactions are not visible.",
+      "Contracts created in the recent window cover direct deployments and launches sent to known launchpads (Pons). Contracts created by other factories inside the wallet's transactions are not visible.",
     );
   }
   if (incoming?.truncated) {
@@ -342,7 +342,7 @@ export async function getWalletHistory(input: string): Promise<WalletHistory> {
   const firstIn = incoming?.transfers[0];
   return {
     address,
-    chainId: ELYSIUM_CHAIN_ID,
+    chainId: CHAIN_ID,
     firstSentAt,
     firstSentBlock,
     firstSentTxHash,
@@ -370,7 +370,7 @@ export async function getWalletHistory(input: string): Promise<WalletHistory> {
     contractsCreated,
     contractsCreatedCount: sent ? contractsCreated.length : null,
     contractsCreatedComplete: sent ? !sent.truncated : false,
-    hypeBalance: rpc ? formatEther(rpc.balanceWei) : null,
+    nativeBalance: rpc ? formatEther(rpc.balanceWei) : null,
     nonce: rpc ? rpc.nonce : null,
     isContract: rpc ? rpc.isContract : null,
     historyRpcCalls: ctx.calls,

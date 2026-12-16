@@ -1,6 +1,6 @@
 // Forward test (Stage 14): record launch-behavior assessments now, measure outcomes 7 days later. Read-only.
 //
-//   npm run forward -- record    discover new Montra launches (at least 1 hour old) and freeze one record each
+//   npm run forward -- record    discover new Pons launches (at least 1 hour old) and freeze one record each
 //   npm run forward -- measure   compute the pre-registered outcomes for records at least 7 days old
 //   npm run forward -- report    write docs/forward-test.md from the records and outcomes (no network)
 //

@@ -5,14 +5,12 @@ import { useEffect, useState } from "react";
 import {
   formatAgeDays,
   formatAmount,
-  formatChangePct,
   formatCount,
   formatCountOf,
   formatDateTime,
   formatMultiple,
   formatPct,
   formatPoints,
-  formatPrice,
   formatShareOfSupply,
   formatWindowDays,
 } from "@/lib/ui/format";
@@ -357,7 +355,7 @@ function FactsBody({ w, score }: { w: WalletResponse; score: Load<ScoreResponse>
           </p>
         )}
       </Fact>
-      <Fact label={FACTS.balance}>{formatAmount(w.hypeBalance, "HYPE")}</Fact>
+      <Fact label={FACTS.balance}>{formatAmount(w.nativeBalance, "ETH")}</Fact>
       <Fact label={FACTS.addressType}>{w.isContract ? FACTS.contract : FACTS.wallet}</Fact>
       <Fact label={FACTS.contractsCreated}>
         {formatCount(w.contractsCreatedCount)}
@@ -429,7 +427,7 @@ function FundingBody({ f }: { f: FundingResponse }) {
         <Fact label={FUNDING.firstFunder}>
           <CopyValue value={x.funder} /> <NameTag names={f.names} address={x.funder} />
         </Fact>
-        <Fact label={FUNDING.amount}>{formatAmount(x.amountHype, "HYPE")}</Fact>
+        <Fact label={FUNDING.amount}>{formatAmount(x.amountNative, "ETH")}</Fact>
         <Fact label={FUNDING.time}>{formatDateTime(x.time)}</Fact>
         <Fact label={FUNDING.funderType}>
           {x.funderType === "contract" ? FUNDING.funderContract : FUNDING.funderEoa}
@@ -441,8 +439,8 @@ function FundingBody({ f }: { f: FundingResponse }) {
           <span className="muted">
             {" "}
             {x.funderFanOut.isLowerBound
-              ? `(${FUNDING.fanOutWindow} ${formatCountOf(x.funderFanOut.transfersScanned, "outgoing HYPE transfer")})`
-              : `(${FUNDING.fanOutAll}: ${formatCountOf(x.funderFanOut.transfersScanned, "outgoing HYPE transfer")})`}
+              ? `(${FUNDING.fanOutWindow} ${formatCountOf(x.funderFanOut.transfersScanned, "outgoing ETH transfer")})`
+              : `(${FUNDING.fanOutAll}: ${formatCountOf(x.funderFanOut.transfersScanned, "outgoing ETH transfer")})`}
           </span>
           <p className="small" style={{ marginTop: 4 }}>
             {x.funderFanOut.high ? `⚠ ${FUNDING.highVolume}` : FUNDING.notHighVolume}
@@ -456,12 +454,12 @@ function FundingBody({ f }: { f: FundingResponse }) {
         )}
         {f.firstLargerFunding && (
           <Fact label={FUNDING.firstLarger}>
-            {formatAmount(f.firstLargerFunding.amountHype, "HYPE")} from <CopyValue value={f.firstLargerFunding.funder} /> <NameTag names={f.names} address={f.firstLargerFunding.funder} /> on {formatDateTime(f.firstLargerFunding.time)}
+            {formatAmount(f.firstLargerFunding.amountNative, "ETH")} from <CopyValue value={f.firstLargerFunding.funder} /> <NameTag names={f.names} address={f.firstLargerFunding.funder} /> on {formatDateTime(f.firstLargerFunding.time)}
           </Fact>
         )}
         {f.funderFirstFunding && (
           <Fact label={FUNDING.oneHopBack}>
-            <CopyValue value={f.funderFirstFunding.from} /> <NameTag names={f.names} address={f.funderFirstFunding.from} /> ({formatAmount(f.funderFirstFunding.amountHype, "HYPE")}, {formatDateTime(f.funderFirstFunding.time)})
+            <CopyValue value={f.funderFirstFunding.from} /> <NameTag names={f.names} address={f.funderFirstFunding.from} /> ({formatAmount(f.funderFirstFunding.amountNative, "ETH")}, {formatDateTime(f.funderFirstFunding.time)})
           </Fact>
         )}
       </dl>
@@ -494,7 +492,7 @@ function LaunchesBody({ l }: { l: LaunchesResponse }) {
       ) : (
         <>
           <p className="small muted" style={{ marginTop: 8 }}>
-            {LAUNCHES.priceNote}
+            {LAUNCHES.curveNote}
           </p>
           {l.launches.slice(0, shown).map((x) => (
             <LaunchItem key={x.txHash} x={x} />
@@ -527,14 +525,16 @@ function LaunchItem({ x }: { x: Launch }) {
             {LAUNCHES.creatorFirstBuy}:{" "}
             <strong>{x.creatorFirstBuy ? formatShareOfSupply(x.creatorFirstBuy.shareOfSupplyPct, x.creatorFirstBuy.tokens) : LAUNCHES.noFirstBuy}</strong>
           </span>
-          {x.launchpad !== "Montra" && (
+          {x.curveState && (
             <span>
-              {LAUNCHES.priceChange}: <strong>{formatChangePct(x.price?.changeSinceLaunchPct)}</strong>
-            </span>
-          )}
-          {x.price?.now !== null && x.price?.now !== undefined && (
-            <span>
-              {LAUNCHES.priceNow}: <strong>{formatPrice(x.price.now, x.price.quoteSymbol)}</strong>
+              {LAUNCHES.curve}:{" "}
+              <strong>
+                {x.curveState.graduated
+                  ? LAUNCHES.graduated
+                  : `${formatAmount(x.curveState.raised, x.curveState.quoteSymbol)} of ${formatAmount(x.curveState.threshold, x.curveState.quoteSymbol)}${
+                      x.curveState.progressPct !== null ? ` (${formatPct(x.curveState.progressPct)})` : ""
+                    }`}
+              </strong>
             </span>
           )}
           <span>
@@ -646,7 +646,7 @@ function OutcomeBody({ o, reload, refreshing }: { o: OutcomeResponse; reload: ()
           {formatMultiple(p.nowMultiple)}
           {p.changeFromPeakPct !== null && p.changeFromPeakPct < 0 && <span className="muted"> ({formatPct(-p.changeFromPeakPct)} below the highest price)</span>}
           <p className="small muted" style={{ marginTop: 4 }}>
-            {OUTCOME.floorNote}
+            {o.graduated ? OUTCOME.graduatedNote : OUTCOME.floorNote}
           </p>
         </Fact>
         <Fact label={OUTCOME.samples}>

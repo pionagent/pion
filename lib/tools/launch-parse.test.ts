@@ -3,6 +3,7 @@ import { getAddress } from "viem";
 import {
   changePct,
   holderConcentration,
+  type LaunchReceipt,
   parseLaunchReceipt,
   rebuildBalances,
   sharePct,
@@ -10,7 +11,8 @@ import {
   tokenPriceInQuote,
 } from "@/lib/tools/launch-parse";
 import { UNISWAP_V4, ZERO_ADDRESS } from "@/lib/tools/launchpads";
-import { launchReceipt, MONTRA } from "@/lib/tools/launch-test-helpers";
+import { curveOf, launchReceipt, MONTRA } from "@/lib/tools/launch-test-helpers";
+import receiptFixture from "@/lib/tools/fixtures/pons-launch-receipt.json";
 
 const CREATOR = getAddress("0xab2f7579a94275e6d6904c6db83aecc1fa4e4557");
 const TOKEN = getAddress("0xb7db9068a210c739d059ee8a1d95e06765d40824");
@@ -18,7 +20,7 @@ const HASH = `0x${"aa".repeat(32)}`;
 const E18 = BigInt(10) ** BigInt(18);
 
 describe("parseLaunchReceipt", () => {
-  it("reads a Montra launch with a creator first buy", () => {
+  it("reads a Pons launch with a creator first buy", () => {
     const r = parseLaunchReceipt(
       launchReceipt({ txHash: HASH, creator: CREATOR, token: TOKEN, firstBuyTokens: BigInt(14_051) * E18, firstBuyHype: BigInt(594) * BigInt(10) ** BigInt(12) }),
       MONTRA,
@@ -27,15 +29,31 @@ describe("parseLaunchReceipt", () => {
     expect(r.kind).toBe("launch");
     if (r.kind !== "launch") return;
     expect(r.token).toBe(TOKEN);
+    expect(r.curve).toBe(getAddress(curveOf(TOKEN)));
+    expect(r.deployer).toBe(CREATOR);
     expect(r.quoteCurrency).toBe(ZERO_ADDRESS);
-    expect(r.tokenIsCurrency0).toBe(false);
-    expect(r.fee).toBe(8388608);
-    expect(r.tickSpacing).toBe(200);
-    expect(r.initialTick).toBe(169800);
+    expect(r.graduationThresholdRaw).toBe((BigInt(42) * BigInt(10) ** BigInt(17)).toString());
     expect(r.mintedSupplyRaw).toBe((BigInt(10) ** BigInt(27)).toString());
     expect(r.creatorFirstBuyTokensRaw).toBe((BigInt(14_051) * E18).toString());
     expect(r.creatorFirstBuyQuoteRaw).toBe((BigInt(594) * BigInt(10) ** BigInt(12)).toString());
     expect(r.txFrom).toBe(CREATOR);
+    expect(r.launcherCaller).toBeUndefined();
+  });
+
+  it("reads a real Pons launch made through another contract (saved receipt)", () => {
+    const real = receiptFixture as LaunchReceipt;
+    const r = parseLaunchReceipt(real, MONTRA, getAddress(real.from));
+    expect(r).toMatchObject({
+      kind: "launch",
+      blockNumber: 139627223,
+      token: getAddress("0x710634fe1c98a6b0d86a51c32c19705c853fe0d1"),
+      curve: getAddress("0x6429f249ee5efe98e31a39ac9ea681e8ba474419"),
+      deployer: getAddress("0x5b766499569cb19a22cbfff0035f4f5f856dfeeb"),
+      mintedSupplyRaw: "1000000000000000000000000000",
+      creatorFirstBuyTokensRaw: "30567093388897163472634692",
+      creatorFirstBuyQuoteRaw: "145870042593179238",
+      launcherCaller: getAddress("0x5b766499569cb19a22cbfff0035f4f5f856dfeeb"),
+    });
   });
 
   it("reports no first buy when the creator received no tokens", () => {
@@ -44,20 +62,20 @@ describe("parseLaunchReceipt", () => {
     expect(r.kind === "launch" && r.creatorFirstBuyQuoteRaw).toBe("0");
   });
 
-  it("rejects a pool with another hook, and failed transactions", () => {
-    const otherHook = parseLaunchReceipt(
-      launchReceipt({ txHash: HASH, creator: CREATOR, token: TOKEN, hook: getAddress("0xe0def4221b9840a610d4e7d55812a79a6431a8ec") }),
+  it("rejects TokenLaunched from another factory, and failed transactions", () => {
+    const otherFactory = parseLaunchReceipt(
+      launchReceipt({ txHash: HASH, creator: CREATOR, token: TOKEN, factory: getAddress("0xe0def4221b9840a610d4e7d55812a79a6431a8ec") }),
       MONTRA,
       CREATOR,
     );
-    expect(otherHook).toMatchObject({ kind: "not-launch", reason: expect.stringMatching(/Montra hook/) });
+    expect(otherFactory).toMatchObject({ kind: "not-launch", reason: expect.stringMatching(/Pons factory/) });
     const failed = parseLaunchReceipt(launchReceipt({ txHash: HASH, creator: CREATOR, token: TOKEN, status: "reverted" }), MONTRA, CREATOR);
     expect(failed).toMatchObject({ kind: "not-launch", reason: "transaction failed" });
   });
 });
 
 describe("prices", () => {
-  it("matches a real Montra pool: tick 169800 is about 4.227e-8 HYPE per token", () => {
+  it("reads a Uniswap sqrtPriceX96: tick 169800 is about 4.227e-8 quote per token", () => {
     const p = tokenPriceInQuote(BigInt("385347186040862417447779051563590"), false, 18, 18);
     expect(p).toBeCloseTo(4.2271e-8, 11);
   });

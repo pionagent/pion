@@ -1,5 +1,5 @@
 import { getAddress, type Address } from "viem";
-import { ELYSIUM_CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
+import { CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
 import { DEFAULT_DAY_START_FILE, DayStartStore } from "@/lib/tools/day-start-store";
 
 // Distinct UTC days on which a wallet sent at least one transaction, from the RPC's historical state.
@@ -8,7 +8,7 @@ import { DEFAULT_DAY_START_FILE, DayStartStore } from "@/lib/tools/day-start-sto
 // end is higher than at its start. We bisect the wallet's lifetime by days and skip every range
 // where the nonce did not change. A range whose nonce went up by exactly 1 holds exactly 1 active day.
 //
-// Cost: each check needs the first block of a UTC day. Elysium's block rate varies wildly (tens of
+// Cost: each check needs the first block of a UTC day. Robinhood Chain's block rate varies wildly (tens of
 // blocks per day at launch, millions now), so finding one costs ~12-17 timestamp reads. Day-start
 // blocks never change, so they are shared by all wallets and persisted to .cache/ on disk (keyed by
 // chain ID), surviving server restarts. Measured on 2026-12-10 with a cold cache: 134 calls for a
@@ -45,7 +45,7 @@ export type ActiveDays = {
 // Shared across requests (immutable chain history).
 const blockTimestamp = new Map<number, number>();
 /** Loaded from disk once, when this module is first imported by the server. */
-const dayStartBlock = new DayStartStore(DEFAULT_DAY_START_FILE, ELYSIUM_CHAIN_ID);
+const dayStartBlock = new DayStartStore(DEFAULT_DAY_START_FILE, CHAIN_ID);
 const results = new Map<string, { value: ActiveDays; expiresAt: number }>();
 
 class BudgetExceeded extends Error {}
@@ -177,7 +177,7 @@ async function countActiveDaysOnce(
   const roughDays = Math.floor(Date.now() / 1000 / DAY_S) - firstDay + 1;
 
   if (!isRpcConfigured) {
-    return estimateActiveDays(roughDays, transactionCountHint, "ELYSIUM_RPC_URL is not set, so active days are estimated.");
+    return estimateActiveDays(roughDays, transactionCountHint, "ROBINHOOD_RPC_URL is not set, so active days are estimated.");
   }
 
   const address: Address = getAddress(input);

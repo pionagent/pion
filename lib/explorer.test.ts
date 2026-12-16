@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 // Every chain read fails: the RPC is unreachable.
 const failing = vi.hoisted(() => ({ calls: 0 }));
 vi.mock("@/lib/chain", () => ({
-  ELYSIUM_CHAIN_ID: 99901,
+  CHAIN_ID: 4663,
   isRpcConfigured: true,
   getPublicClient: () => {
     failing.calls++;
@@ -129,11 +129,11 @@ describe("unavailable states", () => {
   });
 
   it("the status bar shows block, average block time and gas", () => {
-    const out = html(createElement(StatusBarView, { state: { kind: "ok", stats: { chainId: 99901, latestBlock: 23998199, avgBlockTimeS: 0.24, gasPriceWei: "100000000" } } }));
+    const out = html(createElement(StatusBarView, { state: { kind: "ok", stats: { chainId: 4663, latestBlock: 23998199, avgBlockTimeS: 0.24, gasPriceWei: "100000000" } } }));
     expect(out).toContain("Block #23,998,199");
     expect(out).toContain("Avg block time 0.2 s");
     expect(out).toContain("Gas 0.10 gwei");
-    expect(out).toContain("chain 99901");
+    expect(out).toContain("chain 4663");
   });
 });
 
@@ -206,8 +206,9 @@ describe("explorer source checks", () => {
     const { LAUNCHES_TTL_MS, RECEIPT_CANDIDATES } = await import("@/lib/tools/recent-launches");
     expect(STATS_TTL_MS).toBe(5 * 60_000);
     expect(LAUNCHES_TTL_MS).toBe(10 * 60_000);
-    // One transfer-index call (120 CU) plus at most RECEIPT_CANDIDATES receipts (20 CU each) stays under 400 CU.
-    expect(120 + RECEIPT_CANDIDATES * 20).toBeLessThanOrEqual(400);
+    // Fallback without the explorer key: one transfer-index call per Pons launcher (2 x 120 CU) plus at most
+    // RECEIPT_CANDIDATES receipts (20 CU each) stays under 640 CU per refresh (about 92,000 CU a day).
+    expect(2 * 120 + RECEIPT_CANDIDATES * 20).toBeLessThanOrEqual(640);
     expect(read("lib/tools/shared-cache.ts")).toContain("ms = 4_000");
     expect(read("lib/tools/recent-launches.ts")).not.toContain("eth_getLogs\"");
   });

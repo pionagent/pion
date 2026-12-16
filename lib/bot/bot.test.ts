@@ -78,17 +78,17 @@ const funding = {
   status: "found",
   funding: {
     funder: "0xbC4000000000000000000000000000000000Ab68",
-    amountHype: "0.014969290294836671",
+    amountNative: "0.014969290294836671",
     time: "2026-11-10T09:01:00.000Z",
     funderType: "eoa",
     funderFanOut: { distinctRecipients: 1, transfersScanned: 1, isLowerBound: false, high: false },
     parentChain: { description: "parent-chain deposit", parentChainSender: ADDR, sameAddressAsRecipient: true },
   },
-  limitations: ["Only native HYPE is considered."],
+  limitations: ["Only native ETH is considered."],
 };
 const launches = (complete: boolean) => ({
   coverage: { completeForCheckedLaunchpads: complete, launchTransactionsFound: 148, launchesDetailed: complete ? 148 : 120, launchesPending: complete ? 0 : 28 },
-  limitations: ["Only Montra is checked."],
+  limitations: ["Only Pons is checked."],
 });
 const behavior = (status: "complete" | "partial", repeats = false) => ({
   status,
@@ -377,7 +377,7 @@ describe("check flow and replies", () => {
     await t.handle(message(`/check ${ADDR}`));
     const [checking, edit] = t.calls.filter((c) => c.method !== "getUpdates");
     expect(checking.method).toBe("sendMessage");
-    expect(checking.params.text).toBe("Checking 0xab2f...4557... This can take up to a minute.");
+    expect(checking.params.text).toBe("Checking 0x6546...e7d7... This can take up to a minute.");
     expect(edit.method).toBe("editMessageText");
     expect(edit.params.message_id).toBe(101);
     const report = String(edit.params.text);
@@ -386,8 +386,8 @@ describe("check flow and replies", () => {
     expect(report).toContain("Age: 31.4 days");
     expect(report).toContain("Transactions sent: 214 in total");
     expect(report).toContain("Active days: 12 of 32 calendar days");
-    expect(report).toContain("First funder: 0xbC40...Ab68 (wallet, came from the parent chain), 0.01497 HYPE on 10 Nov 2026, 09:01 UTC");
-    expect(report).toContain("Montra launches: 148 found in total; 10 most recent launches checked, 10 measured");
+    expect(report).toContain("First funder: 0xbC40...Ab68 (wallet, came from the parent chain), 0.01497 ETH on 10 Nov 2026, 09:01 UTC");
+    expect(report).toContain("Pons launches: 148 found in total; 10 most recent launches checked, 10 measured");
     expect(report).toContain('Flag "serial deployer": 81 contracts and launches created in the last 4.8 days.');
     expect(report).not.toContain("Partial result");
     expect(report.endsWith(NEUTRAL_NOTE)).toBe(true);
@@ -403,7 +403,7 @@ describe("check flow and replies", () => {
     expect(report).toContain(
       "⚠ Partial result: launch behavior did not finish within 60 seconds; not all launches are read yet. Send the address again to continue.",
     );
-    expect(report).toContain("Montra launches: 148 found in total; launch behavior not finished in time");
+    expect(report).toContain("Pons launches: 148 found in total; launch behavior not finished in time");
     expect(report).toContain(NEUTRAL_NOTE);
   });
   it("runCheck turns a slow part into a timeout and keeps the finished ones", async () => {
@@ -498,7 +498,7 @@ describe("cached outcome line", () => {
     for (const deps of [depsWith(() => null), depsWith(undefined), depsWith(() => { throw new Error("bad file"); })]) {
       const text = formatReport(await runCheck(ADDR, deps, { timeoutMs: 1000 }));
       expect(text).not.toContain("After launch");
-      expect(text).toContain("Montra launches: 148 found in total");
+      expect(text).toContain("Pons launches: 148 found in total");
     }
   });
 
@@ -512,7 +512,7 @@ describe("wording", () => {
   const templates = [
     ...Object.values(BOT_TEXT).filter((v): v is string => typeof v === "string"),
     BOT_TEXT.rateLimited(3, 20),
-    BOT_TEXT.checking("0xab2f...4557"),
+    BOT_TEXT.checking("0x6546...e7d7"),
     BOT_TEXT.failed("Error: something"),
   ];
   it("no bot message template contains a forbidden word", () => {

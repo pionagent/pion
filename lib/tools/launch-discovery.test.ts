@@ -1,7 +1,7 @@
 import { getAddress } from "viem";
 import { describe, expect, it } from "vitest";
-import { classifyPath, mergeFound, type FoundLaunchTx } from "@/lib/tools/launch-discovery";
-import { LAUNCHPADS } from "@/lib/tools/launchpads";
+import { classifyPath, deployerLogsToFound, mergeFound, type FoundLaunchTx } from "@/lib/tools/launch-discovery";
+import { LAUNCHPADS, TOPICS } from "@/lib/tools/launchpads";
 
 const W = getAddress("0x00000000000000000000000000000000000000a1");
 const OTHER = getAddress("0x00000000000000000000000000000000000000b2");
@@ -37,5 +37,39 @@ describe("mergeFound", () => {
       ["0xaa", "from-this-address", "internal"],
       ["0xbb", "signed-by-this-address", "external"],
     ]);
+  });
+});
+
+describe("deployerLogsToFound (explorer log index)", () => {
+  const PAD = LAUNCHPADS[0];
+  const W = getAddress("0x65467c70eb9456bb266b623839d029df89f0e7d7");
+  const word = (a: string) => `0x${a.toLowerCase().slice(2).padStart(64, "0")}`;
+  const log = (deployer: string, over: Record<string, unknown> = {}) => ({
+    address: PAD.factory.toLowerCase(),
+    topics: [TOPICS.tokenLaunched, word("0x01"), word("0x02"), word(deployer)],
+    transactionHash: `0x${"ab".repeat(32)}`,
+    blockNumber: "0x852b2d7",
+    timeStamp: "0x6943a2c0",
+    ...over,
+  });
+
+  it("keeps TokenLaunched logs of the factory that name this wallet as deployer", () => {
+    const r = deployerLogsToFound({ status: "1", message: "OK", result: [log(W), log("0x00000000000000000000000000000000000000cc", { transactionHash: `0x${"cd".repeat(32)}` })] }, PAD, W);
+    expect(r?.found.map((f) => f.hash)).toEqual([`0x${"ab".repeat(32)}`]);
+    expect(r?.found[0]).toMatchObject({ via: "from-this-address", transferKind: "external", caller: W });
+    expect(r?.found[0].timestamp).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+    expect(r?.lastBlock).toBe(0x852b2d7);
+  });
+
+  it("ignores logs from another contract or with another event", () => {
+    const r = deployerLogsToFound({ status: "1", result: [log(W, { address: "0x00000000000000000000000000000000000000ee" }), log(W, { topics: [TOPICS.curveBuy, word(W), word(W), word(W)] })] }, PAD, W);
+    expect(r?.found).toEqual([]);
+  });
+
+  it("reads 'no logs found' as an empty answer and anything else as unavailable", () => {
+    expect(deployerLogsToFound({ status: "0", message: "No logs found", result: [] }, PAD, W)?.found).toEqual([]);
+    expect(deployerLogsToFound({ status: "0", message: "Invalid API key", result: null }, PAD, W)).toBeNull();
+    expect(deployerLogsToFound(null, PAD, W)).toBeNull();
+    expect(deployerLogsToFound("<html>", PAD, W)).toBeNull();
   });
 });

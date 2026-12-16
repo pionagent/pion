@@ -1,4 +1,4 @@
-// Outcome survey: what happened to Montra launches after the launch (Stage 13). Read-only; RPC only; no AI.
+// Outcome survey: what happened to Pons launches after the launch (Stage 13). Read-only; RPC only; no AI.
 //
 // Run from the project root:
 //   node --env-file=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
@@ -213,7 +213,6 @@ function factsOf(rec: LaunchRecord, eb: EarlyBuyersResult): LaunchFacts {
 async function record(txHash: string): Promise<LaunchRecord | string> {
   const r = await loadLaunchRecord({ calls: 0 }, txHash);
   if (r.kind !== "launch") return `not a launch (${r.reason})`;
-  if (r.tokenIsCurrency0) return "token is the pool's first currency";
   return r;
 }
 
@@ -226,7 +225,7 @@ async function fullRow(txHash: string, group: OutcomeRow["group"], selection: st
   let patterns: string[] = [];
   let measured = false;
   try {
-    const eb = await getEarlyBuyers({ token: rec.token, txHash: rec.txHash, blockNumber: rec.blockNumber, txFrom: rec.txFrom, mintedSupplyRaw: rec.mintedSupplyRaw });
+    const eb = await getEarlyBuyers({ token: rec.token, txHash: rec.txHash, blockNumber: rec.blockNumber, txFrom: rec.txFrom, mintedSupplyRaw: rec.mintedSupplyRaw, curve: rec.curve });
     patterns = evaluateLaunch(factsOf(rec, eb)).map((h) => h.rule);
     measured = true;
   } catch (err) {

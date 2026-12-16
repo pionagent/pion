@@ -9,7 +9,7 @@ import TokenReport, { TokenReportSkeleton } from "./token-report";
 
 export const metadata: Metadata = {
   title: "Token report",
-  description: "Basic facts, transfer activity and holders of a token launched on Montra, with every limitation shown. No price, not an assessment.",
+  description: "Basic facts, transfer activity and holders of a token launched on Pons, with every limitation shown. No price, not an assessment.",
 };
 
 // Hosted time limit in seconds. The page itself is fast; its data comes from /api/token, which has its own.

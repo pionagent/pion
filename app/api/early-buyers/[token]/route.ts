@@ -6,7 +6,7 @@ import { visitorLimiter } from "@/lib/rate-limit";
 import { DEFAULT_MAX_BUYERS, EarlyBuyersError, getEarlyBuyersForToken } from "@/lib/tools/early-buyers";
 
 // GET /api/early-buyers/:token[?n=20]
-// The first buyers of a token launch (Montra) and facts about their links to the creator: direct HYPE
+// The first buyers of a token launch (Pons) and facts about their links to the creator: direct ETH
 // funding, shared first funders (busy funders excluded), same-block buys and buys signed by the creator.
 // Read-only; facts only, no scoring.
 

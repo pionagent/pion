@@ -3,7 +3,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 // Pure rules for the Telegram alert channel (lib/alerts/run.ts, app/api/alerts/run/route.ts): which launches are
 // due, which assessments are posted, and the message text. No network, no environment reads, no logging.
 //
-// What the channel gets: one message per new Montra launch whose creator's launch-behavior assessment shows
+// What the channel gets: one message per new Pons launch whose creator's launch-behavior assessment shows
 // unusual patterns (any label except "no unusual patterns observed" and "insufficient data"). The assessment
 // needs the launch's first hour of buyers, so a launch is checked once it is at least one hour old.
 // Wording follows the rest of Pion: "unusual" means rare among ordinary launches, never a verdict on intent.
@@ -160,14 +160,14 @@ export function formatAlert(f: AlertFacts): string {
   const symbol = f.symbol ? clip(f.symbol.replace(/\s+/g, " ").trim(), 20) : null;
   const title = name && symbol ? `${name} (${symbol})` : (name ?? symbol ?? "Unnamed token");
   const lines: string[] = [
-    `🔎 <b>New Montra launch: ${escapeHtml(title)}</b>`,
+    `🔎 <b>New Pons launch: ${escapeHtml(title)}</b>`,
     "",
     `Token: <code>${escapeHtml(f.token)}</code>`,
     `Creator: <code>${escapeHtml(f.creator)}</code>`,
     `Launched: ${utc(f.launchedAtMs)}`,
     "",
     `<b>Creator's launch behavior: ${escapeHtml(f.label)}</b>`,
-    `Confidence: ${escapeHtml(f.confidence)}. ${plural(f.launchesMeasured, "launch", "launches")} measured, ${plural(f.launchesConfirmed, "launch", "launches")} on Montra in total.`,
+    `Confidence: ${escapeHtml(f.confidence)}. ${plural(f.launchesMeasured, "launch", "launches")} measured, ${plural(f.launchesConfirmed, "launch", "launches")} on Pons in total.`,
   ];
   const shown = f.rules.filter((r) => r.launchesWithPattern > 0).slice(0, 5);
   if (shown.length > 0) {
@@ -176,7 +176,7 @@ export function formatAlert(f: AlertFacts): string {
   }
   if (f.thisLaunch.length > 0) lines.push("", `This launch: ${escapeHtml(f.thisLaunch.slice(0, 3).map((l) => clip(l, 80)).join("; "))}.`);
   if (f.status === "partial") lines.push("", "Partial result: not every check could be finished in time.");
-  lines.push("", "<i>Unusual means rare among ordinary Montra launches on Elysium. It is not a judgment of intent and not financial advice.</i>");
+  lines.push("", "<i>Unusual means rare among ordinary launches in Pion's survey. It is not a judgment of intent and not financial advice.</i>");
   return lines.join("\n");
 }
 

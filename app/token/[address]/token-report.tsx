@@ -90,7 +90,7 @@ export default function TokenReport({ address }: { address: string }) {
     );
   }
 
-  // Not a Montra token, or checks paused for today: one neutral panel instead of the sections.
+  // Not a Pons token, or checks paused for today: one neutral panel instead of the sections.
   if (load.state === "error" && (load.status === 404 || load.status === 503)) {
     return (
       <>

@@ -20,7 +20,7 @@ export type ScoringInput = Pick<
   | "transactionCountInWindow"
   | "nonce"
   | "isContract"
-  | "hypeBalance"
+  | "nativeBalance"
   | "contractsCreatedCount"
   | "activeDays"
   | "activeDaysMin"
@@ -331,31 +331,31 @@ export function deploymentsRule(h: ScoringInput, cfg: ScoringConfig = SCORING_CO
 // Native balance: small weight. Near-zero is informational only (0 points, never negative).
 // ---------------------------------------------------------------------------------------------
 export function balanceRule(h: ScoringInput, cfg: ScoringConfig = SCORING_CONFIG): RuleOutput {
-  const { maxPoints, nearZeroHype, curve } = cfg.balance;
-  const base = { id: "native-balance", label: "HYPE balance", maxPoints };
-  const balance = h.hypeBalance === null ? Number.NaN : Number(h.hypeBalance);
+  const { maxPoints, nearZeroNative, curve } = cfg.balance;
+  const base = { id: "native-balance", label: "ETH balance", maxPoints };
+  const balance = h.nativeBalance === null ? Number.NaN : Number(h.nativeBalance);
 
   if (!Number.isFinite(balance)) {
     return {
       factor: {
         ...base,
         points: 0,
-        evidence: { hypeBalance: null },
+        evidence: { nativeBalance: null },
         confidence: "unknown",
-        reason: "HYPE balance is unavailable. No points, and no penalty.",
+        reason: "ETH balance is unavailable. No points, and no penalty.",
       },
     };
   }
 
-  const evidence = { hypeBalance: h.hypeBalance, nearZeroHype };
-  if (balance < nearZeroHype) {
+  const evidence = { nativeBalance: h.nativeBalance, nearZeroNative };
+  if (balance < nearZeroNative) {
     return {
       factor: {
         ...base,
         points: 0,
         evidence,
         confidence: "high",
-        reason: `Near-zero balance (${h.hypeBalance} HYPE, below ${nearZeroHype}). Informational only: no points and no penalty, because long-lived wallets are often emptied after use.`,
+        reason: `Near-zero balance (${h.nativeBalance} ETH, below ${nearZeroNative}). Informational only: no points and no penalty, because long-lived wallets are often emptied after use.`,
       },
     };
   }
@@ -366,7 +366,7 @@ export function balanceRule(h: ScoringInput, cfg: ScoringConfig = SCORING_CONFIG
       points,
       evidence,
       confidence: "high",
-      reason: `Holds ${Number(balance.toPrecision(4))} HYPE. Small weight only: balance says little about intent.`,
+      reason: `Holds ${Number(balance.toPrecision(4))} ETH. Small weight only: balance says little about intent.`,
     },
   };
 }

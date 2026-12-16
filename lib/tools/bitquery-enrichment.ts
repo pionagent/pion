@@ -9,6 +9,15 @@ import { bitqueryRequest, BitqueryError, isBitqueryConfigured, type BitqueryErro
 // error, Bitquery is not called again for a while, so a used-up quota costs no time per request.
 
 const TIMEOUT_MS = 6_000;
+/**
+ * Bitquery's name for the chain Pion reads (BITQUERY_NETWORK), or null when it is not set. Robinhood Chain (4663)
+ * was not in Bitquery's network list when Pion moved there (2026-12-16), so the enrichment stays off until
+ * Bitquery covers it and the name is set.
+ */
+function bitqueryNetwork(): string | null {
+  const n = (process.env.BITQUERY_NETWORK ?? "").trim();
+  return /^[a-z0-9_]+$/.test(n) ? n : null;
+}
 /** After a quota or auth error, skip Bitquery for this long. */
 const BACKOFF_MS = 10 * 60_000;
 
@@ -28,7 +37,7 @@ export type BitqueryEnrichment = {
 
 const QUERY = /* GraphQL */ `
   query WalletEnrichment($addr: String!) {
-    EVM(network: elysium) {
+    EVM(network: NETWORK) {
       window: Blocks(orderBy: { ascending: Block_Number }, limit: { count: 1 }) {
         Block { Time }
       }
@@ -88,6 +97,8 @@ const empty = (status: BitqueryEnrichment["status"], reason: string, requests: n
 
 /** Never throws. `addressLower`: Bitquery stores addresses in lowercase. */
 export async function getBitqueryEnrichment(addressLower: string): Promise<BitqueryEnrichment> {
+  const network = bitqueryNetwork();
+  if (network === null) return empty("not-configured", "Optional data source does not cover this network", 0);
   if (!isBitqueryConfigured()) return empty("not-configured", REASON_BY_KIND.config, 0);
   if (backoff && backoff.until > Date.now()) {
     const minutes = Math.ceil((backoff.until - Date.now()) / 60_000);
@@ -96,7 +107,7 @@ export async function getBitqueryEnrichment(addressLower: string): Promise<Bitqu
 
   let data: Data;
   try {
-    data = await bitqueryRequest<Data>(QUERY, { addr: addressLower }, { timeoutMs: TIMEOUT_MS });
+    data = await bitqueryRequest<Data>(QUERY.replace("NETWORK", network), { addr: addressLower }, { timeoutMs: TIMEOUT_MS });
   } catch (err) {
     const kind: BitqueryErrorKind = err instanceof BitqueryError ? err.kind : "upstream";
     const reason = REASON_BY_KIND[kind];

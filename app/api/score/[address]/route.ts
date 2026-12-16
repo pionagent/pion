@@ -6,7 +6,7 @@ import { scoreWallet } from "@/lib/scoring/score";
 import { getWalletHistory } from "@/lib/tools/wallet-history";
 
 // GET /api/score/:address
-// Deterministic, rule-based reputation score for an Elysium wallet. No AI model is involved:
+// Deterministic, rule-based reputation score for a Robinhood Chain wallet. No AI model is involved:
 // every point comes from a named rule in lib/scoring/rules.ts with thresholds in lib/scoring/config.ts.
 
 // Hosted time limit in seconds (see lib/api/deadline.ts).

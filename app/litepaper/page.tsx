@@ -54,7 +54,7 @@ export default function LitepaperPage() {
         <div className="page-sections">
           <Part id="summary">
             <p>
-              Pion is a read-only tool that looks at a wallet on the Elysium network and explains, in plain language, what its public history shows: how
+              Pion is a read-only tool that looks at a wallet on Robinhood Chain and explains, in plain language, what its public history shows: how
               old it is, how active it has been, how it was funded, and how the tokens it launched behaved. Every result comes with its reasons, its
               confidence and its limits.
             </p>

@@ -1,11 +1,11 @@
 import { getAddress, isAddress, type Address } from "viem";
 import { LAUNCHPADS, MULTICALL3, UNISWAP_V4, ZERO_ADDRESS } from "@/lib/tools/launchpads";
-import { getSourceCode, MONTRA_TOKEN_BASE } from "@/lib/tools/source-code";
+import { getSourceCode } from "@/lib/tools/source-code";
 
 // Names for addresses shown on a report, like an explorer's public tags, from two sources only:
-//  - "pion": Pion's own short list of contracts it already relies on, each checked against a public source
+//  - "pion": Pion's own short list of contracts it already relies on (Uniswap, Pons), each checked against a public source
 //    (see lib/tools/launchpads.ts and lib/tools/source-code.ts);
-//  - "explorer": the contract name a deployer published with its source code on the Elysium explorer.
+//  - "explorer": the contract name a deployer published with its source code on the Robinhood Chain explorer.
 //    That name is chosen by whoever published the code, so the page says where it comes from.
 // An address with no name is ordinary, not suspicious. No CU: the explorer lookup is free and cached.
 
@@ -19,10 +19,11 @@ const KNOWN: Record<string, string> = Object.fromEntries(
     ...UNISWAP_V4.universalRouters.map((r) => [r, "Uniswap UniversalRouter"] as const),
     [MULTICALL3, "Multicall3"],
     ...LAUNCHPADS.flatMap((l) => [
-      [l.launcher, `${l.name} launcher`] as const,
+      [l.launcher, `${l.name} router`] as const,
+      [l.factory, `${l.name} factory`] as const,
       [l.hook, `${l.name} hook`] as const,
+      ...l.contracts.map((c) => [c.address, c.label] as const),
     ]),
-    [MONTRA_TOKEN_BASE, "Montra token base contract"],
     [ZERO_ADDRESS, "Zero address"],
     ["0x000000000000000000000000000000000000dEaD", "Burn address"],
   ].map(([a, n]) => [a.toLowerCase(), n]),

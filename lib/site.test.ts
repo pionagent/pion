@@ -120,7 +120,7 @@ describe("information pages", () => {
     const docs = read("app/page-content/docs.tsx");
     expect(docs).toContain(`from "@/lib/scoring/config"`);
     expect(docs).toContain("SC.age.maxPoints");
-    expect(docs).toContain("ELYSIUM_CHAIN_ID");
+    expect(docs).toContain("CHAIN_ID");
   });
 
   it("Privacy imports its facts and shows the contact line only when an address is set", () => {

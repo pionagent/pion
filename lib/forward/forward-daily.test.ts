@@ -38,7 +38,7 @@ describe("scripts/forward-daily.cmd", () => {
     expect(code).not.toMatch(/^\s*@?echo on/im);
     expect(code).not.toMatch(/^\s*set\s*$/im); // a bare "set" lists every variable
     expect(code).not.toMatch(/\b(type|more)\b[^\n]*\.env/i);
-    expect(code).not.toMatch(/%(ELYSIUM_RPC_URL|BITQUERY_TOKEN|TELEGRAM_BOT_TOKEN)%/i);
+    expect(code).not.toMatch(/%(ROBINHOOD_RPC_URL|BITQUERY_TOKEN|TELEGRAM_BOT_TOKEN)%/i);
     expect(code).not.toMatch(/schtasks/i);
   });
 });

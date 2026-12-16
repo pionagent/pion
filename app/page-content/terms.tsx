@@ -13,7 +13,7 @@ export default function TermsContent() {
       meta={<LastUpdated date={LAST_UPDATED} />}
     >
       <SubSection title="What the service is">
-        <p>Pion is a read-only informational tool. It reads public data from the Elysium network and explains it. It does not sign or send transactions, hold funds or act for you.</p>
+        <p>Pion is a read-only informational tool. It reads public data from Robinhood Chain and explains it. It does not sign or send transactions, hold funds or act for you.</p>
       </SubSection>
 
       <SubSection title="No financial advice">
@@ -44,7 +44,7 @@ export default function TermsContent() {
       </SubSection>
 
       <SubSection title="Independence">
-        <p>Pion is independent. It is not affiliated with, endorsed by or sponsored by Elysium, Montra or any launchpad or exchange.</p>
+        <p>Pion is independent. It is not affiliated with, endorsed by or sponsored by Robinhood Chain, Pons or any launchpad or exchange.</p>
       </SubSection>
 
       <SubSection title="Limitation of liability">

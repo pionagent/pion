@@ -1,22 +1,21 @@
 import { getAddress, type Address } from "viem";
+import { EXPLORER_URL, explorerApiUrl } from "@/lib/tools/explorer-api";
 
-// Whether a contract's source code is published (verified) on the Elysium explorer, Kinetiq's Blockscout at
-// elysium.kinetiq.xyz (listed for chain 99901 in ethereum-lists/chains and in Chainstack's Elysium docs).
-// It uses the explorer's Etherscan-style API (module=contract&action=getsourcecode), which needs no key and
-// costs no Alchemy CU. Checked on 2026-12-16: verified contracts return SourceCode and CompilerVersion; other
-// addresses return the same shape with both empty. Most Montra tokens are not published, so "not published"
-// is a plain fact here, not a warning.
+// Whether a contract's source code is published (verified) on the Robinhood Chain explorer (Blockscout),
+// through its Etherscan-style API (module=contract&action=getsourcecode; see explorer-api.ts). No Alchemy
+// CU. Verified contracts return SourceCode and CompilerVersion; other addresses return the same shape with
+// both empty. Most launchpad tokens are not published, so "not published" is a plain fact here, not a
+// warning.
 //
-// Montra tokens are EIP-1167 clones of one base contract, so the base contract's status is read too: its
-// runtime code comes from the explorer's eth_getCode (module=proxy), still with no CU.
+// Tokens that are EIP-1167 clones of one base contract are recognised too: the base contract's status is
+// read, its runtime code coming from the explorer's eth_getCode (module=proxy).
 //
 // The token report never waits long for it: the calls run in parallel, each with a 4 second limit, and any
-// failure becomes "unknown" (or no clone line).
+// failure (or a missing API key) becomes "unknown" (or no clone line).
 // Results stay in memory: a published contract for a day, a not-published one for an hour (it may be
 // published later), unknown not at all.
 
-export const EXPLORER_URL = "https://elysium.kinetiq.xyz";
-const API_URL = `${EXPLORER_URL}/api`;
+export { EXPLORER_URL };
 const TIMEOUT_MS = 4000;
 const PUBLISHED_TTL_MS = 24 * 60 * 60_000;
 const NOT_PUBLISHED_TTL_MS = 60 * 60_000;
@@ -24,12 +23,13 @@ const MAX_ENTRIES = 1000;
 
 /**
  * A minimal proxy (EIP-1167 clone): the token's own code only forwards every call to one base contract, so the
- * base contract's code is what runs. Checked on 2026-12-16: recent Montra tokens (AGI, PORTED, MONTRA) are all
- * clones of the same base contract, MONTRA_TOKEN_BASE, whose source code is not published either.
+ * base contract's code is what runs. Pons V2 tokens are full contracts, not clones (checked on 2026-12-16:
+ * 3,248 bytes of code, the same in the tokens checked), so for them this stays empty.
  */
 export type CloneOf = { base: Address; baseStatus: "published" | "not-published" | "unknown"; montraBase: boolean; baseExplorerUrl: string };
 
-export const MONTRA_TOKEN_BASE = getAddress("0x10b0292fb853966d3039d80bbef98b1a9507f55f");
+/** A launchpad's shared clone base contract, when it uses one (none on Pons V2). */
+export const LAUNCHPAD_TOKEN_BASE: Address | null = null;
 
 export type SourceCode =
   | { status: "published"; contractName: string | null; compiler: string | null; explorerUrl: string; cloneOf?: CloneOf | null }
@@ -64,7 +64,8 @@ type FetchLike = (url: string, init: { signal: AbortSignal; headers: Record<stri
 
 const cache = new Map<string, { value: SourceCode; until: number }>();
 
-async function getJson(fetchImpl: FetchLike, url: string): Promise<unknown> {
+async function getJson(fetchImpl: FetchLike, url: string | null): Promise<unknown> {
+  if (!url) throw new Error("no explorer API key");
   const res = await fetchImpl(url, { signal: AbortSignal.timeout(TIMEOUT_MS), headers: { accept: "application/json" } });
   if (!res.ok) throw new Error("explorer answered with an error");
   return res.json();
@@ -73,7 +74,7 @@ async function getJson(fetchImpl: FetchLike, url: string): Promise<unknown> {
 /** The contract's own publication status (no clone check). Never throws. */
 async function ownStatus(fetchImpl: FetchLike, address: Address): Promise<SourceCode> {
   try {
-    return parseSourceCode(address, await getJson(fetchImpl, `${API_URL}?module=contract&action=getsourcecode&address=${getAddress(address)}`));
+    return parseSourceCode(address, await getJson(fetchImpl, explorerApiUrl({ module: "contract", action: "getsourcecode", address: getAddress(address) })));
   } catch {
     return { status: "unknown", explorerUrl: explorerAddressUrl(address) };
   }
@@ -83,7 +84,7 @@ async function ownStatus(fetchImpl: FetchLike, address: Address): Promise<Source
 async function cloneInfo(fetchImpl: FetchLike, address: Address, now: number): Promise<CloneOf | null> {
   let base: Address | null;
   try {
-    const body = (await getJson(fetchImpl, `${API_URL}?module=proxy&action=eth_getCode&address=${getAddress(address)}&tag=latest`)) as { result?: unknown };
+    const body = (await getJson(fetchImpl, explorerApiUrl({ module: "proxy", action: "eth_getCode", address: getAddress(address), tag: "latest" }))) as { result?: unknown };
     base = cloneBase(body?.result);
   } catch {
     return null;
@@ -93,7 +94,7 @@ async function cloneInfo(fetchImpl: FetchLike, address: Address, now: number): P
   const hit = cache.get(baseKey);
   const status = hit && hit.until > now ? hit.value : await ownStatus(fetchImpl, base);
   if (!(hit && hit.until > now)) remember(baseKey, status, now);
-  return { base, baseStatus: status.status, montraBase: base === MONTRA_TOKEN_BASE, baseExplorerUrl: explorerAddressUrl(base) };
+  return { base, baseStatus: status.status, montraBase: LAUNCHPAD_TOKEN_BASE !== null && base === LAUNCHPAD_TOKEN_BASE, baseExplorerUrl: explorerAddressUrl(base) };
 }
 
 function remember(key: string, value: SourceCode, now: number) {

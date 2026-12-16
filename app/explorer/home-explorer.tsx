@@ -199,11 +199,11 @@ export function LatestLaunchesView({ launches, nowMs }: { launches: CacheRead<Re
     <section className="panel launches" aria-labelledby="launches-title">
       <div className="launches-head">
         <h2 id="launches-title">Latest launches</h2>
-        <span className="muted small">Montra · last {WINDOW_HOURS} hours</span>
+        <span className="muted small">Pons · last {WINDOW_HOURS} hours</span>
       </div>
       {body}
       <p className="muted small launches-note">
-        Showing the latest launches found on Montra. Listing a launch is not an assessment of it. See the <Link href="/disclaimer">Disclaimer</Link>.
+        Showing the latest launches found on Pons. Listing a launch is not an assessment of it. See the <Link href="/disclaimer">Disclaimer</Link>.
       </p>
     </section>
   );

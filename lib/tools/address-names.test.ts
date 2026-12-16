@@ -3,24 +3,24 @@ import { describe, expect, it } from "vitest";
 import { NAME_TAG } from "@/lib/ui/strings";
 import { knownName, MAX_LOOKUPS, nameAddresses } from "./address-names";
 import { LAUNCHPADS, UNISWAP_V4 } from "./launchpads";
-import { MONTRA_TOKEN_BASE } from "./source-code";
 
 const addr = (n: number) => `0x${n.toString(16).padStart(40, "0")}`;
 
 describe("address names (public-tag style)", () => {
   it("knows the contracts Pion already relies on", () => {
     expect(knownName(UNISWAP_V4.poolManager)?.name).toBe("Uniswap v4 PoolManager");
-    expect(knownName(LAUNCHPADS[0].launcher.toLowerCase())).toEqual({ name: "Montra launcher", source: "pion" });
-    expect(knownName(MONTRA_TOKEN_BASE)?.name).toBe("Montra token base contract");
+    expect(knownName(LAUNCHPADS[0].launcher.toLowerCase())).toEqual({ name: "Pons router", source: "pion" });
+    expect(knownName(LAUNCHPADS[0].factory)?.source).toBe("pion");
+    expect(knownName(LAUNCHPADS[0].hook)?.source).toBe("pion");
     expect(knownName(addr(12345))).toBeNull();
   });
 
   it("adds contract names published on the explorer, and leaves the rest unnamed", async () => {
     const names = await nameAddresses([UNISWAP_V4.poolManager, addr(1), addr(2), null, "not an address", addr(1)], async (a) =>
-      a.endsWith("1") ? { status: "published", contractName: "  WHYPE  " } : { status: "not-published" },
+      a.endsWith("1") ? { status: "published", contractName: "  WETH9  " } : { status: "not-published" },
     );
     expect(names[UNISWAP_V4.poolManager].source).toBe("pion");
-    expect(Object.values(names).find((n) => n.source === "explorer")).toEqual({ name: "WHYPE", source: "explorer" });
+    expect(Object.values(names).find((n) => n.source === "explorer")).toEqual({ name: "WETH9", source: "explorer" });
     expect(Object.keys(names)).toHaveLength(2);
   });
 

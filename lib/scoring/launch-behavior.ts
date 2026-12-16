@@ -1,4 +1,4 @@
-// Launch behavior of a creator wallet: which patterns that are unusual among ordinary Montra launches appear in
+// Launch behavior of a creator wallet: which patterns that are unusual among ordinary Pons launches appear in
 // the creator's recent launches, and how often. Pure functions only (no RPC); the loader is in
 // lib/tools/creator-behavior.ts. Separate from the wallet score: it does not change it.
 //
@@ -492,13 +492,13 @@ export function assessCreatorBehavior(input: BehaviorInput, cfg: LaunchBehaviorC
   }
 
   const limitations = [
-    "Thresholds describe what is unusual compared with ordinary Montra launches, not what is bad: there is no outcome data to test them against.",
+    "Thresholds describe what is unusual compared with ordinary launches in the survey (Montra on Elysium, not yet measured again on Pons), not what is bad: there is no outcome data to test them against.",
     `Weights and repeat level are judgments, not measured: the rule weights, group bonus, close-to-threshold credit and the ${c.repeatsWhenShareAtLeastPct}% repeat level were set by hand, not fitted to data.`,
     `Base rates come from a small survey, ${cfg.baseRatesSource}; the tails rest on about 5 launches each and may move with more data.`,
-    "Only Montra is checked; launches on other Elysium launchpads are not included.",
+    "Only Pons is checked; launches on other Robinhood Chain launchpads are not included.",
     `The creator-first-buy threshold (${cfg.rules.creatorFirstBuy.thresholdPct}% of supply) rests on a small sample: it is the 95th percentile of 100 launches, so about 5 launches decide it, and half of the surveyed hits were within 10% of it.`,
     "Early buyers are the first 20 buyers within one hour of launch, so counts and shares are lower bounds when a launch reached that cap.",
-    "Links come from first HYPE funders, direct HYPE transfers and transaction signers; busy shared funders (exchanges, bridges, routers) are not counted as links. Wallets linked in other ways are not seen.",
+    "Links come from first ETH funders, direct ETH transfers and transaction signers; busy shared funders (exchanges, bridges, routers) are not counted as links. Wallets linked in other ways are not seen.",
   ];
   if (summaries.some((l) => l.discoveryPath === "called-by-this-address")) {
     limitations.push("For launches where this wallet called the launcher but another wallet signed, the early-buyer facts treat the signer as the creator.");

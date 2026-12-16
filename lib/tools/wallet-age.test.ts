@@ -3,13 +3,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// A fake Elysium RPC: the test wallet sends its first transaction in block FIRST_BLOCK.
+// A fake Robinhood Chain RPC: the test wallet sends its first transaction in block FIRST_BLOCK.
 const WALLET = "0xBc6C8367Edec58C56577fF3f2909C927081F844a";
 const FIRST_BLOCK = 400;
 const LATEST = 1000;
 const TX_HASH = `0x${"ab".repeat(32)}`;
 
-let chainId = 99901;
+let chainId = 4663;
 let walletNonceAt: (block: number) => number = () => 0;
 
 const client = {
@@ -22,7 +22,7 @@ const client = {
 };
 
 vi.mock("@/lib/chain", () => ({
-  get ELYSIUM_CHAIN_ID() {
+  get CHAIN_ID() {
     return chainId;
   },
   isRpcConfigured: true,
@@ -43,7 +43,7 @@ async function startServer() {
 beforeEach(() => {
   dir = mkdtempSync(path.join(tmpdir(), "pion-walletage-"));
   process.env.PION_CACHE_DIR = dir;
-  chainId = 99901;
+  chainId = 4663;
   vi.clearAllMocks();
 });
 afterEach(() => {
@@ -61,7 +61,7 @@ describe("wallet first-sent cache", () => {
     expect(rpcCallCount()).toBeGreaterThan(0);
 
     const saved = JSON.parse(readFileSync(cacheFile(), "utf8"));
-    expect(saved.chains["99901"][WALLET]).toEqual({
+    expect(saved.chains["4663"][WALLET]).toEqual({
       firstSentBlock: FIRST_BLOCK,
       firstSentTxHash: TX_HASH,
       firstSentAt: "2026-10-23T08:45:52Z",
@@ -84,7 +84,7 @@ describe("wallet first-sent cache", () => {
     expect(rpcCallCount()).toBeGreaterThan(0);
 
     const saved = JSON.parse(readFileSync(cacheFile(), "utf8"));
-    expect(Object.keys(saved.chains).sort()).toEqual(["1", "99901"]);
+    expect(Object.keys(saved.chains).sort()).toEqual(["1", "4663"]);
   });
 
   it('never caches "no sent transactions" (nonce 0) on disk', async () => {
@@ -112,7 +112,7 @@ describe("wallet first-sent cache", () => {
     const result = await (await startServer()).findFirstSentActivity(WALLET);
     expect(result).toMatchObject({ status: "found", fromCache: false });
     expect(warn.mock.calls[0][0]).toMatch(/corrupted/);
-    expect(JSON.parse(readFileSync(cacheFile(), "utf8")).chains["99901"][WALLET].firstSentBlock).toBe(FIRST_BLOCK);
+    expect(JSON.parse(readFileSync(cacheFile(), "utf8")).chains["4663"][WALLET].firstSentBlock).toBe(FIRST_BLOCK);
     warn.mockRestore();
   });
 });

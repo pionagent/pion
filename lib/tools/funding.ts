@@ -1,9 +1,9 @@
 import path from "node:path";
 import { plural } from "@/lib/plural";
 import { getAddress, type Address } from "viem";
-import { ELYSIUM_CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
+import { CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
 import {
-  fmtHype,
+  fmtNative,
   funderTypeFromCode,
   groupBySharedFunder,
   HIGH_FAN_OUT,
@@ -22,16 +22,16 @@ import { parseAddress } from "@/lib/tools/wallet-history";
 
 // Who first funded a wallet, and whether several wallets share a funder. Read-only; RPC only.
 //
-// Source: our RPC provider's full-history transfer index (alchemy_getAssetTransfers), native HYPE only
+// Source: our RPC provider's full-history transfer index (alchemy_getAssetTransfers), native ETH only
 // (plain transactions and contract-internal transfers, merged in block order). Token transfers are not
-// funding: on Elysium a creator's first token "receipt" is usually its own launch buy from the pool.
+// funding: on Robinhood Chain a creator's first token "receipt" is usually its own launch buy from the pool.
 //
 // Calls per wallet, cold: first incoming transfers (1), the funding transaction (1, +1 when a larger later
 // transfer is also reported), the funder's own first funding (1), the funder's code (1), the funder's
 // fan-out (1). Cached: code and fan-out only (2), because they can change; everything else is history.
 //
 // Wording: facts only. An unknown or unlabelled funder is not a risk by itself, and a shared funder that
-// sends HYPE to many addresses (bridges, exchanges, routers, faucets) says little about common ownership.
+// sends ETH to many addresses (bridges, exchanges, routers, faucets) says little about common ownership.
 
 /** Incoming transfers read to find the first one, and a larger one when the first is small. */
 const FIRST_INCOMING_ROWS = 10;
@@ -57,7 +57,7 @@ type TxFacts = { txType: number; txFrom: Address };
 export type FundingFacts = {
   first: FundingTransfer & TxFacts;
   firstLarger: (FundingTransfer & TxFacts) | null;
-  /** The first funder's own first incoming HYPE, at or before the block where it funded this wallet. */
+  /** The first funder's own first incoming ETH, at or before the block where it funded this wallet. */
   funderFirstFunding: FundingTransfer | null;
 };
 
@@ -95,7 +95,7 @@ export function isFundingFacts(v: unknown): v is FundingFacts {
 
 const store = new JsonChainStore<FundingFacts>({
   filePath: path.join(cacheDir(), "wallet-funding.json"),
-  chainId: ELYSIUM_CHAIN_ID,
+  chainId: CHAIN_ID,
   label: "Wallet funding cache",
   isKey: isChecksummed,
   isValue: isFundingFacts,
@@ -105,7 +105,7 @@ const store = new JsonChainStore<FundingFacts>({
 export type FirstFunders = { first: FundingTransfer; firstLarger: FundingTransfer | null };
 const firstFundersStore = new JsonChainStore<FirstFunders>({
   filePath: path.join(cacheDir(), "wallet-first-funders.json"),
-  chainId: ELYSIUM_CHAIN_ID,
+  chainId: CHAIN_ID,
   label: "Wallet first-funder cache",
   isKey: isChecksummed,
   isValue: (v: unknown): v is FirstFunders => {
@@ -146,7 +146,7 @@ async function txFacts(ctx: Ctx, hash: string): Promise<TxFacts> {
   return { txType: Number(tx.type ?? 0), txFrom: getAddress(tx.from) };
 }
 
-/** Facts about past blocks: from cache, or read and cached. Null when the wallet never received HYPE. */
+/** Facts about past blocks: from cache, or read and cached. Null when the wallet never received ETH. */
 async function loadFacts(ctx: Ctx, address: Address): Promise<{ facts: FundingFacts | null; cached: boolean }> {
   const hit = store.get(address);
   if (hit) return { facts: hit, cached: true };
@@ -177,8 +177,8 @@ export function hasCachedFirstFunders(address: Address): boolean {
 }
 
 /**
- * The first funder of a wallet and, when that transfer is small, the first funder of at least 0.001 HYPE.
- * Uses either funding cache; otherwise one call, cached. Null when the wallet never received HYPE (not
+ * The first funder of a wallet and, when that transfer is small, the first funder of at least 0.001 ETH.
+ * Uses either funding cache; otherwise one call, cached. Null when the wallet never received ETH (not
  * cached: a first transfer may still arrive). RPC errors are thrown; callers decide how to report them.
  */
 export async function getFirstFunders(ctx: Ctx, address: Address): Promise<FirstFunders | null> {
@@ -201,7 +201,7 @@ export function flushFirstFunders(): Promise<void> {
   return firstFundersStore.flush();
 }
 
-/** Fan-out only (one call): distinct addresses the funder sent HYPE to, from its first outgoing transfers. */
+/** Fan-out only (one call): distinct addresses the funder sent ETH to, from its first outgoing transfers. */
 export async function getFunderFanOut(ctx: Ctx, funder: Address): Promise<FunderLiveFacts["fanOut"]> {
   const out = await getTransfers(ctx, { fromAddress: funder, order: "asc", maxCount: `0x${FAN_OUT_ROWS.toString(16)}`, withMetadata: false });
   const recipients = new Set(out.transfers.map((t) => t.to?.toLowerCase()).filter(Boolean));
@@ -209,10 +209,10 @@ export async function getFunderFanOut(ctx: Ctx, funder: Address): Promise<Funder
 }
 
 /**
- * A wallet's outgoing native HYPE transfers up to and including a block (one call, first 1,000 rows):
+ * A wallet's outgoing native ETH transfers up to and including a block (one call, first 1,000 rows):
  * recipient (lowercase) -> block of the first transfer.
  */
-export async function getHypeRecipientsUntil(
+export async function getNativeRecipientsUntil(
   ctx: Ctx,
   from: Address,
   toBlock: number,
@@ -236,7 +236,7 @@ export async function getHypeRecipientsUntil(
 export type FunderLiveFacts = {
   type: FunderType;
   eip7702Delegated: boolean;
-  /** Distinct addresses the funder has sent HYPE to, from one page of its outgoing transfers. */
+  /** Distinct addresses the funder has sent ETH to, from one page of its outgoing transfers. */
   fanOut: { distinctRecipients: number; transfersScanned: number; isLowerBound: boolean; high: boolean };
 };
 
@@ -251,14 +251,14 @@ async function funderLiveFacts(ctx: Ctx, funder: Address): Promise<FunderLiveFac
 
 type TransferOut = {
   funder: Address;
-  amountHype: string;
+  amountNative: string;
   amountWei: string;
   txHash: string;
   block: number;
   time: string | null;
   transferKind: "external" | "internal";
   txType: number;
-  /** Wallet that signed the funding transaction (differs from the funder when a contract sent the HYPE). */
+  /** Wallet that signed the funding transaction (differs from the funder when a contract sent the ETH). */
   txFrom: Address;
   parentChain: ParentChainOrigin | null;
 };
@@ -266,7 +266,7 @@ type TransferOut = {
 function transferOut(t: FundingTransfer & TxFacts, recipient: Address): TransferOut {
   return {
     funder: t.from,
-    amountHype: fmtHype(t.amountWei),
+    amountNative: fmtNative(t.amountWei),
     amountWei: t.amountWei,
     txHash: t.txHash,
     block: t.block,
@@ -282,12 +282,12 @@ export type FundingResult = {
   address: Address;
   chainId: number;
   status: "found" | "no-incoming-transfer";
-  /** The first incoming HYPE transfer. */
+  /** The first incoming ETH transfer. */
   funding: (TransferOut & { funderType: FunderType; funderEip7702Delegated: boolean; funderFanOut: FunderLiveFacts["fanOut"] }) | null;
-  /** Shown only when the first transfer is below 0.001 HYPE: the first transfer of at least that size. */
+  /** Shown only when the first transfer is below 0.001 ETH: the first transfer of at least that size. */
   firstLargerFunding: TransferOut | null;
-  /** One hop back: the first funder's own first incoming HYPE (one level only). */
-  funderFirstFunding: { from: Address; amountHype: string; txHash: string; block: number; time: string | null; transferKind: "external" | "internal" } | null;
+  /** One hop back: the first funder's own first incoming ETH (one level only). */
+  funderFirstFunding: { from: Address; amountNative: string; txHash: string; block: number; time: string | null; transferKind: "external" | "internal" } | null;
   source: "rpc-full-history";
   cached: boolean;
   rpcCalls: number;
@@ -297,52 +297,52 @@ export type FundingResult = {
 
 export function buildLimitations(facts: FundingFacts | null, live: FunderLiveFacts | null, recipient: Address): string[] {
   const l: string[] = [
-    "Only native HYPE is considered; token transfers and zero-value transactions are not treated as funding.",
+    "Only native ETH is considered; token transfers and zero-value transactions are not treated as funding.",
     "Funder addresses are not labelled: no exchange, bridge or owner names are assigned. An unknown funder is not a risk by itself.",
   ];
   if (!facts) {
-    l.push("No incoming HYPE transfer was found. The wallet may have no balance history, or it may only have received tokens.");
+    l.push("No incoming ETH transfer was found. The wallet may have no balance history, or it may only have received tokens.");
     return l;
   }
   const origin = parentChainOrigin(facts.first.txType, facts.first.txFrom, facts.first.from, recipient);
   if (origin) {
     l.push(
-      `The funds came from the parent chain (${origin.description}). The funder address is the Elysium alias of parent-chain address ${origin.parentChainSender}` +
+      `The funds came from the parent chain (${origin.description}). The funder address is the Robinhood Chain alias of parent-chain address ${origin.parentChainSender}` +
         (origin.sameAddressAsRecipient ? ", which is this wallet's own address." : ".") +
         " That address was not checked on the parent chain.",
     );
   }
   if (facts.first.kind === "internal" && facts.first.txFrom !== facts.first.from) {
-    l.push(`The first HYPE was sent by a contract during a transaction signed by ${facts.first.txFrom}; that signer is shown as the transaction's signer, not as the funder.`);
+    l.push(`The first ETH was sent by a contract during a transaction signed by ${facts.first.txFrom}; that signer is shown as the transaction's signer, not as the funder.`);
   }
   if (BigInt(facts.first.amountWei) < SMALL_FUNDING_WEI) {
     l.push(
       facts.firstLarger
-        ? "The first transfer is below 0.001 HYPE; the first transfer of at least 0.001 HYPE is shown separately as firstLargerFunding."
-        : `The first transfer is below 0.001 HYPE, and none of the first ${FIRST_INCOMING_ROWS} incoming transfers is larger.`,
+        ? "The first transfer is below 0.001 ETH; the first transfer of at least 0.001 ETH is shown separately as firstLargerFunding."
+        : `The first transfer is below 0.001 ETH, and none of the first ${FIRST_INCOMING_ROWS} incoming transfers is larger.`,
     );
   }
   if (!facts.funderFirstFunding) {
-    l.push("No incoming HYPE transfer to the funder was found before it funded this wallet (for example funds that arrived from the parent chain).");
+    l.push("No incoming ETH transfer to the funder was found before it funded this wallet (for example funds that arrived from the parent chain).");
   } else if (facts.funderFirstFunding.from === "0x0000000000000000000000000000000000000000") {
-    l.push("The funder's first HYPE came from the zero address, i.e. newly minted HYPE with no sending wallet on Elysium.");
+    l.push("The funder's first ETH came from the zero address, i.e. newly minted ETH with no sending wallet on Robinhood Chain.");
   }
   if (live?.fanOut.high) {
     l.push(
-      `The funder has sent HYPE to ${live.fanOut.isLowerBound ? "at least " : ""}${live.fanOut.distinctRecipients} different addresses. ` +
+      `The funder has sent ETH to ${live.fanOut.isLowerBound ? "at least " : ""}${live.fanOut.distinctRecipients} different addresses. ` +
         "Sharing such a funder with other wallets says little about common ownership.",
     );
   } else if (live?.fanOut.isLowerBound) {
     l.push(`Fan-out counts only the funder's first ${FAN_OUT_ROWS} outgoing transfers.`);
   }
   if (live?.eip7702Delegated) l.push("The funder is an EIP-7702 delegated account (an EOA with delegated code).");
-  l.push("Funder type and fan-out are checked on Elysium only, at the time of the request.");
+  l.push("Funder type and fan-out are checked on Robinhood Chain only, at the time of the request.");
   return l;
 }
 
 export async function findFundingSource(input: string): Promise<FundingResult> {
   const address = parseAddress(input);
-  if (!isRpcConfigured) throw new FundingDataError("ELYSIUM_RPC_URL is not set.", 503);
+  if (!isRpcConfigured) throw new FundingDataError("ROBINHOOD_RPC_URL is not set.", 503);
   const ctx: Ctx = { calls: 0 };
 
   let facts: FundingFacts | null;
@@ -359,7 +359,7 @@ export async function findFundingSource(input: string): Promise<FundingResult> {
   const hop = facts?.funderFirstFunding ?? null;
   return {
     address,
-    chainId: ELYSIUM_CHAIN_ID,
+    chainId: CHAIN_ID,
     status: facts ? "found" : "no-incoming-transfer",
     funding:
       facts && live
@@ -367,7 +367,7 @@ export async function findFundingSource(input: string): Promise<FundingResult> {
         : null,
     firstLargerFunding: facts?.firstLarger ? transferOut(facts.firstLarger, address) : null,
     funderFirstFunding: hop
-      ? { from: hop.from, amountHype: fmtHype(hop.amountWei), txHash: hop.txHash, block: hop.block, time: hop.time, transferKind: hop.kind }
+      ? { from: hop.from, amountNative: fmtNative(hop.amountWei), txHash: hop.txHash, block: hop.block, time: hop.time, transferKind: hop.kind }
       : null,
     source: "rpc-full-history",
     cached,
@@ -387,7 +387,7 @@ export type SharedFunderResult = {
     funder: Address;
     funderType: FunderType;
     funderFanOut: FunderLiveFacts["fanOut"];
-    /** Set when the shared address is the Elysium alias of a parent-chain address. */
+    /** Set when the shared address is the Robinhood Chain alias of a parent-chain address. */
     parentChainSender: Address | null;
     wallets: { wallet: Address; via: string }[];
   }[];
@@ -406,7 +406,7 @@ export async function findSharedFunders(inputs: string[]): Promise<SharedFunderR
   if (wallets.length > MAX_COMPARE_WALLETS) {
     throw new FundingDataError(`At most ${MAX_COMPARE_WALLETS} wallets can be compared in one request.`, 400);
   }
-  if (!isRpcConfigured) throw new FundingDataError("ELYSIUM_RPC_URL is not set.", 503);
+  if (!isRpcConfigured) throw new FundingDataError("ROBINHOOD_RPC_URL is not set.", 503);
   const ctx: Ctx = { calls: 0 };
 
   const checked: Address[] = [];
@@ -429,7 +429,7 @@ export async function findSharedFunders(inputs: string[]): Promise<SharedFunderR
         continue;
       }
       const funders: { address: Address; via: string }[] = [];
-      for (const [t, via] of [[facts.first, "first funding"], [facts.firstLarger, "first funding of at least 0.001 HYPE"]] as const) {
+      for (const [t, via] of [[facts.first, "first funding"], [facts.firstLarger, "first funding of at least 0.001 ETH"]] as const) {
         if (!t) continue;
         funders.push({ address: t.from, via });
         const origin = parentChainOrigin(t.txType, t.txFrom, t.from, wallet);
@@ -452,18 +452,18 @@ export async function findSharedFunders(inputs: string[]): Promise<SharedFunderR
     }
 
     const limitations = [
-      "A shared funder is a fact about where HYPE came from, not proof that the wallets have the same owner.",
-      "Only the first funding transfer (and, when it is small, the first transfer of at least 0.001 HYPE) is compared.",
+      "A shared funder is a fact about where ETH came from, not proof that the wallets have the same owner.",
+      "Only the first funding transfer (and, when it is small, the first transfer of at least 0.001 ETH) is compared.",
       "A parent-chain deposit from a wallet's own address is not counted as a shared funder.",
     ];
     if (sharedFunders.some((s) => s.funderFanOut.high)) {
-      limitations.push(`Funders that sent HYPE to ${HIGH_FAN_OUT} or more addresses are marked high fan-out; sharing them says little about common ownership.`);
+      limitations.push(`Funders that sent ETH to ${HIGH_FAN_OUT} or more addresses are marked high fan-out; sharing them says little about common ownership.`);
     }
     if (notChecked.length) {
       limitations.push(`${plural(notChecked.length, "wallet")} ${notChecked.length === 1 ? "was" : "were"} not looked up to keep RPC calls low (at most ${MAX_UNCACHED_IN_COMPARE} uncached per request); call again.`);
     }
     return {
-      chainId: ELYSIUM_CHAIN_ID,
+      chainId: CHAIN_ID,
       walletsChecked: checked,
       walletsNotChecked: notChecked,
       walletsWithoutFunding: withoutFunding,

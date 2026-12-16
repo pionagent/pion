@@ -1,5 +1,9 @@
 # Base rates for Montra launches (Stage 9 survey)
 
+> Note (2026-12-16): Pion has moved to Robinhood Chain and now checks Pons launches. This survey was made on
+> Elysium (Montra) before the move. Its thresholds are still used as a starting point and have not been measured
+> again on Pons yet.
+
 Survey date: 2026-12-11. Script: `scripts/survey-base-rates.mts` (read-only, resumable, no AI calls).
 Raw rows stay in `.cache/survey/` (git-ignored) because they contain many wallet addresses.
 

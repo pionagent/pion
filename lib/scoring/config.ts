@@ -1,9 +1,9 @@
 // All thresholds and weights for the wallet score, in one place.
 // Tune values here; the rules in rules.ts only read this object.
 //
-// Context for the defaults: Elysium launched on 2026-10-19, so on 2026-12-10 no wallet can be
-// older than ~52 days. The age scale is therefore short on purpose and should be stretched
-// as the chain gets older.
+// Context for the defaults: the scale was set on Elysium, where no wallet could be older than ~52 days. Robinhood
+// Chain's first block is from 2026-04-30 and its public mainnet opened in early July 2026, so wallets can now be a
+// few months old: every wallet past 45 days gets full age points. The scale should be stretched as the chain gets older.
 
 import type { Band } from "@/lib/scoring/types";
 
@@ -12,7 +12,7 @@ export type Curve = ReadonlyArray<readonly [number, number]>;
 
 export const SCORING_CONFIG = {
   /** Version tag so stored scores can be compared with the rules that made them. */
-  version: "2026-12-12.1",
+  version: "2026-12-16.1",
 
   age: {
     /** Max points. Age is the strongest signal: a wallet cannot fake having existed for weeks. */
@@ -60,15 +60,19 @@ export const SCORING_CONFIG = {
     /** Small weight only: balance says little about intent, and whales are not automatically honest. */
     maxPoints: 10,
     /**
-     * Below this many HYPE the balance is "near zero" (dust). Informational only: 0 points, never negative,
+     * Below this many ETH the balance is "near zero" (dust). Informational only: 0 points, never negative,
      * because long-lived wallets are often emptied after use.
      */
-    nearZeroHype: 0.001,
-    /** HYPE balance -> points, for balances at or above nearZeroHype. 0.001 = 1, 0.1 = 5, 1+ = 10. */
+    nearZeroNative: 0.0001,
+    /**
+     * ETH balance -> points, for balances at or above nearZeroNative. 0.0001 = 1, 0.001 = 5, 0.01+ = 10.
+     * Set on Elysium in HYPE (0.001 / 0.1 / 1) and scaled down 100x for ETH, a rough estimate of how much more
+     * one ETH is worth, so similar dollar amounts earn similar points. Not measured; tune when needed.
+     */
     curve: [
-      [0.001, 1],
-      [0.1, 5],
-      [1, 10],
+      [0.0001, 1],
+      [0.001, 5],
+      [0.01, 10],
     ] as Curve,
   },
 
@@ -133,14 +137,15 @@ export type ScoringConfig = typeof SCORING_CONFIG;
  * Launch behavior of a creator wallet (separate from the wallet score above; it does not change it).
  *
  * There is no ground truth about how launches end, so every threshold marks what is UNUSUAL compared with
- * ordinary Montra launches, not what is bad. Base rates come from docs/base-rates.md: a survey of 100 Montra
- * launches older than 24 hours (2026-11-05 to 2026-12-09), 37 of which had early buyers other than the creator.
- * Montra locks liquidity, so liquidity removal is not a rule.
+ * ordinary launches, not what is bad. Base rates come from docs/base-rates.md: a survey of 100 Montra launches on
+ * Elysium (the network Pion read before Robinhood Chain) older than 24 hours (2026-11-05 to 2026-12-09), 37 of which
+ * had early buyers other than the creator. They have not been measured again on Pons yet, so they are a starting
+ * point only. Liquidity removal is not a rule (see missingSignals).
  */
 export const LAUNCH_BEHAVIOR_CONFIG = {
   /** Version tag so stored assessments can be compared with the rules that made them. */
   version: "2026-12-11.3",
-  baseRatesSource: "docs/base-rates.md (survey of 100 Montra launches older than 24 hours, 2026-11-05 to 2026-12-09)",
+  baseRatesSource: "docs/base-rates.md (survey of 100 Montra launches on Elysium, the network Pion read before Robinhood Chain, older than 24 hours, 2026-11-05 to 2026-12-09; not yet measured again on Pons)",
 
   rules: {
     linkedToCreatorSupply: {
@@ -284,7 +289,7 @@ export const LAUNCH_BEHAVIOR_CONFIG = {
     },
     {
       signal: "price change since launch",
-      reason: "The Montra launch price is the lowest price the curve allows, so the change since launch is 0 or positive by construction (0 in 97 of 100 surveyed launches).",
+      reason: "On the Pons bonding curve the launch price is the lowest price the curve allows, so the change since launch is 0 or positive by construction.",
     },
     {
       signal: "price fall of more than 90% from the peak",
@@ -292,7 +297,7 @@ export const LAUNCH_BEHAVIOR_CONFIG = {
     },
     {
       signal: "liquidity removal",
-      reason: "Montra locks liquidity, so there is nothing to observe.",
+      reason: "After graduation Pons sends the pool position to its own locker contract. How long that lock holds was not checked yet, so liquidity removal is not scored.",
     },
   ],
 };

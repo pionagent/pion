@@ -4,37 +4,38 @@ import path from "node:path";
 import { getAddress } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseTokenRows, type ParsedRow } from "@/lib/tools/early-buyers-parse";
-import { launchReceipt, MONTRA } from "@/lib/tools/launch-test-helpers";
+import { curveOf, launchReceipt, MONTRA } from "@/lib/tools/launch-test-helpers";
 import { UNISWAP_V4 } from "@/lib/tools/launchpads";
 import {
   applyTransfers,
   emptyState,
-  MONTRA_LIQUIDITY,
+  isGraduated,
+  PONS_GRADUATION_OUT,
+  PONS_VIRTUAL_TOKENS,
   priceMultiple,
-  Q96,
   sellsOf,
   summarizePrice,
   summarizeSupply,
   type OutcomeState,
 } from "@/lib/tools/token-outcomes-parse";
 
-// A fake Elysium RPC with one Montra launch of TOKEN by CREATOR at block 1000 (one block per second):
-//   launch: supply into the pool, creator's first buy of 10M; B1 buys 100M (block 1001);
+// A fake Robinhood Chain RPC with one Pons launch of TOKEN by CREATOR at block 1000 (one block per second):
+//   launch: supply minted to the token's bonding curve, creator's first buy of 10M; B1 buys 100M (block 1001);
 //   B2 buys 50M at +10 min (peak: 160M out); B1 sells all 100M back at +11:40;
 //   the creator moves 5M to another wallet at +16:40; B2 sells 20M through a router at +2 h.
-const PM = UNISWAP_V4.poolManager;
 const ROUTER = UNISWAP_V4.universalRouters[0];
 const a = (n: number) => getAddress(`0x${n.toString(16).padStart(40, "0")}`);
 const TOKEN = a(0x7171), CREATOR = a(0xc0), B1 = a(0xb1), B2 = a(0xb2), FAR = a(0xfa);
+const CURVE = getAddress(curveOf(TOKEN));
 const ZERO = "0x0000000000000000000000000000000000000000";
 const h = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
 const SUPPLY = BigInt(10) ** BigInt(27);
 const M = BigInt(10) ** BigInt(24); // one million tokens
-const S0 = BigInt("385347186040862417447779051563590"); // launch sqrtPriceX96 in launchReceipt()
+const V = PONS_VIRTUAL_TOKENS; // the curve's virtual token reserve
 
 let launchTime = "2026-11-01T00:00:00.000Z";
 let endless = false; // every page is full and has a next page
-let poolOutNow: bigint | null = M * BigInt(40); // tokens out of the pool according to getSlot0
+let poolOutNow: bigint | null = M * BigInt(40); // tokens out of the curve according to its balance now
 
 const row = (from: string, to: string, amount: bigint, block: number, tx: number, log: number) => ({
   hash: h(tx),
@@ -49,15 +50,14 @@ const row = (from: string, to: string, amount: bigint, block: number, tx: number
 
 function allRows() {
   const base = [
-    row(ZERO, MONTRA.hook, SUPPLY, 1000, 1, 1),
-    row(MONTRA.hook, PM, SUPPLY, 1000, 1, 2),
-    row(PM, CREATOR, M * BigInt(10), 1000, 1, 5),
-    row(PM, B1, M * BigInt(100), 1001, 2, 1),
-    row(PM, B2, M * BigInt(50), 1600, 3, 1),
-    row(B1, PM, M * BigInt(100), 1700, 4, 1),
+    row(ZERO, CURVE, SUPPLY, 1000, 1, 1),
+    row(CURVE, CREATOR, M * BigInt(10), 1000, 1, 5),
+    row(CURVE, B1, M * BigInt(100), 1001, 2, 1),
+    row(CURVE, B2, M * BigInt(50), 1600, 3, 1),
+    row(B1, CURVE, M * BigInt(100), 1700, 4, 1),
     row(CREATOR, FAR, M * BigInt(5), 2000, 5, 1),
     row(B2, ROUTER, M * BigInt(20), 1000 + 7200, 6, 1),
-    row(ROUTER, PM, M * BigInt(20), 1000 + 7200, 6, 2),
+    row(ROUTER, CURVE, M * BigInt(20), 1000 + 7200, 6, 2),
   ];
   if (!endless) return base;
   return [...base, ...Array.from({ length: 6000 }, (_, i) => row(FAR, a(0x9000 + i), BigInt(1), 9000 + i, 100 + i, 1))];
@@ -73,7 +73,7 @@ const client = {
     return start + 1000 < rows.length ? { transfers: page, pageKey: String(start + 1000) } : { transfers: page };
   }),
   multicall: vi.fn(async () =>
-    poolOutNow === null ? [{ status: "failure", error: new Error("x") }] : [{ status: "success", result: [S0 - (poolOutNow * Q96) / MONTRA_LIQUIDITY, 0, 0, 0] }],
+    poolOutNow === null ? [{ status: "failure", error: new Error("x") }] : [{ status: "success", result: SUPPLY - poolOutNow }],
   ),
   getTransactionReceipt: vi.fn(async ({ hash }: { hash: string }) => {
     const r = launchReceipt({ txHash: hash, creator: CREATOR, token: TOKEN, blockNumber: 1000, firstBuyTokens: M * BigInt(10) });
@@ -83,7 +83,8 @@ const client = {
 
 vi.mock("next/server", () => ({ connection: async () => {} }));
 vi.mock("@/lib/chain", () => ({
-  ELYSIUM_CHAIN_ID: 99901,
+  CHAIN_ID: 4663,
+  NATIVE_SYMBOL: "ETH",
   isRpcConfigured: true,
   getPublicClient: () => client,
 }));
@@ -111,8 +112,8 @@ afterEach(() => {
 
 const CTX = (complete: boolean, nowIso = "2026-12-12T00:00:00.000Z") => ({
   launchedAt: launchTime,
-  poolManager: PM,
-  tradingContracts: [PM, ...UNISWAP_V4.universalRouters, MONTRA.launcher],
+  poolManager: CURVE,
+  tradingContracts: [CURVE, ...UNISWAP_V4.universalRouters, MONTRA.launcher],
   complete,
   nowIso,
 });
@@ -126,12 +127,12 @@ describe("applyTransfers", () => {
     expect(s.peakBlock).toBe(1600);
     expect(SUPPLY - BigInt(s.poolBalanceRaw)).toBe(M * BigInt(40));
     expect(s.cursorBlock).toBe(8200);
-    expect(s.transfersApplied).toBe(9);
+    expect(s.transfersApplied).toBe(8);
     expect(s.senders[B1.toLowerCase()]).toEqual({ soldRaw: (M * BigInt(100)).toString(), movedRaw: "0", sells: 1 });
     expect(s.senders[CREATOR.toLowerCase()]).toEqual({ soldRaw: "0", movedRaw: (M * BigInt(5)).toString(), sells: 0 });
     // The mint (from the zero address) and the pool's own outflows are not sells.
     expect(s.senders[ZERO]).toBeUndefined();
-    expect(s.senders[PM.toLowerCase()]).toBeUndefined();
+    expect(s.senders[CURVE.toLowerCase()]).toBeUndefined();
   });
 
   it("samples each horizon at the last transfer before it, and the rest at 'now' once complete", () => {
@@ -142,13 +143,13 @@ describe("applyTransfers", () => {
 
   it("keeps the peak up to each horizon, not a later one", () => {
     // A later, higher peak after day 7 must not change the day-7 peak.
-    const late = parseTokenRows([...allRows(), row(PM, FAR, M * BigInt(500), 1000 + 8 * 86400, 7, 1)]);
+    const late = parseTokenRows([...allRows(), row(CURVE, FAR, M * BigInt(500), 1000 + 8 * 86400, 7, 1)]);
     const s = applyTransfers(emptyState(1000), late, CTX(true));
     expect(BigInt(s.horizonsPeak["7d"]!.outRaw)).toBe(M * BigInt(160));
     expect(BigInt(s.peakOutRaw)).toBe(M * BigInt(540));
-    const p = summarizePrice(s, S0, launchTime);
+    const p = summarizePrice(s, V, launchTime);
     const d7 = p.horizons.find((x) => x.id === "7d")!;
-    expect(d7.peakSoFarMultiple).toBeCloseTo(priceMultiple(M * BigInt(160), S0)!, 3);
+    expect(d7.peakSoFarMultiple).toBeCloseTo(priceMultiple(M * BigInt(160), V)!, 3);
     expect(d7.minutesToPeakSoFar).toBe(10);
     expect(p.peakMultiple!).toBeGreaterThan(d7.peakSoFarMultiple!);
   });
@@ -157,7 +158,7 @@ describe("applyTransfers", () => {
     const now = new Date(Date.parse(launchTime) + 3 * 3600 * 1000).toISOString();
     const s = applyTransfers(emptyState(1000), parsed(), CTX(true, now));
     expect(Object.keys(s.horizonsOutRaw).sort()).toEqual(["1h"]);
-    const p = summarizePrice(s, S0, launchTime);
+    const p = summarizePrice(s, V, launchTime);
     expect(p.horizons.map((x) => x.status)).toEqual(["sampled", "not reached yet", "not reached yet", "not reached yet"]);
     expect(p.horizons[1].multiple).toBeNull();
   });
@@ -165,7 +166,7 @@ describe("applyTransfers", () => {
   it("holds back the last block when the read is not complete, and sets no horizon from 'now'", () => {
     const s = applyTransfers(emptyState(1000), parsed(), CTX(false));
     expect(s.cursorBlock).toBe(2000); // block 8200 (maybe cut off by the page limit) waits for the next call
-    expect(s.transfersApplied).toBe(7);
+    expect(s.transfersApplied).toBe(6);
     expect(Object.keys(s.horizonsOutRaw)).toEqual([]);
   });
 
@@ -173,25 +174,47 @@ describe("applyTransfers", () => {
     const rows = parsed();
     const one = applyTransfers(emptyState(1000), rows, CTX(true));
     let s: OutcomeState = emptyState(1000);
-    for (const cut of [3, 5, 7]) s = applyTransfers(s, rows.slice(0, cut), CTX(false));
+    for (const cut of [2, 4, 6]) s = applyTransfers(s, rows.slice(0, cut), CTX(false));
     // Overlapping rows (already applied) are ignored by block number.
     s = applyTransfers(s, rows, CTX(true));
     expect(s).toEqual(one);
   });
 });
 
+describe("graduation", () => {
+  it("treats the curve's sweep into the Uniswap pool as graduation, not as a buy or a sell", () => {
+    const PM = UNISWAP_V4.poolManager;
+    const rest = SUPPLY - PONS_GRADUATION_OUT;
+    const rows = parseTokenRows([
+      row(ZERO, CURVE, SUPPLY, 1000, 1, 1),
+      row(CURVE, B1, PONS_GRADUATION_OUT, 1001, 2, 1),
+      row(CURVE, PM, rest, 1001, 2, 2),
+    ]);
+    const s = applyTransfers(emptyState(1000), rows, { ...CTX(true), sweepTargets: [PM] });
+    expect(isGraduated(s)).toBe(true);
+    expect(BigInt(s.sweptRaw ?? "0")).toBe(rest);
+    expect(s.senders[CURVE.toLowerCase()]).toBeUndefined();
+    const p = summarizePrice(s, V, launchTime);
+    expect(p.peakMultiple!).toBeCloseTo(12.25, 2);
+    expect(p.nowMultiple!).toBeCloseTo(12.25, 2);
+  });
+});
+
 describe("price and supply summaries", () => {
   it("turns tokens out of the pool into multiples of the launch price", () => {
-    expect(priceMultiple(BigInt(0), S0)).toBe(1);
-    expect(priceMultiple(M * BigInt(160), S0)!).toBeGreaterThan(priceMultiple(M * BigInt(60), S0)!);
-    expect(priceMultiple(SUPPLY * BigInt(10), S0)).toBeNull(); // beyond the launch range
+    expect(priceMultiple(BigInt(0), V)).toBe(1);
+    expect(priceMultiple(M * BigInt(160), V)!).toBeGreaterThan(priceMultiple(M * BigInt(60), V)!);
+    expect(priceMultiple(SUPPLY * BigInt(10), V)).toBeNull(); // beyond the curve
+    // Graduation at 5/7 of the supply sold: (7/2)^2 = 12.25x the launch price; nothing beyond it.
+    expect(priceMultiple(PONS_GRADUATION_OUT, V)!).toBeCloseTo(12.25, 3);
+    expect(priceMultiple(PONS_GRADUATION_OUT + BigInt(1), V)).toBeNull();
   });
 
   it("reports the peak, the fall from it, the floor and supply shares", () => {
     const s = applyTransfers(emptyState(1000), parsed(), CTX(true));
-    const p = summarizePrice(s, S0, launchTime);
-    const peak = priceMultiple(M * BigInt(160), S0)!;
-    const now = priceMultiple(M * BigInt(40), S0)!;
+    const p = summarizePrice(s, V, launchTime);
+    const peak = priceMultiple(M * BigInt(160), V)!;
+    const now = priceMultiple(M * BigInt(40), V)!;
     expect(p.peakMultiple).toBeCloseTo(peak, 3);
     expect(p.nowMultiple).toBeCloseTo(now, 3);
     expect(p.minutesFromLaunchToPeak).toBe(10);
@@ -206,17 +229,17 @@ describe("price and supply summaries", () => {
   it("has no peak and no held share before anything was bought", () => {
     const s = emptyState(1000);
     expect(summarizeSupply(s, SUPPLY).stillHeldPctOfPeak).toBeNull();
-    expect(summarizePrice(s, S0, launchTime).peakAt).toBeNull();
+    expect(summarizePrice(s, V, launchTime).peakAt).toBeNull();
   });
 });
 
 // ---- Module: RPC, cache, partial results ---------------------------------------------------------------------
 
 describe("getTokenOutcomeForToken", () => {
-  it("computes an outcome in 3 calls and confirms it with the pool's price", async () => {
+  it("computes an outcome in 3 calls and confirms it with the curve's balance", async () => {
     const o = await (await startServer()).getTokenOutcomeForToken(TOKEN, { earlyBuyers: "skip" });
     expect(o.status).toBe("complete");
-    expect(o.rpcCalls).toBe(3); // first transfer page, launch receipt, getSlot0
+    expect(o.rpcCalls).toBe(3); // first transfer page, launch receipt, curve balance
     expect(o.cached).toBe(false);
     expect(o.launch).toMatchObject({ creator: CREATOR, block: 1000, launchedAt: "2026-11-01T00:00:00Z" });
     expect(o.price.check.status).toBe("agrees");
@@ -234,7 +257,7 @@ describe("getTokenOutcomeForToken", () => {
     client.request.mockClear();
     const again = await (await startServer()).getTokenOutcomeForToken(TOKEN.toLowerCase(), { earlyBuyers: "skip" });
     expect(again.cached).toBe(true);
-    expect(again.rpcCalls).toBe(2); // one page from the next block on, and getSlot0 (the receipt is cached)
+    expect(again.rpcCalls).toBe(2); // one page from the next block on, and the curve balance (the receipt is cached)
     const p = (client.request.mock.calls[0][0] as { params: { fromBlock: string }[] }).params[0];
     expect(Number(BigInt(p.fromBlock))).toBe(8201);
     expect(again.price).toEqual(first.price);
@@ -250,7 +273,7 @@ describe("getTokenOutcomeForToken", () => {
     await (await startServer()).getTokenOutcomeForToken(TOKEN, { earlyBuyers: "skip" });
     const file = path.join(dir, "token-outcomes.json");
     const data = JSON.parse(readFileSync(file, "utf8"));
-    const entry = data.chains["99901"][TOKEN];
+    const entry = data.chains["4663"][TOKEN];
     entry.schemaVersion = 1;
     delete entry.state.horizonsPeak;
     writeFileSync(file, JSON.stringify(data));
@@ -282,11 +305,11 @@ describe("getTokenOutcomeForToken", () => {
     expect(first.limitations.join(" ")).toContain("Call again to continue");
     const second = await (await startServer()).getTokenOutcomeForToken(TOKEN, { earlyBuyers: "skip" });
     expect(second.status).toBe("complete");
-    expect(second.coverage.transfersApplied).toBe(9 + 6000);
+    expect(second.coverage.transfersApplied).toBe(8 + 6000);
     expect(second.supply.stillHeldPctOfPeak).toBe(25);
   });
 
-  it("is partial when the pool's price does not match the rebuilt one", async () => {
+  it("is partial when the curve's balance does not match the rebuilt one", async () => {
     poolOutNow = M * BigInt(300);
     const o = await (await startServer()).getTokenOutcomeForToken(TOKEN, { earlyBuyers: "skip" });
     expect(o.status).toBe("partial");
@@ -331,12 +354,12 @@ describe("GET /api/outcome/[token]", () => {
   });
 
   it("returns a safe 502-style error when the RPC fails", async () => {
-    client.request.mockRejectedValueOnce(new Error("HTTP request failed. URL: https://elysium.example/v2/SECRETKEY1234567890123456789"));
+    client.request.mockRejectedValueOnce(new Error("HTTP request failed. URL: https://rpc.example/v2/SECRETKEY1234567890123456789"));
     const res = await call(TOKEN);
     expect(res.status).toBeGreaterThanOrEqual(500);
     const text = await res.text();
     expect(text).not.toContain("SECRETKEY");
-    expect(text).not.toContain("elysium.example");
+    expect(text).not.toContain("rpc.example");
   });
 });
 

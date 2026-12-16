@@ -1,6 +1,6 @@
 import path from "node:path";
-import { getAddress, isAddress, parseAbi, type Address } from "viem";
-import { ELYSIUM_CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
+import { erc20Abi, getAddress, isAddress, type Address } from "viem";
+import { CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
 import { parseTokenRows, type ParsedRow, type TokenRow } from "@/lib/tools/early-buyers-parse";
 import { getEarlyBuyers, peekCachedEarlyBuyers, type EarlyBuyersResult } from "@/lib/tools/early-buyers";
 import { cacheDir, JsonChainStore } from "@/lib/tools/json-store";
@@ -13,7 +13,9 @@ import {
   applyTransfers,
   emptyState,
   HORIZONS,
-  multipleFromSqrtPrice,
+  isGraduated,
+  PONS_VIRTUAL_TOKENS,
+  priceMultiple,
   pctOf,
   sellsOf,
   summarizePrice,
@@ -24,16 +26,14 @@ import {
   type SupplySummary,
 } from "@/lib/tools/token-outcomes-parse";
 
-// What happened to a token after its Montra launch: price path (true peak and sampled horizons), how much of
+// What happened to a token after its Pons launch: price path (true peak and sampled horizons), how much of
 // the supply traders bought and still hold, and how much the creator and the early buyers sold.
 // Source: the token's transfers from the provider's full-history transfer index, applied incrementally (see
-// token-outcomes-parse.ts), plus one getSlot0 read to cross-check the rebuilt price. Read-only.
+// token-outcomes-parse.ts), plus one balance read of the curve to cross-check the rebuilt price. Read-only.
 
 const ROWS_PER_PAGE = 1000;
 /** Transfer pages read per request; a token with more transfers continues on the next request. */
 export const MAX_PAGES_PER_REQUEST = 5;
-/** Rebuilt and pool prices may differ this much (relative) before the price is marked as not confirmed. */
-const PRICE_CHECK_TOLERANCE = 0.02;
 
 export class TokenOutcomeError extends Error {
   readonly status: number;
@@ -55,18 +55,19 @@ type StoredLaunch = {
   launcherCaller: Address | null;
   supplyRaw: string;
   decimals: number;
-  sqrtPrice0: string;
+  /** The token's Pons bonding curve. */
+  curve: Address;
 };
 type Stored = { schemaVersion: number; launch: StoredLaunch; state: OutcomeState; updatedAt: string };
 
 /** Bump when the stored shape or the computation changes: older entries are then ignored and rebuilt. */
-const SCHEMA_VERSION = 2; // 2: per-horizon peaks (Stage 14)
+const SCHEMA_VERSION = 3; // 3: Pons bonding curve on Robinhood Chain
 
 const isStored = (v: unknown): v is Stored => {
   const s = v as Stored;
   return (
     typeof s === "object" && s !== null && typeof s.schemaVersion === "number" &&
-    typeof s.launch?.token === "string" && typeof s.launch.launchedAt === "string" && typeof s.launch.sqrtPrice0 === "string" &&
+    typeof s.launch?.token === "string" && typeof s.launch.launchedAt === "string" && typeof s.launch.curve === "string" &&
     typeof s.state?.cursorBlock === "number" && typeof s.state.depositedRaw === "string" && typeof s.state.senders === "object"
   );
 };
@@ -77,7 +78,7 @@ const currentEntry = (s: Stored | undefined): Stored | undefined => (s && s.sche
 
 const store = new JsonChainStore<Stored>({
   filePath: path.join(cacheDir(), "token-outcomes.json"),
-  chainId: ELYSIUM_CHAIN_ID,
+  chainId: CHAIN_ID,
   label: "Token outcome cache",
   isKey: (k) => isAddress(k, { strict: true }),
   isValue: isStored,
@@ -88,6 +89,8 @@ export type TokenOutcome = {
   chainId: number;
   launch: { txHash: string; block: number; launchedAt: string; creator: Address; supply: string };
   status: "complete" | "partial";
+  /** True once the token graduated from its bonding curve to its Uniswap v4 pool. */
+  graduated: boolean;
   method: string;
   price: PriceSummary & {
     check: { status: "agrees" | "differs" | "not-checked"; poolMultipleNow: number | null; note: string };
@@ -114,7 +117,10 @@ export type OutcomeOptions = {
   now?: () => Date;
 };
 
-const tradingContracts = [UNISWAP_V4.poolManager, ...UNISWAP_V4.universalRouters, ...LAUNCHPADS.map((p) => p.launcher)];
+/** Pons contracts and the v4 pool: where a curve sweeps its remaining tokens at graduation. */
+const sweepTargets = [UNISWAP_V4.poolManager, ...LAUNCHPADS.flatMap((p) => [...p.launchers, ...p.contracts.map((c) => c.address)])];
+/** Transfers to these (or to the token's own curve) count as sells. */
+const tradingContracts = [...sweepTargets, ...UNISWAP_V4.universalRouters];
 
 async function transferPage(ctx: Ctx, token: Address, fromBlock: number, pageKey?: string): Promise<{ rows: TokenRow[]; pageKey?: string }> {
   ctx.calls++;
@@ -137,19 +143,16 @@ async function transferPage(ctx: Ctx, token: Address, fromBlock: number, pageKey
   return { rows: res.transfers ?? [], pageKey: res.pageKey };
 }
 
-const stateViewAbi = parseAbi([
-  "function getSlot0(bytes32 poolId) view returns (uint160 sqrtPriceX96, int24 tick, uint24 protocolFee, uint24 lpFee)",
-]);
-
-async function poolSqrtPriceNow(ctx: Ctx, poolId: `0x${string}`): Promise<bigint | null> {
+/** The curve's token balance now (one eth_call), for the cross-check of the rebuilt balance and price. */
+async function curveBalanceNow(ctx: Ctx, token: Address, curve: Address): Promise<bigint | null> {
   ctx.calls++;
   const [r] = await getPublicClient().multicall({
-    contracts: [{ address: UNISWAP_V4.stateView, abi: stateViewAbi, functionName: "getSlot0", args: [poolId] }],
+    contracts: [{ address: token, abi: erc20Abi, functionName: "balanceOf", args: [curve] }],
     multicallAddress: MULTICALL3,
     allowFailure: true,
     batchSize: 0,
   });
-  return r.status === "success" ? (r.result as readonly [bigint, number, number, number])[0] : null;
+  return r.status === "success" ? (r.result as bigint) : null;
 }
 
 /** Reads up to maxPages of new transfers after the stored cursor. */
@@ -176,7 +179,7 @@ function launchFromRecord(r: LaunchRecord, launchedAt: string): StoredLaunch {
     launcherCaller: r.launcherCaller ?? null,
     supplyRaw: r.mintedSupplyRaw,
     decimals: 18,
-    sqrtPrice0: r.initialSqrtPriceX96,
+    curve: r.curve,
   };
 }
 
@@ -190,10 +193,7 @@ export async function getTokenOutcome(
   /** First transfer page already read from block 0 (its rows start at the launch); saves one call. */
   firstPage?: { rows: TokenRow[]; pageKey?: string },
 ): Promise<TokenOutcome> {
-  if (!isRpcConfigured) throw new TokenOutcomeError("ELYSIUM_RPC_URL is not set.", 503);
-  if (record.tokenIsCurrency0) {
-    throw new TokenOutcomeError("This pool lists the token as its first currency; outcomes are only computed for Montra's usual layout.", 422);
-  }
+  if (!isRpcConfigured) throw new TokenOutcomeError("ROBINHOOD_RPC_URL is not set.", 503);
   const ctx: Ctx = { calls: 0 };
   const now = (opts.now ?? (() => new Date()))();
   const token = getAddress(record.token);
@@ -218,8 +218,9 @@ export async function getTokenOutcome(
   }
   state = applyTransfers(state, read.rows, {
     launchedAt: launch.launchedAt,
-    poolManager: UNISWAP_V4.poolManager,
-    tradingContracts,
+    poolManager: record.curve,
+    tradingContracts: [...tradingContracts, record.curve],
+    sweepTargets,
     complete: read.complete,
     nowIso: now.toISOString(),
   });
@@ -240,29 +241,35 @@ async function buildOutcome(
   opts: OutcomeOptions,
 ): Promise<TokenOutcome> {
   const supply = BigInt(launch.supplyRaw);
-  const s0 = BigInt(launch.sqrtPrice0);
-  const price = summarizePrice(state, s0, launch.launchedAt);
+  const price = summarizePrice(state, PONS_VIRTUAL_TOKENS, launch.launchedAt);
+  const graduated = isGraduated(state);
   const limitations: string[] = [];
   let partial = !read.complete;
 
-  // Cross-check: the pool's own price now against the rebuilt one.
+  // Cross-check: the curve's token balance now against the rebuilt one (the price follows from it exactly).
   let check: TokenOutcome["price"]["check"] = { status: "not-checked", poolMultipleNow: null, note: "Not checked in this request." };
-  if (opts.checkPrice !== false && read.complete) {
+  if (graduated) {
+    check = {
+      status: "not-checked",
+      poolMultipleNow: null,
+      note: "The token graduated to its Uniswap v4 pool; prices after graduation are not followed, so the figures stop at the graduation price.",
+    };
+  } else if (opts.checkPrice !== false && read.complete) {
     try {
-      const sq = await poolSqrtPriceNow(ctx, record.poolId as `0x${string}`);
-      const pool = sq === null ? null : multipleFromSqrtPrice(sq, s0);
-      const rebuilt = price.nowMultiple;
-      const agrees = pool !== null && rebuilt !== null && Math.abs(pool - rebuilt) / Math.max(rebuilt, 1e-9) <= PRICE_CHECK_TOLERANCE;
+      const onChain = await curveBalanceNow(ctx, launch.token, launch.curve);
+      const rebuiltBalance = BigInt(state.poolBalanceRaw);
+      const agrees = onChain !== null && onChain === rebuiltBalance;
+      const curveMultiple = onChain === null ? null : priceMultiple(BigInt(state.depositedRaw) - onChain, PONS_VIRTUAL_TOKENS);
       check = {
         status: agrees ? "agrees" : "differs",
-        poolMultipleNow: pool === null ? null : Math.round(pool * 1000) / 1000,
+        poolMultipleNow: curveMultiple === null ? null : Math.round(curveMultiple * 1000) / 1000,
         note: agrees
-          ? "The pool's current price matches the price rebuilt from transfers."
-          : "The pool's current price does not match the price rebuilt from transfers (for example a second pool for this token, or a pool outside its launch range). The price figures are not confirmed.",
+          ? "The curve's current token balance matches the balance rebuilt from transfers, so the price is confirmed."
+          : "The curve's current token balance does not match the balance rebuilt from transfers. The price figures are not confirmed.",
       };
       if (!agrees) partial = true;
     } catch (err) {
-      check = { status: "not-checked", poolMultipleNow: null, note: `The pool price could not be read (${safeRpcReason(err)}).` };
+      check = { status: "not-checked", poolMultipleNow: null, note: `The curve balance could not be read (${safeRpcReason(err)}).` };
     }
   }
 
@@ -272,7 +279,7 @@ async function buildOutcome(
     let eb: Pick<EarlyBuyersResult, "status" | "buyers"> | null = peekCachedEarlyBuyers(launch.token);
     if (!eb && opts.earlyBuyers !== "cached-only") {
       try {
-        const r = await getEarlyBuyers({ token: launch.token, txHash: launch.txHash, blockNumber: launch.block, txFrom: launch.creator, mintedSupplyRaw: launch.supplyRaw });
+        const r = await getEarlyBuyers({ token: launch.token, txHash: launch.txHash, blockNumber: launch.block, txFrom: launch.creator, mintedSupplyRaw: launch.supplyRaw, curve: launch.curve });
         ctx.calls += r.rpcCalls;
         eb = r;
       } catch (err) {
@@ -302,11 +309,12 @@ async function buildOutcome(
   const creatorAddresses = [launch.creator, ...(launch.launcherCaller ? [launch.launcherCaller] : [])];
 
   limitations.push(
-    "Prices are rebuilt from the pool's token balance after every transfer (Montra's single launch range), so the peak is the highest price after any transfer; a peak inside a single transaction is not seen.",
-    `Horizons (${HORIZONS.map((h) => h.label).join(", ")} after launch) are samples at fixed times, not the peak: on Montra most peaks happen within minutes and are gone within seconds.`,
-    "On Montra the launch price is the lowest possible price, so the price can fall back to the launch price but not below it: the largest possible fall from a peak is 1 - 1/peak (for example 90% only after a peak above 10x).",
-    "Bought supply counts tokens out of the pool, including the creator's own buys. Sells are transfers to the pool, Uniswap routers or the launcher; tokens moved to another wallet or an aggregator are counted as moved, not sold, and are not followed.",
-    "Prices are in HYPE, not USD. Outcomes describe what happened to the token, not why.",
+    "Prices are rebuilt from the bonding curve's token balance after every transfer (Pons' constant-product curve), so the peak is the highest price after any transfer; a peak inside a single transaction is not seen.",
+    `Horizons (${HORIZONS.map((h) => h.label).join(", ")} after launch) are samples at fixed times, not the peak: most peaks happen within minutes.`,
+    "On the curve the launch price is the lowest possible price, so the price can fall back to the launch price but not below it: the largest possible fall from a peak is 1 - 1/peak (for example 90% only after a peak above 10x).",
+    "A token graduates when 5/7 of its supply is sold on the curve (about 12.25x the launch price); its price in the Uniswap v4 pool after that is not followed.",
+    "Bought supply counts tokens out of the curve, including the creator's own buys. Sells are transfers back to the curve, to the pool, Uniswap routers or Pons contracts; tokens moved to another wallet or an aggregator are counted as moved, not sold, and are not followed.",
+    `Prices are multiples of the launch price, not USD. Outcomes describe what happened to the token, not why.`,
   );
   if (!read.complete) {
     limitations.push(`This token has more transfers than one request reads (${MAX_PAGES_PER_REQUEST * ROWS_PER_PAGE}); the figures run up to block ${state.cursorBlock}. Call again to continue.`);
@@ -319,10 +327,11 @@ async function buildOutcome(
 
   return {
     token: launch.token,
-    chainId: ELYSIUM_CHAIN_ID,
+    chainId: CHAIN_ID,
     launch: { txHash: launch.txHash, block: launch.block, launchedAt: launch.launchedAt, creator: launch.creator, supply: fmtUnits(supply, launch.decimals) },
     status: partial ? "partial" : "complete",
-    method: "pool balance rebuilt from the token's transfers, checked against the pool's current price",
+    graduated,
+    method: "bonding-curve balance rebuilt from the token's transfers, checked against the curve's current balance",
     price: { ...price, check },
     supply: summarizeSupply(state, supply),
     creator: sellsOf(state, creatorAddresses, supply),
@@ -352,7 +361,7 @@ function parseUnitsSafe(value: string, decimals: number): bigint {
 /** Outcome from the token address alone (its first transfer is the launch). */
 export async function getTokenOutcomeForToken(input: string, opts: OutcomeOptions = {}): Promise<TokenOutcome> {
   const token = parseAddress(input);
-  if (!isRpcConfigured) throw new TokenOutcomeError("ELYSIUM_RPC_URL is not set.", 503);
+  if (!isRpcConfigured) throw new TokenOutcomeError("ROBINHOOD_RPC_URL is not set.", 503);
   const ctx: Ctx = { calls: 0 };
   let record: Awaited<ReturnType<typeof loadLaunchRecord>>;
   let first: { rows: TokenRow[]; pageKey?: string } | undefined;
@@ -387,7 +396,7 @@ export function cachedOutcome(token: string): CachedOutcome | null {
   if (!isAddress(token, { strict: false })) return null;
   const s = currentEntry(store.get(getAddress(token)));
   if (!s) return null;
-  const price = summarizePrice(s.state, BigInt(s.launch.sqrtPrice0), s.launch.launchedAt);
+  const price = summarizePrice(s.state, PONS_VIRTUAL_TOKENS, s.launch.launchedAt);
   return {
     peakMultiple: price.peakMultiple,
     nowMultiple: price.nowMultiple,

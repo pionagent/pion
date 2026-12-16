@@ -1,6 +1,6 @@
 import path from "node:path";
 import { erc20Abi, getAddress, isAddress, type Address } from "viem";
-import { ELYSIUM_CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
+import { CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
 import { parseTokenRows, type ParsedRow, type TokenRow } from "@/lib/tools/early-buyers-parse";
 import { cacheDir, JsonChainStore } from "@/lib/tools/json-store";
 import { fmtUnits } from "@/lib/tools/launch-parse";
@@ -10,6 +10,7 @@ import { LAUNCHPADS, MULTICALL3, UNISWAP_V4 } from "@/lib/tools/launchpads";
 import { safeRpcReason } from "@/lib/tools/rpc-errors";
 import { nameAddresses, type AddressName } from "@/lib/tools/address-names";
 import { getSourceCode, type SourceCode } from "@/lib/tools/source-code";
+import { findUniswapPools } from "@/lib/tools/uniswap-pools";
 import { cuOf, TokenChecksPausedError, tokenBudget, type CuBudget } from "@/lib/tools/token-budget";
 import {
   activitySeries,
@@ -23,6 +24,7 @@ import {
   summarizeHolders,
   TOP_N,
   ZERO,
+  CURVE_LABEL,
   type ClosedBucket,
   type CrossCheck,
   type ReplayState,
@@ -30,7 +32,7 @@ import {
 import { parseAddress } from "@/lib/tools/wallet-history";
 
 // The token check behind /token/<address>: basic facts, transfer activity and holders of a token launched on
-// Montra. Read-only, server only, facts only (no price, no assessment).
+// Pons. Read-only, server only, facts only (no price, no assessment).
 //
 // One source for everything: the token's transfers from the provider's full-history transfer index (1,000 per
 // call), replayed from the launch into balances and activity buckets (token-check-parse.ts). The launch receipt
@@ -46,7 +48,7 @@ import { parseAddress } from "@/lib/tools/wallet-history";
 const ROWS_PER_PAGE = 1000;
 export const MAX_PAGES = 5;
 export const RESULT_TTL_MS = 5 * 60_000;
-/** A contract that is not a Montra launch is remembered this long, so asking again costs nothing. */
+/** A contract that is not a Pons launch is remembered this long, so asking again costs nothing. */
 const NOT_MONTRA_TTL_MS = 60 * 60_000;
 const MAX_MEMORY_ENTRIES = 500;
 
@@ -61,30 +63,30 @@ export class TokenCheckError extends Error {
   }
 }
 
-export const NOT_MONTRA_MESSAGE = "This address is not a token launched on Montra.";
+export const NOT_MONTRA_MESSAGE = "This address is not a token launched on Pons.";
 
-type StoredLaunch = { txHash: string; block: number; launchedAt: string; creator: Address; launcherCaller: Address | null; mintedRaw: string };
+type StoredLaunch = { txHash: string; block: number; launchedAt: string; creator: Address; launcherCaller: Address | null; mintedRaw: string; curve: Address };
 type Stored = { schemaVersion: number; launch: StoredLaunch; state: ReplayState; updatedAt: string };
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2; // 2: Pons on Robinhood Chain (curve)
 
 const isStored = (v: unknown): v is Stored => {
   const s = v as Stored;
   return (
     typeof s === "object" && s !== null && s.schemaVersion === SCHEMA_VERSION &&
-    typeof s.launch?.txHash === "string" && typeof s.launch.launchedAt === "string" && typeof s.launch.creator === "string" &&
+    typeof s.launch?.txHash === "string" && typeof s.launch.launchedAt === "string" && typeof s.launch.creator === "string" && typeof s.launch.curve === "string" &&
     typeof s.state?.cursorBlock === "number" && typeof s.state.balances === "object" && Array.isArray(s.state.days)
   );
 };
 
 const store = new JsonChainStore<Stored>({
   filePath: path.join(cacheDir(), "token-checks.json"),
-  chainId: ELYSIUM_CHAIN_ID,
+  chainId: CHAIN_ID,
   label: "Token check cache",
   isKey: (k) => isAddress(k, { strict: true }),
   isValue: isStored,
 });
 
-/** True when this token was checked before (its replay is stored): it is a Montra token, at no cost. */
+/** True when this token was checked before (its replay is stored): it is a Pons token, at no cost. */
 export function isKnownToken(token: Address): boolean {
   return store.get(token) !== undefined;
 }
@@ -117,7 +119,7 @@ export type TokenCheck = {
     burned: string;
   };
   check: CrossCheck & { block: number };
-  /** Whether the token's source code is published on the Elysium explorer (lib/tools/source-code.ts; no CU). */
+  /** Whether the token's source code is published on the Robinhood Chain explorer (lib/tools/source-code.ts; no CU). */
   sourceCode: SourceCode;
   /** Names for unlabelled top holders that are known or published contracts (lib/tools/address-names.ts). */
   names: Record<string, AddressName>;
@@ -172,7 +174,7 @@ async function readPages(ctx: Ctx, token: Address, fromBlock: number, first?: { 
   return { rows: rows.sort((a, b) => a.block - b.block || a.logIndex - b.logIndex), complete: !page.pageKey, pages: first ? pages + 1 : pages };
 }
 
-/** Finds the launch from the token's first transfer, or throws "not a Montra token". */
+/** Finds the launch from the token's first transfer, or throws "not a Pons token". */
 async function findLaunch(ctx: Ctx, token: Address) {
   const first = await transferPage(ctx, token, 0);
   const firstRow = first.rows[0];
@@ -191,6 +193,7 @@ async function findLaunch(ctx: Ctx, token: Address) {
     creator: getAddress(record.txFrom),
     launcherCaller: record.launcherCaller ? getAddress(record.launcherCaller) : null,
     mintedRaw: record.mintedSupplyRaw,
+    curve: getAddress(record.curve),
   };
   return { launch, first };
 }
@@ -229,12 +232,20 @@ async function batchedRead(ctx: Ctx, token: Address, block: number, addresses: s
   return { meta, totalSupply: typeof ts === "bigint" ? ts : null, balances };
 }
 
-const LABELS = holderLabels({ poolManager: UNISWAP_V4.poolManager, launcher: LAUNCHPADS[0].launcher, routers: UNISWAP_V4.universalRouters });
+const PAD = LAUNCHPADS[0];
+const LABELS = holderLabels({
+  poolManager: UNISWAP_V4.poolManager,
+  launcher: PAD.launcher,
+  routers: UNISWAP_V4.universalRouters,
+  others: [{ address: PAD.factory, label: "Pons factory" }, { address: PAD.hook, label: "Pons hook" }, ...PAD.contracts],
+});
 
 async function compute(token: Address, budget: CuBudget, now: Date): Promise<TokenCheck> {
   const ctx: Ctx = { calls: 0, cu: 0, budget };
   // Asked in parallel with the RPC work; it never throws and gives "unknown" after 4 seconds at most.
   const sourceCodeP = getSourceCode(token);
+  // Uniswap v2/v3 pools of this token, from the official factories' events (no CU; never throws).
+  const poolsP = findUniswapPools(token);
   const prior = store.get(token);
   let launch: StoredLaunch;
   let state: ReplayState;
@@ -282,7 +293,9 @@ async function compute(token: Address, budget: CuBudget, now: Date): Promise<Tok
 
   const decimals = meta?.decimals ?? 18;
   const supply = totalSupplyRaw ?? supplyForShares;
-  const summary = summarizeHolders(state, supply, LABELS);
+  const pools = await poolsP;
+  const labels = { ...pools.pools, ...LABELS, [launch.curve.toLowerCase()]: CURVE_LABEL };
+  const summary = summarizeHolders(state, supply, labels);
   const partial = isPartial(read.complete, check);
   const limitations: string[] = [];
   if (!read.complete) limitations.push(partialLine(state.cursorBlock, state.lastTransferAt, MAX_PAGES * ROWS_PER_PAGE));
@@ -293,12 +306,15 @@ async function compute(token: Address, budget: CuBudget, now: Date): Promise<Tok
   } else if (check.status === "not-checked") {
     limitations.push(`${check.reason} The holder figures are rebuilt from transfers only and are not confirmed.`);
   }
+  if (!pools.complete) {
+    limitations.push("Uniswap v2 and v3 pools of this token could not all be looked up on the Robinhood Chain explorer, so such a pool may be counted as an ordinary holder.");
+  }
   if (meta === null) limitations.push("The token's name, symbol and decimals could not be read; amounts assume 18 decimals.");
   limitations.push(
-    "Balances are rebuilt from every transfer of the token since its launch. Labelled addresses (the Uniswap v4 pool, the Montra launcher, Uniswap routers, the zero and burn addresses) are listed but left out of the holder count and the concentration figure.",
+    "Balances are rebuilt from every transfer of the token since its launch. Labelled addresses (the Uniswap v4 pool, Uniswap v2 and v3 pools of this token, the Pons router, Uniswap routers, the zero and burn addresses) are listed but left out of the holder count and the concentration figure.",
     "An address is counted as one holder; one person or service may control several addresses, and one address (such as an exchange) may hold for many people.",
     "Activity counts every transfer, including transfers to and from the pool, by UTC hour for the first 72 hours after the launch and by UTC day.",
-    "Source code status comes from the Elysium explorer (elysium.kinetiq.xyz). Most tokens launched on Montra do not publish their source code there; published code shows what the contract does, but is not an audit.",
+    "Source code status comes from the Robinhood Chain explorer (robinhoodchain.blockscout.com). Many launchpad tokens do not publish their source code there; published code shows what the contract does, but is not an audit.",
     "No price is shown, and nothing here is an assessment of the token.",
   );
 
@@ -316,7 +332,7 @@ async function compute(token: Address, budget: CuBudget, now: Date): Promise<Tok
   const headline = holdersHeadline({ complete: !partial, topN: TOP_N, ...shares, outsidePool, holderCount: summary.holderCount });
   return {
     token,
-    chainId: ELYSIUM_CHAIN_ID,
+    chainId: CHAIN_ID,
     name: meta?.name ?? null,
     symbol: meta?.symbol ?? null,
     decimals,
@@ -348,7 +364,7 @@ async function compute(token: Address, budget: CuBudget, now: Date): Promise<Tok
 // ---- Memory cache: a complete result for 5 minutes; a partial one is continued on every request -----------
 
 const results = new Map<string, { value: TokenCheck; at: number }>();
-const notMontra = new Map<string, number>();
+const notPons = new Map<string, number>();
 const inflight = new Map<string, Promise<TokenCheck>>();
 
 function remember<V>(map: Map<string, V>, key: string, value: V) {
@@ -360,11 +376,11 @@ function remember<V>(map: Map<string, V>, key: string, value: V) {
 /** The token check for `input`. Throws InvalidAddressError, TokenCheckError or TokenChecksPausedError. */
 export async function getTokenCheck(input: string, opts: { now?: () => Date; budget?: CuBudget } = {}): Promise<TokenCheck> {
   const token = parseAddress(input);
-  if (!isRpcConfigured) throw new TokenCheckError("ELYSIUM_RPC_URL is not set.", "config", 503);
+  if (!isRpcConfigured) throw new TokenCheckError("ROBINHOOD_RPC_URL is not set.", "config", 503);
   const now = (opts.now ?? (() => new Date()))();
   const hit = results.get(token);
   if (hit && now.getTime() - hit.at < RESULT_TTL_MS) return { ...hit.value, cached: true, rpcCalls: 0, cuUsed: 0 };
-  const no = notMontra.get(token);
+  const no = notPons.get(token);
   if (no !== undefined && now.getTime() - no < NOT_MONTRA_TTL_MS) throw new TokenCheckError(NOT_MONTRA_MESSAGE, "not-montra", 404);
 
   const running = inflight.get(token);
@@ -378,7 +394,7 @@ export async function getTokenCheck(input: string, opts: { now?: () => Date; bud
       return r;
     })
     .catch(async (err) => {
-      if (err instanceof TokenCheckError && err.kind === "not-montra") remember(notMontra, token, now.getTime());
+      if (err instanceof TokenCheckError && err.kind === "not-montra") remember(notPons, token, now.getTime());
       await budget.flush();
       throw err;
     })

@@ -1,26 +1,33 @@
 import path from "node:path";
 import { getAddress, type Address } from "viem";
-import { ELYSIUM_CHAIN_ID, getPublicClient } from "@/lib/chain";
+import { CHAIN_ID, getPublicClient } from "@/lib/chain";
 import { codeSizeCallData, EIP7702_CODE_SIZE, parseCodeSizes } from "@/lib/tools/early-buyers-parse";
 import { cacheDir, JsonChainStore } from "@/lib/tools/json-store";
-import { LAUNCHPADS, type Launchpad } from "@/lib/tools/launchpads";
+import { explorerApiUrl } from "@/lib/tools/explorer-api";
+import { LAUNCHPADS, TOPICS, type Launchpad } from "@/lib/tools/launchpads";
 import { safeRpcReason } from "@/lib/tools/rpc-errors";
 
-// How a wallet's token launches are found (full history, RPC only). Every Montra launch sends HYPE to the
-// launcher (a launch with 0 HYPE reverts), so each launch leaves one HYPE transfer into the launcher in the
-// provider's transfer index: "external" when a wallet called it directly, "internal" when a contract or an
-// EIP-7702 wallet called it during a transaction.
+// How a wallet's token launches are found (full history, RPC only). On Robinhood Chain a Pons launch is a
+// transaction to the Pons router (launchAndBuy) or factory (launchToken), and it always carries ETH (the
+// launch fee, plus the first buy): 76 of 79 launches checked on 2026-12-16 were such direct calls with
+// value. So each direct launch leaves one external ETH transfer from the creator into a Pons contract in the
+// provider's transfer index (alchemy_getAssetTransfers).
 //
-// Path 1, "from this address" (1 call per 1,000 rows): transfers from the wallet into the launcher, both
-//   external (a direct launch) and internal (the wallet is a contract or EIP-7702 wallet that called it).
-// Path 2, "signed by this address": launches where the wallet signed the transaction but another address
-//   called the launcher. Two cached lists are matched by transaction hash:
-//   - every internal transfer into the launcher on the chain (about 2,300 on 2026-12-11; 3 calls the first
-//     time, then only new blocks), and
-//   - every transaction the wallet signed (1 call per 1,000, then only new blocks). With zero-value
-//     transactions included, the provider's list has one row per signed transaction (rows = nonce).
-//   A matching hash proves the wallet signed that launch transaction. One batched code-size read tells an
-//   EIP-7702 wallet (23 bytes of delegation code) from a contract.
+// Path 1, "from this address" (1 call per 1,000 rows per contract): external transfers from the wallet into
+//   the router and the factory.
+// Path 2, "signed by this address" (launches that reached Pons through another contract) needs the
+//   provider's internal-transfer index, which Robinhood Chain does not have (checked in Alchemy's docs on
+//   2026-12-16). It is kept in the code for chains that have it, and reported as not checked here.
+//
+// Path 0, preferred: the explorer's log index (Blockscout getLogs, no Alchemy CU). TokenLaunched names the
+//   deployer as an indexed topic, so one call lists every launch whose deployer is this wallet over the whole
+//   history (the deployer was the signer in 40 of 40 launches checked on 2026-12-16). It needs
+//   BLOCKSCOUT_API_KEY; without it, or when the explorer fails, Path 1 is used instead.
+// Path 1, fallback: the router also receives ETH for ordinary curve buys, so some of these transactions turn
+//   out not to be launches once their receipt is read; they are counted and left out.
+
+/** False on Robinhood Chain: the transfer index has no "internal" category there. */
+export const INTERNAL_TRANSFERS_SUPPORTED = false;
 
 export type DiscoveryPath =
   | "direct"
@@ -54,7 +61,7 @@ export type FoundLaunchTx = {
   via: "from-this-address" | "signed-by-this-address";
   /** "external" or "internal" for the from-this-address path. */
   transferKind: "external" | "internal";
-  /** Address that sent HYPE to the launcher. */
+  /** Address that sent ETH to the launcher. */
   caller: Address;
   /** Code size of the caller when the launch was found (signed-by path only). */
   callerCodeSize: number | null;
@@ -63,7 +70,8 @@ export type FoundLaunchTx = {
 /** Final path once the signer is known (from the receipt). Pure. */
 export function classifyPath(f: Pick<FoundLaunchTx, "via" | "transferKind" | "callerCodeSize">, signer: Address, wallet: Address): DiscoveryPath {
   if (f.via === "from-this-address") {
-    if (f.transferKind === "external") return "direct";
+    // From the explorer's logs, the wallet is the deployer; another wallet may have signed.
+    if (f.transferKind === "external") return signer === wallet ? "direct" : "called-by-this-address";
     return signer === wallet ? "own-7702-code" : "called-by-this-address";
   }
   return f.callerCodeSize === EIP7702_CODE_SIZE ? "signed-via-7702-wallet" : "signed-via-contract";
@@ -81,7 +89,7 @@ export function mergeFound(fromThisAddress: readonly FoundLaunchTx[], signedByTh
 
 // ---- Caches -----------------------------------------------------------------------------------------------
 
-/** Every internal HYPE transfer into one launcher: [txHash, caller, block, timestamp]. History; never changes. */
+/** Every internal transfer of the native token into one launcher: [txHash, caller, block, timestamp]. History; never changes. */
 type LauncherIndex = { checkedThroughBlock: number; calls: [string, string, number, string | null][] };
 /** Per wallet: how far its signed transactions were matched, and the launches found that way. */
 type SignedScan = {
@@ -102,7 +110,7 @@ const isHash = (v: unknown) => typeof v === "string" && /^0x[0-9a-f]{64}$/.test(
 
 const indexStore = new JsonChainStore<LauncherIndex>({
   filePath: path.join(cacheDir(), "launcher-internal-calls.json"),
-  chainId: ELYSIUM_CHAIN_ID,
+  chainId: CHAIN_ID,
   label: "Launcher internal-call index",
   isKey: isChecksummed,
   isValue: (v: unknown): v is LauncherIndex => {
@@ -116,7 +124,7 @@ const indexStore = new JsonChainStore<LauncherIndex>({
 
 const signedStore = new JsonChainStore<SignedScan>({
   filePath: path.join(cacheDir(), "wallet-signed-launches.json"),
-  chainId: ELYSIUM_CHAIN_ID,
+  chainId: CHAIN_ID,
   label: "Signed-launch scan cache",
   isKey: isChecksummed,
   isValue: (v: unknown): v is SignedScan => {
@@ -166,14 +174,102 @@ export async function transfers(ctx: Ctx, params: Record<string, unknown>, maxPa
 const ts = (r: Row) => r.metadata?.blockTimestamp?.replace(".000Z", "Z") ?? null;
 const hex = (n: number) => `0x${n.toString(16)}`;
 
-/** Path 1: transfers from the wallet into each launcher (external and internal). */
-export async function findFromThisAddress(ctx: Ctx, wallet: Address): Promise<{ found: FoundLaunchTx[]; truncated: boolean }> {
+/** Rows one explorer getLogs call returns at most. */
+export const EXPLORER_LOG_ROWS = 1000;
+const EXPLORER_PAGES = 3;
+const EXPLORER_TIMEOUT_MS = 8_000;
+
+type ExplorerLog = { address?: string; topics?: (string | null)[]; transactionHash?: string; blockNumber?: string; timeStamp?: string };
+
+/**
+ * TokenLaunched logs of one factory whose deployer is `wallet`, from an explorer getLogs body. Pure.
+ * Returns null when the body is not a usable answer (an error), [] for "no logs found".
+ */
+export function deployerLogsToFound(body: unknown, pad: Launchpad, wallet: Address): { found: FoundLaunchTx[]; lastBlock: number; rows: number } | null {
+  const b = body as { status?: string; message?: string; result?: unknown } | null;
+  if (!b || typeof b !== "object") return null;
+  if (!Array.isArray(b.result)) return null;
+  if (b.status !== "1" && !(b.status === "0" && /no (records|logs) found/i.test(b.message ?? ""))) return null;
+  const want = wallet.toLowerCase().slice(2);
+  const found: FoundLaunchTx[] = [];
+  let lastBlock = -1;
+  for (const l of b.result as ExplorerLog[]) {
+    const t = l.topics ?? [];
+    if ((l.address ?? "").toLowerCase() !== pad.factory.toLowerCase() || t[0] !== TOPICS.tokenLaunched || !t[3]?.toLowerCase().endsWith(want)) continue;
+    if (!isHash(l.transactionHash?.toLowerCase())) continue;
+    const block = Number(l.blockNumber);
+    if (Number.isFinite(block)) lastBlock = Math.max(lastBlock, block);
+    const secs = Number(l.timeStamp);
+    found.push({
+      pad,
+      hash: (l.transactionHash as string).toLowerCase(),
+      timestamp: Number.isFinite(secs) && secs > 0 ? new Date(secs * 1000).toISOString().replace(".000Z", "Z") : null,
+      via: "from-this-address",
+      transferKind: "external",
+      caller: wallet,
+      callerCodeSize: null,
+    });
+  }
+  return { found, lastBlock, rows: b.result.length };
+}
+
+/** Path 0: launches whose deployer is this wallet, from the explorer's log index. Null when unavailable. */
+export async function findViaDeployerLogs(wallet: Address): Promise<{ found: FoundLaunchTx[]; truncated: boolean } | null> {
+  const found: FoundLaunchTx[] = [];
+  let truncated = false;
+  try {
+    for (const pad of LAUNCHPADS) {
+      let fromBlock = 0;
+      for (let page = 0; ; page++) {
+        const url = explorerApiUrl({
+          module: "logs",
+          action: "getLogs",
+          fromBlock: String(fromBlock),
+          toBlock: "latest",
+          address: pad.factory,
+          topic0: TOPICS.tokenLaunched,
+          topic3: `0x${wallet.toLowerCase().slice(2).padStart(64, "0")}`,
+          topic0_3_opr: "and",
+        });
+        if (!url) return null;
+        const res = await fetch(url, { signal: AbortSignal.timeout(EXPLORER_TIMEOUT_MS), headers: { accept: "application/json" } });
+        if (!res.ok) return null;
+        const parsed = deployerLogsToFound(await res.json(), pad, wallet);
+        if (!parsed) return null;
+        found.push(...parsed.found);
+        if (parsed.rows < EXPLORER_LOG_ROWS || parsed.lastBlock < 0) break;
+        if (page + 1 >= EXPLORER_PAGES) {
+          truncated = true;
+          break;
+        }
+        // The next page starts at the last block read; duplicates are merged by hash.
+        fromBlock = parsed.lastBlock;
+      }
+    }
+  } catch {
+    return null;
+  }
+  return { found: mergeFound(found, []), truncated };
+}
+
+/** Path 0 when the explorer answers, otherwise Path 1: transfers from the wallet into each launcher. */
+export async function findFromThisAddress(ctx: Ctx, wallet: Address): Promise<{ found: FoundLaunchTx[]; truncated: boolean; source: "explorer-logs" | "transfers" }> {
+  const viaLogs = await findViaDeployerLogs(wallet);
+  if (viaLogs) return { ...viaLogs, source: "explorer-logs" };
   const found: FoundLaunchTx[] = [];
   let truncated = false;
   for (const pad of LAUNCHPADS) {
-    const res = await transfers(ctx, { fromAddress: wallet, toAddress: pad.launcher, category: ["external", "internal"] }, DIRECT_PAGES);
-    truncated ||= res.truncated;
-    for (const r of res.rows) {
+    const rows: Row[] = [];
+    for (const launcher of pad.launchers) {
+      const res = await transfers(
+        ctx,
+        { fromAddress: wallet, toAddress: launcher, category: INTERNAL_TRANSFERS_SUPPORTED ? ["external", "internal"] : ["external"] },
+        DIRECT_PAGES,
+      );
+      truncated ||= res.truncated;
+      rows.push(...res.rows);
+    }
+    for (const r of rows) {
       found.push({
         pad,
         hash: r.hash.toLowerCase(),
@@ -185,7 +281,7 @@ export async function findFromThisAddress(ctx: Ctx, wallet: Address): Promise<{ 
       });
     }
   }
-  return { found: mergeFound(found, []), truncated };
+  return { found: mergeFound(found, []), truncated, source: "transfers" };
 }
 
 /** Brings the chain-wide internal-call index of a launcher up to date (only new blocks are read). */
@@ -259,6 +355,10 @@ export async function findSignedByThisAddress(ctx: Ctx, wallet: Address): Promis
     launcherIndexCheckedThroughBlock: -1,
     error: null,
   };
+  if (!INTERNAL_TRANSFERS_SUPPORTED) {
+    coverage.error = "Launches signed through another contract are not checked: Robinhood Chain's transfer index has no internal transfers.";
+    return { found: [], coverage };
+  }
   const toFound = (m: SignedScan["matches"][number]): FoundLaunchTx => ({
     pad: LAUNCHPADS.find((p) => p.id === m.pad) as Launchpad,
     hash: m.txHash,

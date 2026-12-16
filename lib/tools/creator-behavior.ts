@@ -1,6 +1,6 @@
 import { type Address } from "viem";
 import { plural } from "@/lib/plural";
-import { ELYSIUM_CHAIN_ID, isRpcConfigured } from "@/lib/chain";
+import { CHAIN_ID, isRpcConfigured } from "@/lib/chain";
 import { LAUNCH_BEHAVIOR_CONFIG, type LaunchBehaviorConfig } from "@/lib/scoring/config";
 import { assessCreatorBehavior, type CreatorBehaviorAssessment, type LaunchFacts } from "@/lib/scoring/launch-behavior";
 import { EARLY_WINDOW_SECONDS, EarlyBuyersError, getEarlyBuyers } from "@/lib/tools/early-buyers";
@@ -62,7 +62,7 @@ export async function getCreatorBehavior(
   if (!Number.isInteger(recent) || recent < 1 || recent > cfg.creator.maxRecentLaunches) {
     throw new CreatorBehaviorError(`n must be a whole number from 1 to ${cfg.creator.maxRecentLaunches}.`);
   }
-  if (!isRpcConfigured) throw new LaunchDataError("ELYSIUM_RPC_URL is not set.");
+  if (!isRpcConfigured) throw new LaunchDataError("ROBINHOOD_RPC_URL is not set.");
   const now = opts.now ?? Date.now();
   const ctx = { calls: 0 };
 
@@ -108,7 +108,7 @@ export async function getCreatorBehavior(
       continue;
     }
     try {
-      const eb = await getEarlyBuyers({ token: r.token, txHash: r.txHash, blockNumber: r.blockNumber, txFrom: r.txFrom, mintedSupplyRaw: r.mintedSupplyRaw });
+      const eb = await getEarlyBuyers({ token: r.token, txHash: r.txHash, blockNumber: r.blockNumber, txFrom: r.txFrom, mintedSupplyRaw: r.mintedSupplyRaw, curve: r.curve });
       earlyBuyerCalls += eb.rpcCalls;
       facts.status = eb.status === "complete" ? "measured" : "partial";
       facts.note =
@@ -147,5 +147,5 @@ export async function getCreatorBehavior(
     },
     cfg,
   );
-  return { address, chainId: ELYSIUM_CHAIN_ID, ...assessment, rpcCalls: ctx.calls, fetchedAt: new Date().toISOString() };
+  return { address, chainId: CHAIN_ID, ...assessment, rpcCalls: ctx.calls, fetchedAt: new Date().toISOString() };
 }

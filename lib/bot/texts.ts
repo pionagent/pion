@@ -3,11 +3,11 @@ import { NEUTRAL_NOTE } from "@/lib/ui/strings";
 // Every fixed text the bot sends. Same wording rules as the web page: neutral labels only.
 // A test scans all of these (and the bot sources) for forbidden words.
 
-export const EXAMPLE_ADDRESS = "0xab2f7579a94275e6d6904c6db83aecc1fa4e4557";
+export const EXAMPLE_ADDRESS = "0x65467c70eb9456bb266b623839d029df89f0e7d7";
 
 export const BOT_TEXT = {
   help: [
-    "Pion checks a wallet on Elysium and replies with a short, read-only report: wallet score, launch behavior on Montra, first funder and limitations.",
+    "Pion checks a wallet on Robinhood Chain and replies with a short, read-only report: wallet score, launch behavior on Pons, first funder and limitations.",
     "Send a wallet address (0x followed by 40 hexadecimal characters), or use /check with an address, for example:",
     `/check ${EXAMPLE_ADDRESS}`,
     "A check can take up to a minute. Pion never asks for keys and never sends transactions.",
@@ -24,5 +24,5 @@ export const BOT_TEXT = {
   failed: (reason: string) => `The check could not be completed (${reason}). Please send the address again later.`,
   neutralNote: NEUTRAL_NOTE,
   limitationsLine:
-    "Limitations: only the Montra launchpad is checked, token outcomes are not measured, and links between wallets use HYPE transfers only.",
+    "Limitations: only the Pons launchpad is checked, token outcomes are not measured, and links between wallets use ETH transfers only.",
 } as const;

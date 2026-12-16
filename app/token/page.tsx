@@ -5,7 +5,7 @@ import Hero from "../hero";
 
 export const metadata: Metadata = {
   title: "Check a token",
-  description: "Check a token launched on Montra: basic facts, transfer activity and holders. No price, not an assessment.",
+  description: "Check a token launched on Pons: basic facts, transfer activity and holders. No price, not an assessment.",
 };
 
 // Start page for token checks: the same search box (it takes a wallet or a token), an example token and a link

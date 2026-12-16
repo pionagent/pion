@@ -126,7 +126,7 @@ describe("what gets posted", () => {
   });
   it("formats a neutral, escaped message with only the patterns seen", () => {
     const text = formatAlert(FACTS);
-    expect(text).toContain("New Montra launch: Moon &lt;b&gt;Cat&lt;/b&gt; &amp; co (MCAT)");
+    expect(text).toContain("New Pons launch: Moon &lt;b&gt;Cat&lt;/b&gt; &amp; co (MCAT)");
     expect(text).toContain(`<code>${addr(1)}</code>`);
     expect(text).toContain("Launched: 2026-12-15 10:05 UTC");
     expect(text).toContain("Creator's launch behavior: some unusual patterns");

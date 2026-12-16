@@ -62,23 +62,23 @@ export function formatReport(o: CheckOutcome): string {
   } else facts.push(`Wallet facts: ${unavailable(o.wallet)}`);
 
   if (f) {
-    if (f.status !== "found" || !f.funding) facts.push("First funder: no incoming HYPE transfer found");
+    if (f.status !== "found" || !f.funding) facts.push("First funder: no incoming ETH transfer found");
     else {
       const x = f.funding;
       const type = x.funderType === "contract" ? FUNDING.funderContract : FUNDING.funderEoa;
       const parent = x.parentChain ? ", came from the parent chain" : "";
-      facts.push(`First funder: ${shortenAddress(x.funder)} (${type.toLowerCase()}${parent}), ${formatAmount(x.amountHype, "HYPE")} on ${formatDateTime(x.time)}`);
+      facts.push(`First funder: ${shortenAddress(x.funder)} (${type.toLowerCase()}${parent}), ${formatAmount(x.amountNative, "ETH")} on ${formatDateTime(x.time)}`);
     }
   } else facts.push(`First funder: ${unavailable(o.funding)}`);
 
   const found = l ? l.coverage.launchTransactionsFound : b ? b.coverage.launchTransactionsFound : null;
-  if (found === null) facts.push(`Montra launches: ${unavailable(o.launches)}`);
-  else if (found === 0) facts.push("Montra launches: none found");
+  if (found === null) facts.push(`Pons launches: ${unavailable(o.launches)}`);
+  else if (found === 0) facts.push("Pons launches: none found");
   else {
     const checked = b
       ? `${formatCountOf(b.coverage.launchesSelected, "most recent launch", "most recent launches")} checked, ${formatCount(b.coverage.launchesMeasured)} measured`
       : `launch behavior ${unavailable(o.behavior)}`;
-    facts.push(`Montra launches: ${formatCount(found)} found in total; ${checked}`);
+    facts.push(`Pons launches: ${formatCount(found)} found in total; ${checked}`);
   }
   const ol = outcomeText(o);
   if (ol) facts.push(ol);

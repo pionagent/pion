@@ -84,7 +84,7 @@ export function formatShareOfSupply(pct: number | null | undefined, tokens: stri
   return formatPct(pct);
 }
 
-/** A token price as a plain decimal with 4 significant digits: 4.2271e-8 -> "0.00000004227 HYPE per token". */
+/** A token price as a plain decimal with 4 significant digits: 4.2271e-8 -> "0.00000004227 ETH per token". */
 export function formatPrice(price: number | null | undefined, symbol: string): string {
   if (price === null || price === undefined || !Number.isFinite(price) || price < 0) return "n/a";
   if (price === 0) return `0 ${symbol} per token`;

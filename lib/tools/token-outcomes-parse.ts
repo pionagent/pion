@@ -1,19 +1,23 @@
 import type { ParsedRow } from "@/lib/tools/early-buyers-parse";
 
-// Pure outcome math for one Montra launch, from the token's transfers. No network here.
+// Pure outcome math for one Pons launch, from the token's transfers. No network here.
 //
-// Why transfers are enough: a Montra pool starts with the whole supply on one side, in one liquidity range,
-// at the lowest possible price. Inside that range the pool price depends only on how many tokens have left
-// the pool: sqrtPrice = sqrtPrice0 - tokensOut * 2^96 / L (checked against swap events and against getSlot0
-// at historical blocks). So the pool's token balance, rebuilt from transfers, gives the exact price after
-// every transfer, including the true peak (not just samples).
+// Why transfers are enough: a Pons token starts with its whole supply in its own bonding curve, priced by a
+// constant product with virtual reserves: 1,000,000,000 tokens against 1.68 ETH. After `out` tokens left
+// the curve, the price is (V / (V - out))^2 times the launch price, where V is the virtual token reserve
+// (checked on 2026-12-16 against 12 of 12 first buys, fee and snipe tax excluded, and against the 4.2 ETH
+// graduation point). So the curve's token balance, rebuilt from transfers, gives the exact price after every
+// transfer, including the true peak (not just samples). The curve graduates when 5/7 of the supply is sold
+// (about 12.25x the launch price); then its remaining tokens are swept into the Uniswap v4 pool, which this
+// math does not follow: a graduated token is reported as such.
 //
 // State is built incrementally: transfers are applied in order and the state can be stored and continued
 // later from the next block, so an old launch costs about one call per refresh.
 
-export const Q96 = BigInt(2) ** BigInt(96);
-/** Liquidity of Montra's launch range, the same in every launch swap event checked (100 of 100). */
-export const MONTRA_LIQUIDITY = BigInt("205600513195795932137885");
+/** Pons' virtual token reserve: the curve prices as if it held this many tokens (raw, 18 decimals). */
+export const PONS_VIRTUAL_TOKENS = BigInt(10) ** BigInt(27);
+/** Tokens sold on the curve when it graduates: 5/7 of the supply. */
+export const PONS_GRADUATION_OUT = (PONS_VIRTUAL_TOKENS * BigInt(5)) / BigInt(7);
 
 /** Fixed sampling horizons after launch, in seconds. Samples, not the true peak. */
 export const HORIZONS = [
@@ -43,6 +47,8 @@ export type OutcomeState = {
   horizonsPeak: Partial<Record<HorizonId, { outRaw: string; at: string | null }>>;
   /** Outgoing totals per sender (lowercase address): to trading contracts (sold) or elsewhere (moved). */
   senders: Record<string, SenderTotals>;
+  /** Tokens the curve swept to the launchpad or the pool at graduation (not bought; raw). Absent in old states. */
+  sweptRaw?: string;
 };
 
 export function emptyState(launchBlock: number): OutcomeState {
@@ -57,6 +63,7 @@ export function emptyState(launchBlock: number): OutcomeState {
     horizonsOutRaw: {},
     horizonsPeak: {},
     senders: {},
+    sweptRaw: "0",
   };
 }
 
@@ -71,9 +78,20 @@ const big = (s: string) => BigInt(s);
 export function applyTransfers(
   prev: OutcomeState,
   rows: readonly ParsedRow[],
-  ctx: { launchedAt: string; poolManager: string; tradingContracts: readonly string[]; complete: boolean; nowIso: string },
+  ctx: {
+    launchedAt: string;
+    /** The token's bonding curve. */
+    poolManager: string;
+    tradingContracts: readonly string[];
+    /** Where the curve sweeps its remaining tokens at graduation (launchpad contracts, the v4 pool). */
+    sweepTargets?: readonly string[];
+    complete: boolean;
+    nowIso: string;
+  },
 ): OutcomeState {
   const pm = ctx.poolManager.toLowerCase();
+  const sweep = new Set((ctx.sweepTargets ?? []).map((a) => a.toLowerCase()));
+  let swept = big(prev.sweptRaw ?? "0");
   const trading = new Set(ctx.tradingContracts.map((a) => a.toLowerCase()));
   const launchTs = Date.parse(ctx.launchedAt);
   const fresh = rows.filter((r) => r.block > prev.cursorBlock);
@@ -107,6 +125,12 @@ export function applyTransfers(
     const to = r.to.toLowerCase();
     if (to === pm) balance += r.amountRaw;
     if (from === pm) balance -= r.amountRaw;
+    if (from === pm && sweep.has(to)) {
+      // Graduation sweep: these tokens left the curve without being bought.
+      deposited -= r.amountRaw;
+      swept += r.amountRaw;
+      continue;
+    }
     if (balance > deposited) deposited = balance;
     const out = deposited - balance;
     if (out > peakOut) {
@@ -135,24 +159,23 @@ export function applyTransfers(
     horizonsOutRaw: horizons,
     horizonsPeak: horizonPeaks,
     senders,
+    sweptRaw: swept.toString(),
   };
 }
 
 /**
- * Price after `outRaw` tokens left the pool, as a multiple of the launch price; null when the amount is
- * beyond the launch range (the formula no longer applies).
+ * Price after `outRaw` tokens left the curve, as a multiple of the launch price; null beyond the graduation
+ * point (the curve no longer prices the token).
  */
-export function priceMultiple(outRaw: bigint, sqrtPrice0: bigint, liquidity: bigint = MONTRA_LIQUIDITY): number | null {
-  const sq = sqrtPrice0 - (outRaw * Q96) / liquidity;
-  if (sq <= BigInt(0)) return null;
-  return (Number(sqrtPrice0) / Number(sq)) ** 2;
+export function priceMultiple(outRaw: bigint, virtualTokens: bigint = PONS_VIRTUAL_TOKENS): number | null {
+  if (outRaw < BigInt(0) || outRaw > (virtualTokens * BigInt(5)) / BigInt(7)) return null;
+  const left = virtualTokens - outRaw;
+  if (left <= BigInt(0)) return null;
+  return (Number(virtualTokens) / Number(left)) ** 2;
 }
 
-/** Same multiple from a pool's sqrtPriceX96 (getSlot0), for the cross-check. Token is currency1. */
-export function multipleFromSqrtPrice(sqrtPriceX96: bigint, sqrtPrice0: bigint): number | null {
-  if (sqrtPriceX96 <= BigInt(0)) return null;
-  return (Number(sqrtPrice0) / Number(sqrtPriceX96)) ** 2;
-}
+/** True once the curve swept its remaining tokens (the token graduated to its Uniswap v4 pool). */
+export const isGraduated = (state: OutcomeState): boolean => big(state.sweptRaw ?? "0") > BigInt(0);
 
 /** a / b in percent with 2 decimals (null when b is 0). */
 export const pctOf = (a: bigint, b: bigint): number | null => (b === BigInt(0) ? null : Number((a * BigInt(1_000_000)) / b) / 10_000);
@@ -160,7 +183,7 @@ export const pctOf = (a: bigint, b: bigint): number | null => (b === BigInt(0) ?
 const round = (n: number, d = 3) => Math.round(n * 10 ** d) / 10 ** d;
 
 export type SellSummary = {
-  /** Tokens sent to the pool, Uniswap routers or the launcher, as % of supply. */
+  /** Tokens sent to the curve, the pool, Uniswap routers or Pons contracts, as % of supply. */
   soldPctOfSupply: number | null;
   /** Tokens sent anywhere else (another wallet or an aggregator), as % of supply; not followed further. */
   movedPctOfSupply: number | null;
@@ -203,11 +226,11 @@ export type PriceSummary = {
   }[];
 };
 
-export function summarizePrice(state: OutcomeState, sqrtPrice0: bigint, launchedAt: string): PriceSummary {
+export function summarizePrice(state: OutcomeState, virtualTokens: bigint, launchedAt: string): PriceSummary {
   const peakOut = big(state.peakOutRaw);
   const nowOut = big(state.depositedRaw) - big(state.poolBalanceRaw);
-  const peak = priceMultiple(peakOut, sqrtPrice0);
-  const now = priceMultiple(nowOut, sqrtPrice0);
+  const peak = priceMultiple(peakOut, virtualTokens);
+  const now = priceMultiple(nowOut, virtualTokens);
   const vsPeak = (m: number | null) => (m !== null && peak ? round(((m - peak) / peak) * 100, 2) : null);
   return {
     peakMultiple: peak === null ? null : round(peak),
@@ -221,9 +244,9 @@ export function summarizePrice(state: OutcomeState, sqrtPrice0: bigint, launched
       if (raw === undefined) {
         return { id: h.id, label: h.label, status: "not reached yet" as const, multiple: null, vsPeakPct: null, peakSoFarMultiple: null, minutesToPeakSoFar: null };
       }
-      const m = priceMultiple(big(raw), sqrtPrice0);
+      const m = priceMultiple(big(raw), virtualTokens);
       const hp = state.horizonsPeak[h.id];
-      const pm = hp ? priceMultiple(big(hp.outRaw), sqrtPrice0) : null;
+      const pm = hp ? priceMultiple(big(hp.outRaw), virtualTokens) : null;
       return {
         id: h.id,
         label: h.label,
@@ -238,7 +261,7 @@ export function summarizePrice(state: OutcomeState, sqrtPrice0: bigint, launched
 }
 
 export type SupplySummary = {
-  /** Tokens out of the pool (bought by traders, including the creator's buys), at the peak and now. */
+  /** Tokens out of the curve (bought by traders, including the creator's buys), at the peak and now. */
   boughtAtPeakPctOfSupply: number | null;
   boughtNowPctOfSupply: number | null;
   /** Of the most that was ever out of the pool, the share still out now. */

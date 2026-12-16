@@ -5,7 +5,7 @@ import { visitorLimiter } from "@/lib/rate-limit";
 import { getTokenOutcomeForToken } from "@/lib/tools/token-outcomes";
 
 // GET /api/outcome/:token
-// What happened to a token after its Montra launch: true price peak and sampled horizons (rebuilt from the
+// What happened to a token after its Pons launch: true price peak and sampled horizons (rebuilt from the
 // token's transfers, checked against the pool's current price), supply bought and still held, and sells by
 // the creator and the early buyers. Read-only; facts only, no scoring. Old launches continue from the cache.
 

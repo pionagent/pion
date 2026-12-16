@@ -7,19 +7,22 @@ import { getCreatorBehavior, type CreatorBehaviorResult } from "@/lib/tools/crea
 import { transfers } from "@/lib/tools/launch-discovery";
 import { cachedTokenMeta, loadLaunchRecord, saveTokenMeta } from "@/lib/tools/launches";
 import { LAUNCHPADS, MULTICALL3 } from "@/lib/tools/launchpads";
+import { launchesFromExplorer } from "@/lib/tools/recent-launches";
 import { cuOf } from "@/lib/tools/token-budget";
 
 // The real dependencies of an alert run: the chain (same loaders and disk caches as the web app), Telegram's
 // sendMessage and the alert database. Used only by app/api/alerts/run/route.ts.
 
-const rpcUrl = process.env.ELYSIUM_RPC_URL?.trim() ?? "";
+const rpcUrl = process.env.ROBINHOOD_RPC_URL?.trim() ?? "";
 /** The assessment is asked again while it reports "call again to continue", within the run's time. */
 const ASSESS_TRIES = 3;
+/** Launches older than this are not looked up again by discovery. */
+const DISCOVERY_HOURS = 6;
 
 export const alertLog = (line: string) => console.log(`[alerts] ${redact(line)}`);
 
 /**
- * Counts the compute units of RPC requests (only requests to ELYSIUM_RPC_URL) while installed. The count may
+ * Counts the compute units of RPC requests (only requests to ROBINHOOD_RPC_URL) while installed. The count may
  * include other requests served by the same instance at the same time, which only makes it more careful.
  */
 function installCuCounter(): { cu: () => number; uninstall: () => void } {
@@ -81,7 +84,7 @@ async function sendTelegram(settings: AlertSettings, html: string): Promise<void
 export async function runLiveAlerts(): Promise<RunSummary | { status: "not-configured"; problems: string[] } | { status: "error"; reason: string }> {
   const read = readAlertSettings(process.env);
   if (!read.ok) return { status: "not-configured", problems: read.problems };
-  if (!isRpcConfigured) return { status: "not-configured", problems: ["ELYSIUM_RPC_URL"] };
+  if (!isRpcConfigured) return { status: "not-configured", problems: ["ROBINHOOD_RPC_URL"] };
   const settings = read.settings;
   const counter = installCuCounter();
   const ctx = { calls: 0 };
@@ -94,9 +97,14 @@ export async function runLiveAlerts(): Promise<RunSummary | { status: "not-confi
       log: alertLog,
       cuUsed: counter.cu,
       async discover() {
-        // One page (newest 1,000 transfers into the launcher, direct and contract-made launches): days of launches.
-        const res = await transfers(ctx, { toAddress: pad.launcher, category: ["external", "internal"], order: "desc" }, 1);
-        return launchTxsFromRows(res.rows);
+        // Preferred: the Pons factory's TokenLaunched events of the last 6 hours from the explorer (no CU).
+        const viaExplorer = await launchesFromExplorer(Date.now(), DISCOVERY_HOURS);
+        if (viaExplorer) return viaExplorer.launches.map((l) => ({ txHash: l.txHash, timeMs: l.launchedAtMs }));
+        // Fallback: the newest transfers into the factory and the router (the router also sees curve buys,
+        // which the launch step reports as not-launch).
+        const rows = [];
+        for (const launcher of pad.launchers) rows.push(...(await transfers(ctx, { toAddress: launcher, category: ["external"], order: "desc" }, 1)).rows);
+        return launchTxsFromRows(rows);
       },
       async launch(txHash) {
         const r = await loadLaunchRecord(ctx, txHash);

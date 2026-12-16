@@ -7,7 +7,7 @@ import { parseAddress } from "@/lib/tools/wallet-history";
 
 // Wallet or token, for the search box: one eth_getCode read (20 CU). No code, or an EIP-7702 delegation, is a
 // wallet; any other code is a contract that may be a token, which the token page then checks (its first
-// transfer must be a Montra launch, otherwise the page says so and links to the wallet report). A token that
+// transfer must be a Pons launch, otherwise the page says so and links to the wallet report). A token that
 // was checked before is known at no cost. When the lookup cannot run (no RPC, daily ceiling reached, RPC
 // error), the answer is "unknown" and the search box opens the wallet report, as before.
 

@@ -114,7 +114,7 @@ describe("holders and concentration", () => {
 
   it("labels the pool, launcher, routers, zero and burn addresses", () => {
     expect(LABELS[POOL.toLowerCase()]).toBe("Uniswap v4 pool (PoolManager)");
-    expect(LABELS[LAUNCHER.toLowerCase()]).toBe("Montra launcher");
+    expect(LABELS[LAUNCHER.toLowerCase()]).toBe("Pons router");
     expect(LABELS[ROUTER.toLowerCase()]).toBe("Uniswap router");
     expect(LABELS[ZERO]).toBe("Zero address (burned)");
     expect(LABELS[DEAD]).toBe("Burn address");
@@ -267,7 +267,7 @@ describe("pages, links and navigation", () => {
     const report = read("app/token/[address]/token-report.tsx");
     expect(report).toContain("<ReportTabs tabs={TABS} />");
     expect(report).toContain("load.status === 404");
-    expect(read("lib/tools/token-check.ts")).toContain('"This address is not a token launched on Montra."');
+    expect(read("lib/tools/token-check.ts")).toContain('"This address is not a token launched on Pons."');
   });
 
   it("Docs and FAQ describe the token report", () => {

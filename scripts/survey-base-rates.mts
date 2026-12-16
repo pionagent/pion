@@ -1,11 +1,11 @@
-// Base-rate survey: what is normal across ordinary Montra launches (Stage 9). Read-only; RPC only; no AI.
+// Base-rate survey: what is normal across ordinary Pons launches (Stage 9). Read-only; RPC only; no AI.
 //
 // Run from the project root:
 //   node --env-file=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
 //        --import ./scripts/register-alias.mjs scripts/survey-base-rates.mts [--estimate] [--sample=100]
 //
 // Steps (each saved under .cache/survey/, git-ignored, so a stopped run resumes without repeating work):
-//   1. population.json  every Montra launch transaction: direct calls to the launcher (paged transfer index)
+//   1. population.json  every Pons launch transaction: direct calls to the launcher (paged transfer index)
 //                       plus launches made through a contract (the Stage 8 launcher index).
 //   2. sample.json      about 100 launches older than 24 hours, one per equal-count slice of history
 //                       (seeded random pick inside each slice), so old and new launches are both covered.
@@ -27,8 +27,9 @@ import { getEarlyBuyers, type EarlyBuyersResult } from "@/lib/tools/early-buyers
 import { launcherInternalCalls } from "@/lib/tools/launch-discovery";
 import { type LaunchRecord } from "@/lib/tools/launch-parse";
 import { loadLaunchRecord } from "@/lib/tools/launches";
-import { LAUNCHPADS, TOPICS, UNISWAP_V4 } from "@/lib/tools/launchpads";
+import { LAUNCHPADS } from "@/lib/tools/launchpads";
 import { cacheDir } from "@/lib/tools/json-store";
+import { PONS_GRADUATION_OUT, PONS_VIRTUAL_TOKENS, priceMultiple } from "@/lib/tools/token-outcomes-parse";
 
 const OUT = path.join(cacheDir(), "survey");
 const CALL_CAP = 5800; // hard cap for the whole survey, across resumed runs (the task allows 6,000)
@@ -203,24 +204,23 @@ type Row = {
   otherBuyers: number;
   counts: EarlyBuyersResult["counts"];
   shares: EarlyBuyersResult["sharesOfSupplyPct"];
-  poolId: string;
-  tokenIsCurrency0: boolean;
-  initialSqrtPriceX96: string;
+  /** The token's Pons bonding curve. */
+  curve: string;
   priceChangePct: number | null; // unused (kept for files written by the first run); see price below
   rpcCalls: number;
   price?: PricePath;
 };
 
 /**
- * Price path from the pool's token balance. Montra pools start with the whole supply on one side, so the
+ * Price path from the pool's token balance. Pons pools start with the whole supply on one side, so the
  * launch price is the lowest possible price and the pool's stored price is unreliable once it leaves the
  * liquidity range. Inside the range, sqrtPrice = sqrtPrice0 - tokensOut * 2^96 / L exactly (checked against
- * swap events), and the token's price in HYPE is proportional to 1 / sqrtPrice^2.
+ * swap events), and the token's price in ETH is proportional to 1 / sqrtPrice^2.
  */
 type PricePath = {
   status: "computed" | "too-many-transfers" | "unsupported";
   transfersRead: number;
-  liquiditySource: "launch-swap-event" | "montra-default";
+  liquiditySource: "launch-swap-event" | "montra-default" | "pons-curve";
   liquidity: string;
   launchToPeakPct: number | null;
   peakToNowPct: number | null;
@@ -258,9 +258,7 @@ async function surveyLaunch(slice: number, candidates: PopRow[]): Promise<Row | 
       otherBuyers: eb.counts.otherBuyers,
       counts: eb.counts,
       shares: eb.sharesOfSupplyPct,
-      poolId: r.poolId,
-      tokenIsCurrency0: r.tokenIsCurrency0,
-      initialSqrtPriceX96: r.initialSqrtPriceX96,
+      curve: r.curve,
       priceChangePct: null,
       rpcCalls: state.calls - before + ctx.calls,
     };
@@ -268,20 +266,13 @@ async function surveyLaunch(slice: number, candidates: PopRow[]): Promise<Row | 
   return { slice, skipped: `no launch among ${candidates.length} candidates (${reasons.join("; ")})` };
 }
 
-const MONTRA_L = BigInt("205600513195795932137885"); // seen in every launch swap event checked
-const Q96 = BigInt(2) ** BigInt(96);
 const PRICE_PAGES = 5;
 
 async function pricePath(r: Row): Promise<PricePath> {
-  // Liquidity of the launch range, from the launch transaction's swap event when there is one.
-  const rc = await getPublicClient().getTransactionReceipt({ hash: r.txHash as `0x${string}` });
-  const swap = rc.logs.find((l) => l.address.toLowerCase() === UNISWAP_V4.poolManager.toLowerCase() && l.topics[0] === TOPICS.swap && l.topics[1] === r.poolId);
-  const L = swap ? BigInt(`0x${swap.data.slice(2 + 64 * 3, 2 + 64 * 4)}`) : MONTRA_L;
-  const base = { liquiditySource: swap ? ("launch-swap-event" as const) : ("montra-default" as const), liquidity: L.toString() };
-  if (r.tokenIsCurrency0) return { status: "unsupported", transfersRead: 0, ...base, launchToPeakPct: null, peakToNowPct: null, launchToNowPct: null, stillHeldOfPeakPct: null };
-
-  // The PoolManager's balance of the token over time, from every transfer of the token.
-  const pm = UNISWAP_V4.poolManager.toLowerCase();
+  // Pons: constant-product bonding curve with a virtual reserve of 1e27 tokens, so the price follows from the
+  // tokens out of the curve alone (lib/tools/token-outcomes-parse.ts, priceMultiple).
+  const base = { liquiditySource: "pons-curve" as const, liquidity: PONS_VIRTUAL_TOKENS.toString() };
+  const curve = r.curve.toLowerCase();
   let balance = BigInt(0);
   let maxIn = BigInt(0);
   let minAfterDeposit: bigint | null = null;
@@ -294,9 +285,9 @@ async function pricePath(r: Row): Promise<PricePath> {
     })) as unknown as { transfers: { from: string; to: string | null; rawContract?: { value: string | null } }[]; pageKey?: string };
     for (const t of res.transfers) {
       const v = BigInt(t.rawContract?.value ?? "0x0");
-      if (t.to?.toLowerCase() === pm) balance += v;
-      if (t.from.toLowerCase() === pm) balance -= v;
-      if (balance > maxIn) maxIn = balance; // the supply deposited at launch
+      if (t.to?.toLowerCase() === curve) balance += v;
+      if (t.from.toLowerCase() === curve) balance -= v;
+      if (balance > maxIn) maxIn = balance; // the supply minted to the curve at launch
       if (maxIn > BigInt(0) && (minAfterDeposit === null || balance < minAfterDeposit)) minAfterDeposit = balance;
     }
     read += res.transfers.length;
@@ -306,22 +297,18 @@ async function pricePath(r: Row): Promise<PricePath> {
   if (pageKey || minAfterDeposit === null) {
     return { status: "too-many-transfers", transfersRead: read, ...base, launchToPeakPct: null, peakToNowPct: null, launchToNowPct: null, stillHeldOfPeakPct: null };
   }
-  const s0 = BigInt(r.initialSqrtPriceX96);
-  const sqrtAt = (outRaw: bigint) => Number(s0 - (outRaw * Q96) / L);
   const outPeak = maxIn - minAfterDeposit;
   const outNow = maxIn - balance;
-  const p = (sq: number) => 1 / (sq * sq); // token price in HYPE, up to a constant
   const pct = (a: number, b: number) => Math.round(((b - a) / a) * 10_000) / 100;
-  const pLaunch = p(Number(s0));
-  const pPeak = p(sqrtAt(outPeak));
-  const pNow = p(sqrtAt(outNow));
+  const pPeak = priceMultiple(outPeak) ?? priceMultiple(PONS_GRADUATION_OUT)!;
+  const pNow = priceMultiple(outNow) ?? priceMultiple(PONS_GRADUATION_OUT)!;
   return {
     status: "computed",
     transfersRead: read,
     ...base,
-    launchToPeakPct: pct(pLaunch, pPeak),
+    launchToPeakPct: pct(1, pPeak),
     peakToNowPct: pct(pPeak, pNow),
-    launchToNowPct: pct(pLaunch, pNow),
+    launchToNowPct: pct(1, pNow),
     stillHeldOfPeakPct: outPeak > BigInt(0) ? Number((outNow * BigInt(10_000)) / outPeak) / 100 : null,
   };
 }

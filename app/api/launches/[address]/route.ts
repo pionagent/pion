@@ -6,7 +6,7 @@ import { cachedEarlyBuyerSummary } from "@/lib/tools/early-buyers";
 import { findLaunchesByCreator } from "@/lib/tools/launches";
 
 // GET /api/launches/:address
-// Token launches created by a wallet on Elysium launchpads (Montra for now), with basic outcome data.
+// Token launches created by a wallet on Robinhood Chain launchpads (Pons for now), with basic outcome data.
 // Each launch carries a short early-buyer summary from the disk cache only (no extra RPC calls); launches not
 // computed yet link to /api/early-buyers/:token, which costs about 20-50 calls the first time.
 // Read-only; no scoring yet.

@@ -6,7 +6,7 @@ import { TokenChecksPausedError } from "@/lib/tools/token-budget";
 import { getTokenCheck, TokenCheckError } from "@/lib/tools/token-check";
 
 // GET /api/token/:address
-// Basic facts, transfer activity and holders of a token launched on Montra, rebuilt from its transfers and
+// Basic facts, transfer activity and holders of a token launched on Pons, rebuilt from its transfers and
 // cross-checked against the token contract. Read-only; facts only: no price, no assessment. A token with many
 // transfers is read in steps: the answer is then "partial" and the next request continues.
 

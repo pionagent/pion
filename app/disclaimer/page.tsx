@@ -36,7 +36,7 @@ export default function DisclaimerPage() {
       </PageSection>
 
       <PageSection title="Independence">
-        <p>Pion is independent. It is not affiliated with, endorsed by or sponsored by the networks or launchpads it reads from, such as Elysium or Montra.</p>
+        <p>Pion is independent. It is not affiliated with, endorsed by or sponsored by the networks or launchpads it reads from, such as Robinhood Chain or Pons.</p>
       </PageSection>
     </StaticPage>
   );

@@ -1,5 +1,5 @@
 import path from "node:path";
-import { ELYSIUM_CHAIN_ID } from "@/lib/chain";
+import { CHAIN_ID } from "@/lib/chain";
 import { cacheDir, JsonChainStore } from "@/lib/tools/json-store";
 
 // Daily compute-unit ceiling for token checks (the token page and the wallet-or-token lookup of the search box),
@@ -67,7 +67,7 @@ export function tokenBudget(): CuBudget {
   shared ??= createCuBudget({
     store: new JsonChainStore<number>({
       filePath: path.join(cacheDir(), "token-check-usage.json"),
-      chainId: ELYSIUM_CHAIN_ID,
+      chainId: CHAIN_ID,
       label: "Token check usage",
       isKey: (k) => /^\d{4}-\d{2}-\d{2}$/.test(k),
       isValue: (v): v is number => typeof v === "number" && Number.isFinite(v) && v >= 0,

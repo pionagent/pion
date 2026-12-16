@@ -54,7 +54,7 @@ function insufficientHistoryReason(h: ScoringInput, cfg: ScoringConfig): string 
 function unmeasuredSignals(factors: Factor[]): string[] {
   const names: Record<string, string> = {
     "contract-deployments": "contract deployments",
-    "native-balance": "HYPE balance",
+    "native-balance": "ETH balance",
     "address-type": "address type",
   };
   const out: string[] = [];
@@ -181,7 +181,7 @@ export function scoreWallet(
   }
   // An unknown balance already caps confidence at "medium" above; other unmeasured signals lower it to "low".
   const unmeasured = unmeasuredSignals(factors);
-  const lowering = unmeasured.filter((s) => s !== "HYPE balance");
+  const lowering = unmeasured.filter((s) => s !== "ETH balance");
   if (lowering.length > 0) {
     confidence = atMost(confidence, "low");
     limitations.push(

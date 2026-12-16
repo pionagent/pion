@@ -166,7 +166,7 @@ export type BuyerDraft = {
 export type WalletFunders = { first: FundingTransfer; firstLarger: FundingTransfer | null } | null | "not-checked";
 export type FanOut = { distinctRecipients: number; isLowerBound: boolean; high: boolean };
 
-/** Funder addresses of a wallet (first, and first of at least 0.001 HYPE), minus a parent-chain self-deposit. */
+/** Funder addresses of a wallet (first, and first of at least 0.001 ETH), minus a parent-chain self-deposit. */
 export function funderAddresses(wallet: Address, f: WalletFunders): Address[] {
   if (!f || f === "not-checked") return [];
   const out = new Set<Address>();
@@ -211,7 +211,7 @@ export type BuyerLinks = {
   fundedByCreator: boolean;
   sharesFunderWithCreator: boolean;
   sharesFunderWithOtherBuyers: boolean;
-  /** First funded by another early buyer (direct HYPE transfer, not a shared funder). */
+  /** First funded by another early buyer (direct ETH transfer, not a shared funder). */
   fundedByOtherEarlyBuyer: Address | null;
   /** First-funded at least one other early buyer. */
   fundedOtherEarlyBuyers: number;
@@ -262,7 +262,7 @@ export function analyzeLinks(input: {
   supplyRaw: bigint;
   buyers: readonly BuyerDraft[];
   funders: ReadonlyMap<Address, WalletFunders>;
-  /** The creator's outgoing HYPE (recipient lowercase -> first block), or null when not checked. */
+  /** The creator's outgoing ETH (recipient lowercase -> first block), or null when not checked. */
   creatorRecipients: ReadonlyMap<string, number> | null;
   fanOut: ReadonlyMap<Address, FanOut | "not-checked">;
 }): LinkAnalysis {
@@ -363,14 +363,14 @@ export function analyzeLinks(input: {
   }
   o.push(`${counts.boughtInLaunchBlock} of ${n} other early buyers bought in the launch block and ${counts.boughtInNextBlock} in the next block (${sharesOfSupplyPct.launchOrNextBlockBuyers ?? 0}% of supply).`);
   if (creatorRecipients !== null || counts.fundingNotChecked < buyers.length) {
-    o.push(counts.fundedByCreator ? `${counts.fundedByCreator} of ${n} other early buyers received HYPE from the creator before buying.` : "No early buyer was found to have received HYPE from the creator before buying.");
+    o.push(counts.fundedByCreator ? `${counts.fundedByCreator} of ${n} other early buyers received ETH from the creator before buying.` : "No early buyer was found to have received ETH from the creator before buying.");
   }
   for (const s of sharedFunders) {
     const who = s.sharedWithCreator ? `${plural(s.wallets.length, "early buyer", "early buyers")} and the creator` : `${s.wallets.length} early buyers`;
     const fan = s.fanOut ? `${s.fanOut.isLowerBound ? "at least " : ""}${s.fanOut.distinctRecipients} addresses` : null;
     const self = s.funderIsEarlyBuyer ? " The funder is itself an early buyer." : "";
-    if (s.classification === "link") o.push(`${who} were first funded by the same address ${short(s.funder)}, which sent HYPE to ${fan}.${self}`);
-    else if (s.classification === NOT_A_LINK) o.push(`${who} were first funded by ${short(s.funder)}, which sent HYPE to ${fan}: ${NOT_A_LINK}.`);
+    if (s.classification === "link") o.push(`${who} were first funded by the same address ${short(s.funder)}, which sent ETH to ${fan}.${self}`);
+    else if (s.classification === NOT_A_LINK) o.push(`${who} were first funded by ${short(s.funder)}, which sent ETH to ${fan}: ${NOT_A_LINK}.`);
     else o.push(`${who} were first funded by ${short(s.funder)}; its fan-out was not checked, so it is not counted.`);
   }
   const byFunder = new Map<Address, Address[]>();

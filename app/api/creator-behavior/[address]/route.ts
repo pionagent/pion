@@ -7,7 +7,7 @@ import { visitorLimiter } from "@/lib/rate-limit";
 import { CreatorBehaviorError, getCreatorBehavior } from "@/lib/tools/creator-behavior";
 
 // GET /api/creator-behavior/:address[?n=10]
-// Launch behavior of a creator wallet: which patterns that are unusual among ordinary Montra launches appear in
+// Launch behavior of a creator wallet: which patterns that are unusual among ordinary Pons launches appear in
 // its most recent n launches, with the numbers, thresholds and base rates behind each one. Separate from the
 // wallet score. Read-only; no AI. Cold launches are computed within a call budget; a partial result says so.
 

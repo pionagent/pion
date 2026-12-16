@@ -3,9 +3,9 @@
 
 export const SITE = {
   name: "Pion",
-  tagline: "Wallet reputation for Elysium token launches",
+  tagline: "Wallet reputation for Robinhood Chain token launches",
   description:
-    "Check an Elysium wallet: its age and activity, where its first HYPE came from, the tokens it launched on Montra and how they compare with ordinary launches.",
+    "Check a Robinhood Chain wallet: its age and activity, where its first ETH came from, the tokens it launched on Pons and how they compare with ordinary launches.",
 };
 
 export const NEUTRAL_NOTE = "Unusual means rare compared with ordinary launches. It is not a judgment of intent and not financial advice.";
@@ -20,9 +20,9 @@ export const HOME = {
   invalidFromUrl: "That is not a valid wallet address, so there is no report for it. An address is 0x followed by 40 hexadecimal characters.",
   examplesTitle: "Examples",
   examples: [
-    { kind: "wallet", address: "0xab2f7579a94275e6d6904c6db83aecc1fa4e4557", note: "a wallet with many small launches" },
-    { kind: "wallet", address: "0x63abdbeaa0601300d04879f9df3c741f587d72ae", note: "a launch made through an EIP-7702 wallet" },
-    { kind: "token", address: "0xac5c54ee8a213f5ca167a095e350d1424238e122", note: "a token launched on Montra" },
+    { kind: "wallet", address: "0x65467c70eb9456bb266b623839d029df89f0e7d7", note: "a wallet with many launches on Pons" },
+    { kind: "wallet", address: "0xe2b03c5e7fa25927f92e27a9331e7daf5b72c029", note: "another wallet with several launches" },
+    { kind: "token", address: "0x5a26a63f9b33d67dd1d0cf5d947a86222eb3ab3c", note: "a Pons token that graduated to its Uniswap pool" },
   ] as const,
   methodLink: "How Pion works",
 };
@@ -57,21 +57,21 @@ export const TOKEN = {
   checkAgrees: (n: number, block: number) => `Cross-check: ${n} balances and the total supply read from the token contract at block ${block.toLocaleString("en-US")} match the balances rebuilt from transfers.`,
   checkDiffers: (block: number) => `Cross-check: the balances read from the token contract at block ${block.toLocaleString("en-US")} do not match the rebuilt balances, so the figures are marked partial.`,
   checkNotDone: "Cross-check: the token contract could not be read, so the balances are not confirmed.",
-  labelsNote: "Labelled addresses (pool, launcher, routers, zero and burn addresses) are listed but not counted as holders.",
+  labelsNote: "Labelled addresses (pools, launcher, routers, zero and burn addresses) are listed but not counted as holders.",
   coverage: (n: number, block: number) => `${n.toLocaleString("en-US")} transfers applied, up to block ${block.toLocaleString("en-US")}.`,
   fromCache: "Earlier transfers came from the cache; only new ones were read.",
   sourceCode: {
     label: "Source code",
-    published: "Published on the Elysium explorer",
-    notPublished: "Not published on the Elysium explorer",
-    notPublishedNote: "Most tokens launched on Montra do not publish their source code.",
-    unknown: "Could not be read from the Elysium explorer right now",
+    published: "Published on the Robinhood Chain explorer",
+    notPublished: "Not published on the Robinhood Chain explorer",
+    notPublishedNote: "Many launchpad tokens do not publish their source code; on its own this is a plain fact.",
+    unknown: "Could not be read from the Robinhood Chain explorer right now",
     montraBase: (published: boolean | null) =>
-      `This token is a copy (EIP-1167 clone) of the base contract shared by Montra tokens; the code that runs is that contract's${
+      `This token is a copy (EIP-1167 clone) of the base contract shared by Pons tokens; the code that runs is that contract's${
         published === null ? "." : published ? ", and its source code is published." : ", and its source code is not published either."
       }`,
     otherBase: (published: boolean | null) =>
-      `This token is a copy (EIP-1167 clone) of another contract, which is not the base contract shared by Montra tokens; the code that runs is that contract's${
+      `This token is a copy (EIP-1167 clone) of another contract; the code that runs is that contract's${
         published === null ? "." : published ? ", and its source code is published." : ", and its source code is not published."
       }`,
     openBase: "Open base contract",
@@ -130,30 +130,30 @@ export const LOGIN = {
 /** The hero on the token pages: same layout and search box, token wording. */
 export const TOKEN_HERO = {
   label: "Token report",
-  titleLead: "Check a Montra token:",
+  titleLead: "Check a Pons token:",
   titleAccent: "its holders and activity.",
-  body: "Basic facts, the largest holders and the transfer activity of a token launched on Montra, rebuilt from its transfers. No price, and not an assessment.",
+  body: "Basic facts, the largest holders and the transfer activity of a token launched on Pons, rebuilt from its transfers. No price, and not an assessment.",
 };
 
 export const HERO = {
   label: "Wallet report",
-  titleLead: "Check an Elysium wallet:",
+  titleLead: "Check a Robinhood Chain wallet:",
   titleAccent: "its age and activity.",
-  body: "Where its first HYPE came from, the tokens it launched on Montra and how they compare with ordinary launches.",
+  body: "Where its first ETH came from, the tokens it launched on Pons and how they compare with ordinary launches.",
 };
 
 export const LAYOUT = {
   nav: { check: "Check a wallet", method: "Method", label: "Main" },
   menu: { open: "Open menu", close: "Close menu" },
   footer: {
-    tagline: "Read-only wallet reports for token launches on Elysium.",
+    tagline: "Read-only wallet reports for token launches on Robinhood Chain.",
     socialLabel: "Pion elsewhere",
     note: "Pion is an independent, read-only tool. It never signs or sends transactions. Not financial advice.",
     rights: "Pion. All rights reserved.",
   },
   /** Shown on the button: the theme it switches to. */
   theme: { toDay: "Day mode", toNight: "Night mode", toDayLabel: "Switch to day mode", toNightLabel: "Switch to night mode" },
-  infoBar: "A comprehensive view of this wallet on Elysium, powered by on-chain data from Montra.",
+  infoBar: "A comprehensive view of this wallet on Robinhood Chain, powered by on-chain data from Pons.",
   tabsLabel: "Report sections",
   /** Short tab label for the "Limitations and missing signals" section (the heading keeps the full text). */
   tabLimits: "Limitations",
@@ -181,7 +181,7 @@ export const FACTS = {
   activeDays: "Active days",
   calendarNote:
     "Active days are counted in whole UTC calendar days, from the day of the first sent transaction through today, so that count can be one more than the age.",
-  balance: "HYPE balance",
+  balance: "ETH balance",
   addressType: "Address type",
   contract: "Contract",
   wallet: "Wallet (no contract code)",
@@ -207,23 +207,23 @@ export const FUNDING = {
   funderEoa: "Wallet",
   funderContract: "Contract",
   delegated: "EIP-7702 delegated wallet",
-  fanOut: "Funder sent HYPE to",
+  fanOut: "Funder sent ETH to",
   fanOutWindow: "counted in its first",
   fanOutAll: "all of its outgoing transfers were counted",
   highVolume:
-    "This funder sent HYPE to many addresses (high-volume funder, such as an exchange, bridge or router). Sharing it with other wallets is not a link.",
-  notHighVolume: "This funder sent HYPE to few addresses.",
-  firstLarger: "First transfer of at least 0.001 HYPE",
-  oneHopBack: "The funder's own first HYPE came from",
+    "This funder sent ETH to many addresses (high-volume funder, such as an exchange, bridge or router). Sharing it with other wallets is not a link.",
+  notHighVolume: "This funder sent ETH to few addresses.",
+  firstLarger: "First transfer of at least 0.001 ETH",
+  oneHopBack: "The funder's own first ETH came from",
   parentChain: "Came from the parent chain",
-  noIncoming: "No incoming HYPE transfer was found for this wallet.",
+  noIncoming: "No incoming ETH transfer was found for this wallet.",
 };
 
 /** Name tags next to addresses (lib/tools/address-names.ts). */
 export const NAME_TAG = {
-  pion: "Name from Pion's list of known Elysium contracts",
-  explorer: "Contract name published with its source code on the Elysium explorer (chosen by whoever published it)",
-  note: "Names come from Pion's own list of known contracts or from contract names published on the Elysium explorer. An address without a name is ordinary.",
+  pion: "Name from Pion's list of known Robinhood Chain contracts",
+  explorer: "Contract name published with its source code on the Robinhood Chain explorer (chosen by whoever published it)",
+  note: "Names come from Pion's own list of known contracts or from contract names published on the Robinhood Chain explorer. An address without a name is ordinary.",
 };
 
 export const LAUNCHES = {
@@ -240,10 +240,10 @@ export const LAUNCHES = {
   launchedAt: "Launched",
   path: "How it was found",
   creatorFirstBuy: "Creator first buy",
-  priceChange: "Price change since launch",
-  priceNow: "Price now",
-  priceNote:
-    "On Montra the launch price is the lowest possible price, so the price change since launch is 0 or positive by construction and is not shown. Price now is the pool's current price in HYPE, not USD.",
+  curve: "Bonding curve",
+  graduated: "graduated to its Uniswap pool",
+  curveNote:
+    "Bonding curve shows how much ETH the token's Pons bonding curve has raised toward graduation, when the token moves to its own Uniswap pool. It is not a price and not an assessment.",
   details: "Details",
   holders: "Holders",
   holderCount: "Holders",
@@ -312,8 +312,10 @@ export const OUTCOME = {
   now: "Price now",
   samples: "Price at fixed times",
   samplesNote:
-    "Fixed times are samples, not the peak: on Montra most peaks happen within minutes and last only seconds. Prices are multiples of the launch price, in HYPE.",
-  floorNote: "The launch price is the lowest possible price, so the price can fall back to it but not below it.",
+    "Fixed times are samples, not the peak: peaks often happen within minutes and last only seconds. Prices are multiples of the launch price on the bonding curve, in ETH.",
+  floorNote: "On the bonding curve the launch price is the lowest possible price, so the price can fall back to it but not below it.",
+  graduatedNote:
+    "This token has graduated: it now trades in its Uniswap pool, which Pion does not follow yet. Price now is the price at graduation; the highest price and the samples cover its time on the bonding curve.",
   bought: "Supply bought by traders",
   creatorSold: "Creator sold",
   earlyBuyersSold: "Early buyers sold",

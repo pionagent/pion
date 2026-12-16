@@ -29,7 +29,7 @@ function makeHistory(overrides: Partial<ScoringInput> = {}): ScoringInput {
     transactionCountInWindow: 10,
     nonce: 50,
     isContract: false,
-    hypeBalance: "0.5",
+    nativeBalance: "0.5",
     contractsCreatedCount: 0,
     activeDays: 8,
     activeDaysMin: 8,
@@ -189,17 +189,17 @@ describe("deploymentsRule", () => {
 
 describe("balanceRule", () => {
   it("treats a near-zero balance as informational: 0 points, never negative", () => {
-    const { factor } = balanceRule(makeHistory({ hypeBalance: "0.00000216228" }));
+    const { factor } = balanceRule(makeHistory({ nativeBalance: "0.00000216228" }));
     expect(factor.points).toBe(0);
     expect(factor.reason).toMatch(/Informational/);
   });
 
   it("caps a large balance at max points", () => {
-    expect(balanceRule(makeHistory({ hypeBalance: "1000000" })).factor.points).toBe(SCORING_CONFIG.balance.maxPoints);
+    expect(balanceRule(makeHistory({ nativeBalance: "1000000" })).factor.points).toBe(SCORING_CONFIG.balance.maxPoints);
   });
 
   it("is unknown (0 points) when the balance is unavailable", () => {
-    const { factor } = balanceRule(makeHistory({ hypeBalance: null }));
+    const { factor } = balanceRule(makeHistory({ nativeBalance: null }));
     expect(factor.points).toBe(0);
     expect(factor.confidence).toBe("unknown");
   });
@@ -242,7 +242,7 @@ describe("scoreWallet", () => {
         nonce: 1,
         transactionCountInWindow: 1,
         activeDays: 1,
-        hypeBalance: "0",
+        nativeBalance: "0",
       }),
       SCORING_CONFIG,
       NOW,
@@ -269,7 +269,7 @@ describe("scoreWallet", () => {
         activeDaysMin: 1,
         activeDaysMax: 1,
         daysSinceFirstSent: 1,
-        hypeBalance: "0.00000368823",
+        nativeBalance: "0.00000368823",
         contractsCreatedCount: 1,
       }),
       SCORING_CONFIG,
@@ -295,14 +295,14 @@ describe("scoreWallet", () => {
   });
 
   it("just past the thresholds the normal band applies", () => {
-    const r = scoreWallet(makeHistory({ ageDays: 1.01, transactionCount: 2, nonce: 2, activeDays: 1, hypeBalance: "0" }), SCORING_CONFIG, NOW);
+    const r = scoreWallet(makeHistory({ ageDays: 1.01, transactionCount: 2, nonce: 2, activeDays: 1, nativeBalance: "0" }), SCORING_CONFIG, NOW);
     expect(r.band).toBe("weak signals");
     expect(r.bandReason).toBeNull();
   });
 
   it("puts a very old, active, funded wallet in established", () => {
     const r = scoreWallet(
-      makeHistory({ ageDays: 400, transactionCount: 2000, activeDays: 150, hypeBalance: "25", transactionCountInWindow: 20 }),
+      makeHistory({ ageDays: 400, transactionCount: 2000, activeDays: 150, nativeBalance: "25", transactionCountInWindow: 20 }),
       SCORING_CONFIG,
       NOW,
     );
@@ -319,7 +319,7 @@ describe("scoreWallet", () => {
   it("likely automated: lowers activity confidence and caps the total at the top of caution", () => {
     // Old, busy, funded wallet that would otherwise be "established".
     const r = scoreWallet(
-      makeHistory({ ageDays: 400, activeDays: 150, transactionCount: 400_000, transactionCountInWindow: 4000, hypeBalance: "25" }),
+      makeHistory({ ageDays: 400, activeDays: 150, transactionCount: 400_000, transactionCountInWindow: 4000, nativeBalance: "25" }),
       SCORING_CONFIG,
       NOW,
     );
@@ -347,7 +347,7 @@ describe("scoreWallet", () => {
   it("every point is traceable: total equals the sum of factor points, with and without the cap", () => {
     for (const h of [
       makeHistory(),
-      makeHistory({ ageDays: 400, activeDays: 150, transactionCount: 400_000, transactionCountInWindow: 4000, hypeBalance: "25" }),
+      makeHistory({ ageDays: 400, activeDays: 150, transactionCount: 400_000, transactionCountInWindow: 4000, nativeBalance: "25" }),
     ]) {
       const r = scoreWallet(h, SCORING_CONFIG, NOW);
       const sum = r.factors.reduce((a, f) => a + f.points, 0);
@@ -361,7 +361,7 @@ describe("scoreWallet", () => {
   });
 
   it("lowers confidence when the balance is unknown", () => {
-    expect(scoreWallet(makeHistory({ hypeBalance: null }), SCORING_CONFIG, NOW).confidence).toBe("medium");
+    expect(scoreWallet(makeHistory({ nativeBalance: null }), SCORING_CONFIG, NOW).confidence).toBe("medium");
   });
 
   it("is deterministic", () => {

@@ -29,10 +29,10 @@ describe("launch numbers", () => {
     expect(formatShareOfSupply(null, "1")).toBe("n/a");
   });
   it("formats prices as plain decimals", () => {
-    expect(formatPrice(4.2271630426395516e-8, "HYPE")).toBe("0.00000004227 HYPE per token");
-    expect(formatPrice(1234.5, "HYPE")).toBe("1,235 HYPE per token");
-    expect(formatPrice(0, "HYPE")).toBe("0 HYPE per token");
-    expect(formatPrice(null, "HYPE")).toBe("n/a");
+    expect(formatPrice(4.2271630426395516e-8, "ETH")).toBe("0.00000004227 ETH per token");
+    expect(formatPrice(1234.5, "ETH")).toBe("1,235 ETH per token");
+    expect(formatPrice(0, "ETH")).toBe("0 ETH per token");
+    expect(formatPrice(null, "ETH")).toBe("n/a");
   });
   it("formats window lengths like the score texts", () => {
     expect(formatWindowDays("2026-12-06T00:00:00Z", "2026-12-10T19:12:00Z")).toBe("4.8 days");
@@ -91,7 +91,7 @@ describe("shortenAddress", () => {
 
   it("leaves short or non-hex values alone", () => {
     expect(shortenAddress("0x1234")).toBe("0x1234");
-    expect(shortenAddress("Montra")).toBe("Montra");
+    expect(shortenAddress("Pons")).toBe("Pons");
   });
 });
 
@@ -148,11 +148,11 @@ describe("dates", () => {
 
 describe("numbers", () => {
   it("formats amounts from decimal strings", () => {
-    expect(formatAmount("0.014969290294836671", "HYPE")).toBe("0.01497 HYPE");
+    expect(formatAmount("0.014969290294836671", "ETH")).toBe("0.01497 ETH");
     expect(formatAmount("0.102671992024543996")).toBe("0.1027");
     expect(formatAmount("1234.5678")).toBe("1,234.57");
     expect(formatAmount("0")).toBe("0");
-    expect(formatAmount("0.0000000001", "HYPE")).toBe("<0.000001 HYPE");
+    expect(formatAmount("0.0000000001", "ETH")).toBe("<0.000001 ETH");
     expect(formatAmount(null)).toBe("n/a");
     expect(formatAmount("abc")).toBe("n/a");
   });

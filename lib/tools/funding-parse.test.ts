@@ -1,7 +1,7 @@
 import { getAddress } from "viem";
 import { describe, expect, it } from "vitest";
 import {
-  fmtHype,
+  fmtNative,
   funderTypeFromCode,
   groupBySharedFunder,
   parentChainOrigin,
@@ -29,7 +29,7 @@ function row(o: Partial<RawTransfer> & { wei: bigint; block: number; from?: stri
 }
 
 describe("parseTransfer", () => {
-  it("parses a native HYPE row with an exact wei amount", () => {
+  it("parses a native ETH row with an exact wei amount", () => {
     const t = parseTransfer(row({ wei: BigInt("14969290294836670"), block: 3894642 }));
     expect(t).toEqual({
       from: A,
@@ -60,7 +60,7 @@ describe("pickFunding", () => {
     expect(r.first?.kind).toBe("internal");
     expect(r.firstLarger).toBeNull(); // first is not small
   });
-  it("adds the first transfer of at least 0.001 HYPE when the first is smaller", () => {
+  it("adds the first transfer of at least 0.001 ETH when the first is smaller", () => {
     const r = pickFunding([row({ wei: BigInt(6986), block: 876 }), row({ wei: BigInt(10) ** BigInt(16), block: 941, from: B })], W);
     expect(r.first?.amountWei).toBe("6986");
     expect(r.firstLarger?.from).toBe(B);
@@ -71,7 +71,7 @@ describe("pickFunding", () => {
 });
 
 describe("parent-chain origin (Arbitrum address alias)", () => {
-  it("undoes the alias offset, matching what we saw on Elysium", () => {
+  it("undoes the alias offset, matching what we saw on Robinhood Chain", () => {
     expect(undoL1Alias("0xbc407579a94275e6d6904c6db83aecc1fa4e5668")).toBe(W);
     expect(undoL1Alias("0xdb22bde05977b3631167028862be2a173976db22")).toBe(getAddress("0xca11bde05977b3631167028862be2a173976ca11"));
   });
@@ -83,7 +83,7 @@ describe("parent-chain origin (Arbitrum address alias)", () => {
       parentChainSender: W,
       sameAddressAsRecipient: true,
     });
-    expect(parentChainOrigin(2, aliased, aliased, W)).toBeNull(); // ordinary Elysium transaction
+    expect(parentChainOrigin(2, aliased, aliased, W)).toBeNull(); // ordinary Robinhood Chain transaction
     expect(parentChainOrigin(105, A, aliased, W)).toBeNull(); // funder is not the sender
   });
 });
@@ -103,13 +103,13 @@ describe("groupBySharedFunder", () => {
   it("returns only funders shared by two or more wallets", () => {
     const g = groupBySharedFunder([
       { wallet: W, funders: [{ address: A, via: "first funding" }] },
-      { wallet: W2, funders: [{ address: B, via: "first funding" }, { address: A, via: "first funding of at least 0.001 HYPE" }] },
+      { wallet: W2, funders: [{ address: B, via: "first funding" }, { address: A, via: "first funding of at least 0.001 ETH" }] },
       { wallet: W3, funders: [{ address: B, via: "first funding" }] },
     ]);
     expect(g.map((x) => x.funder).sort()).toEqual([A, B].sort());
     expect(g.find((x) => x.funder === A)?.wallets).toEqual([
       { wallet: W, via: "first funding" },
-      { wallet: W2, via: "first funding of at least 0.001 HYPE" },
+      { wallet: W2, via: "first funding of at least 0.001 ETH" },
     ]);
   });
   it("never groups a wallet with itself", () => {
@@ -117,10 +117,10 @@ describe("groupBySharedFunder", () => {
   });
 });
 
-describe("fmtHype", () => {
+describe("fmtNative", () => {
   it("formats wei without float rounding", () => {
-    expect(fmtHype("2314393642467930300")).toBe("2.3143936424679303");
-    expect(fmtHype("1000000000000000000")).toBe("1");
-    expect(fmtHype("6986")).toBe("0.000000000000006986");
+    expect(fmtNative("2314393642467930300")).toBe("2.3143936424679303");
+    expect(fmtNative("1000000000000000000")).toBe("1");
+    expect(fmtNative("6986")).toBe("0.000000000000006986");
   });
 });

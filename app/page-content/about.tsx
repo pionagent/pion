@@ -8,12 +8,12 @@ export default function AboutContent() {
     <StaticPage
       label="About"
       title="About Pion"
-      intro="Pion is an independent, read-only tool that reads public on-chain data from the Elysium network and explains what it finds about a wallet and the tokens it launched."
+      intro="Pion is an independent, read-only tool that reads public on-chain data from Robinhood Chain and explains what it finds about a wallet and the tokens it launched."
     >
       <div className="section-grid">
         <SubSection title="What Pion is">
           <p>
-            Pion looks up a wallet on Elysium and turns public chain data into a readable report. It explains wallet signals and launch signals in plain
+            Pion looks up a wallet on Robinhood Chain and turns public chain data into a readable report. It explains wallet signals and launch signals in plain
             words, with the numbers behind each one, so you can check them yourself.
           </p>
         </SubSection>
@@ -27,13 +27,13 @@ export default function AboutContent() {
               <strong>Activity:</strong> on how many days the wallet was active.
             </li>
             <li>
-              <strong>HYPE balance:</strong> the wallet&apos;s current balance of the native token.
+              <strong>ETH balance:</strong> the wallet&apos;s current balance of the native token.
             </li>
             <li>
-              <strong>Funding source:</strong> where the wallet&apos;s first HYPE came from, with one step back.
+              <strong>Funding source:</strong> where the wallet&apos;s first ETH came from, with one step back.
             </li>
             <li>
-              <strong>Launch behavior:</strong> the tokens the wallet launched on Montra, compared with ordinary launches.
+              <strong>Launch behavior:</strong> the tokens the wallet launched on Pons, compared with ordinary launches.
             </li>
           </ul>
         </SubSection>

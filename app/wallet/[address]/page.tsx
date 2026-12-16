@@ -8,7 +8,7 @@ import ScrollToReport from "./scroll-to-report";
 
 export const metadata: Metadata = {
   title: "Wallet report",
-  description: "Wallet score, funding, launches and launch behavior for an Elysium wallet, with every limitation shown.",
+  description: "Wallet score, funding, launches and launch behavior for a Robinhood Chain wallet, with every limitation shown.",
 };
 
 // Hosted time limit in seconds. The page itself is fast; its sections call the API routes, which have their own.

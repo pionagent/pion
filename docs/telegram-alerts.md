@@ -1,12 +1,12 @@
 # Telegram alert channel
 
-The public channel **@pionalerts** gets one message for each new Montra launch whose creator's launch-behavior
+The public channel **@pionalerts** gets one message for each new Pons launch whose creator's launch-behavior
 assessment shows unusual patterns (any label except "no unusual patterns observed" and "insufficient data"). About
 7% of launches qualify (forward-test records, December 2026), so expect roughly 20 to 30 messages a day.
 
 Each message stands on its own: token name and symbol, token and creator addresses, launch time, the label, its
 confidence, the patterns seen and a neutral note. It links to nothing, because the site and the bot are private.
-"Unusual" means rare among ordinary Montra launches; it is not a judgment of intent and not financial advice.
+"Unusual" means rare among ordinary Pons launches; it is not a judgment of intent and not financial advice.
 
 ## How it runs
 

@@ -36,14 +36,14 @@ export type WalletResponse = {
   dataWindowEnd: string | null;
   contractsCreatedCount: number;
   contractsCreatedComplete: boolean;
-  hypeBalance: string;
+  nativeBalance: string;
   isContract: boolean;
   limitations: string[];
 };
 
 type Transfer = {
   funder: string;
-  amountHype: string;
+  amountNative: string;
   txHash: string;
   block: number;
   time: string | null;
@@ -63,7 +63,7 @@ export type FundingResponse = {
       })
     | null;
   firstLargerFunding: Transfer | null;
-  funderFirstFunding: { from: string; amountHype: string; txHash: string; block: number; time: string | null } | null;
+  funderFirstFunding: { from: string; amountNative: string; txHash: string; block: number; time: string | null } | null;
   /** Names for the addresses above, keyed by checksummed address (lib/tools/address-names.ts). Optional. */
   names?: Record<string, { name: string; source: "pion" | "explorer" }>;
   rpcCalls: number;
@@ -85,7 +85,7 @@ export type Launch = {
   supply: string;
   creatorFirstBuy: { tokens: string; quoteSpent: string; quoteSymbol: string; shareOfSupplyPct: number | null } | null;
   creatorAfterLaunch: { soldShareOfFirstBuyPct: number | null; sellCount: number; currentShareOfSupplyPct: number | null } | null;
-  price: { quoteSymbol: string; atLaunch: number | null; now: number | null; changeSinceLaunchPct: number | null } | null;
+  curveState: { quoteSymbol: string; raised: string; threshold: string; progressPct: number | null; graduated: boolean } | null;
   holders:
     | { status: "computed"; holderCount: number; top10SharePct: number; poolSharePct: number; transfersScanned: number }
     | { status: "skipped" | "too-many-transfers" | "unavailable"; reason: string };
@@ -187,6 +187,7 @@ export type OutcomeResponse = {
   token: string;
   launch: { txHash: string; block: number; launchedAt: string; creator: string; supply: string };
   status: "complete" | "partial";
+  graduated: boolean;
   price: {
     peakMultiple: number | null;
     peakAt: string | null;

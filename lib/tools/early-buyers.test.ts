@@ -3,17 +3,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { getAddress, type Address } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { launchReceipt, MONTRA } from "@/lib/tools/launch-test-helpers";
-import { UNISWAP_V4 } from "@/lib/tools/launchpads";
+import { curveOf, launchReceipt, MONTRA } from "@/lib/tools/launch-test-helpers";
 
-// A fake Elysium RPC with one Montra launch of TOKEN by CREATOR (block 1000) and four early buyers:
-//  B1 (launch block) and B2 (next block) first funded by BUSY, which sent HYPE to 500 addresses;
+// A fake Robinhood Chain RPC with one Pons launch of TOKEN by CREATOR (block 1000) and four early buyers:
+//  B1 (launch block) and B2 (next block) first funded by BUSY, which sent ETH to 500 addresses;
 //  a buy through contract AGG signed by S3, first funded by SMALL, which also funded the creator;
-//  B4, first funded by early buyer B1. The creator sent HYPE to B2 before B2 bought.
-const PM = UNISWAP_V4.poolManager;
+//  B4, first funded by early buyer B1. The creator sent ETH to B2 before B2 bought.
 const a = (n: number) => getAddress(`0x${n.toString(16).padStart(40, "0")}`);
 const TOKEN = a(0x7070), CREATOR = a(0xc0), B1 = a(0xb1), B2 = a(0xb2), S3 = a(0x53), B4 = a(0xb4), AGG = a(0xa9);
 const BUSY = a(0xbb), SMALL = a(0x5a), FAR = a(0xfa);
+// The token's bonding curve: it holds the supply and sells to buyers.
+const CURVE = getAddress(curveOf(TOKEN));
 const h = (n: number) => `0x${n.toString(16).padStart(64, "0")}`;
 const SUPPLY = BigInt(10) ** BigInt(27);
 const M = BigInt(10) ** BigInt(24); // one million tokens
@@ -47,16 +47,15 @@ function tokenRows() {
     return Array.from({ length: 1000 }, (_, i) => tokenRow(FAR, a(0x9000 + i), BigInt(1), 1000 + i, 100 + i, 1));
   }
   return [
-    tokenRow("0x0000000000000000000000000000000000000000", MONTRA.hook, SUPPLY, 1000, 1, 1),
-    tokenRow(MONTRA.hook, PM, SUPPLY, 1000, 1, 2),
-    tokenRow(PM, CREATOR, M * BigInt(10), 1000, 1, 5),
-    tokenRow(PM, B1, M * BigInt(100), 1000, 2, 9),
-    tokenRow(PM, B2, M * BigInt(50), 1001, 3, 1),
-    tokenRow(PM, AGG, M * BigInt(40), 1500, 4, 1),
+    tokenRow("0x0000000000000000000000000000000000000000", CURVE, SUPPLY, 1000, 1, 1),
+    tokenRow(CURVE, CREATOR, M * BigInt(10), 1000, 1, 5),
+    tokenRow(CURVE, B1, M * BigInt(100), 1000, 2, 9),
+    tokenRow(CURVE, B2, M * BigInt(50), 1001, 3, 1),
+    tokenRow(CURVE, AGG, M * BigInt(40), 1500, 4, 1),
     tokenRow(AGG, S3, M * BigInt(40), 1500, 4, 2),
-    tokenRow(PM, B4, M * BigInt(30), 1600, 5, 1),
-    tokenRow(PM, B1, M * BigInt(7), 1700, 6, 1), // B1 again: no new lookup
-    tokenRow(PM, a(0xee), M, 1000 + 7200, 7, 1), // two hours later: not early
+    tokenRow(CURVE, B4, M * BigInt(30), 1600, 5, 1),
+    tokenRow(CURVE, B1, M * BigInt(7), 1700, 6, 1), // B1 again: no new lookup
+    tokenRow(CURVE, a(0xee), M, 1000 + 7200, 7, 1), // two hours later: not early
   ];
 }
 
@@ -98,7 +97,8 @@ const client = {
 };
 
 vi.mock("@/lib/chain", () => ({
-  ELYSIUM_CHAIN_ID: 99901,
+  CHAIN_ID: 4663,
+  NATIVE_SYMBOL: "ETH",
   isRpcConfigured: true,
   getPublicClient: () => client,
 }));
@@ -179,7 +179,7 @@ describe("getEarlyBuyers", () => {
   it("stops at the scan budget and reports a partial list instead of a complete one", async () => {
     endlessNonBuys = true;
     const { getEarlyBuyers } = await startServer();
-    const r = await getEarlyBuyers({ token: TOKEN, txHash: h(1), blockNumber: 1000, txFrom: CREATOR, mintedSupplyRaw: SUPPLY.toString() });
+    const r = await getEarlyBuyers({ token: TOKEN, txHash: h(1), blockNumber: 1000, txFrom: CREATOR, mintedSupplyRaw: SUPPLY.toString(), curve: CURVE });
     expect(r.status).toBe("partial");
     expect(r.coverage.selection).toBe("scan-budget-reached");
     expect(r.coverage.transfersScanned).toBe(3000);
@@ -188,7 +188,7 @@ describe("getEarlyBuyers", () => {
 
   it("stops at N buyers", async () => {
     const { getEarlyBuyers } = await startServer();
-    const r = await getEarlyBuyers({ token: TOKEN, txHash: h(1), blockNumber: 1000, txFrom: CREATOR, mintedSupplyRaw: SUPPLY.toString() }, { maxBuyers: 2 });
+    const r = await getEarlyBuyers({ token: TOKEN, txHash: h(1), blockNumber: 1000, txFrom: CREATOR, mintedSupplyRaw: SUPPLY.toString(), curve: CURVE }, { maxBuyers: 2 });
     expect(r.buyers.map((b) => b.wallet)).toEqual([CREATOR, B1]);
     expect(r.coverage.selection).toBe("first-n-buyers-found");
     expect(r.coverage.signerLookups).toBe(2);

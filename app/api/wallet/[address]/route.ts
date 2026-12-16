@@ -5,7 +5,7 @@ import { visitorLimiter } from "@/lib/rate-limit";
 import { getWalletHistory } from "@/lib/tools/wallet-history";
 
 // GET /api/wallet/:address
-// Read-only on-chain history of an Elysium wallet (Elysium RPC; Bitquery only as optional enrichment).
+// Read-only on-chain history of a Robinhood Chain wallet (Robinhood Chain RPC; Bitquery only as optional enrichment).
 
 // Hosted time limit in seconds (see lib/api/deadline.ts).
 export const maxDuration = 60;

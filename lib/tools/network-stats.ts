@@ -1,4 +1,4 @@
-import { ELYSIUM_CHAIN_ID, getPublicClient } from "@/lib/chain";
+import { CHAIN_ID, getPublicClient } from "@/lib/chain";
 import { averageBlockTime } from "@/lib/ui/explorer-format";
 import { sharedCache, withTimeout, type CacheRead } from "@/lib/tools/shared-cache";
 
@@ -35,7 +35,7 @@ export async function loadNetworkStats(): Promise<NetworkStats> {
       // The block number and gas price are still worth showing.
     }
   }
-  return { chainId: ELYSIUM_CHAIN_ID, latestBlock: Number(latestNumber), avgBlockTimeS, gasPriceWei: gasPrice.toString() };
+  return { chainId: CHAIN_ID, latestBlock: Number(latestNumber), avgBlockTimeS, gasPriceWei: gasPrice.toString() };
 }
 
 const cache = sharedCache({ ttlMs: STATS_TTL_MS, load: loadNetworkStats });

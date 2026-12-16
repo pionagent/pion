@@ -1,7 +1,7 @@
 # Telegram bot
 
 Pion's Telegram bot answers a wallet address with a short, read-only report: wallet score, launch behavior on
-Montra, first funder, launches and limitations. It never asks for keys and never signs or sends
+Pons, first funder, launches and limitations. It never asks for keys and never signs or sends
 transactions. It runs in one of two ways, with the same code (`lib/bot/bot.ts`, `createHandler`):
 
 - **Local polling**, for development: `npm run bot` on your own computer (`scripts/bot.mts`).
@@ -22,7 +22,7 @@ Names only. Never put the values in code, docs, commits or chat.
 | `TELEGRAM_WEBHOOK_SECRET` | only to run `set` | required | Shared secret Telegram sends in the `X-Telegram-Bot-Api-Secret-Token` header. |
 | `TELEGRAM_CHECKS_PER_MINUTE` | optional | optional | Checks per user per minute (default 3). |
 | `TELEGRAM_CHECK_TIMEOUT_SECONDS` | optional | optional | Time per check (default 60; on the webhook at most 45). |
-| `ELYSIUM_RPC_URL` | required | required | Already set for the web app. |
+| `ROBINHOOD_RPC_URL` | required | required | Already set for the web app. |
 
 Locally they go in `.env.local`. On Vercel: Project → Settings → Environment Variables (Production), then
 redeploy so the functions see them.
@@ -62,7 +62,7 @@ If `TELEGRAM_BOT_TOKEN` is missing, the route answers 503 and Telegram retries f
 
 1. Stop the local bot (Ctrl+C in its window).
 2. In Vercel, set `TELEGRAM_BOT_TOKEN`, `TELEGRAM_ALLOWED_USER_IDS` and `TELEGRAM_WEBHOOK_SECRET` (and the
-   optional limits). `ELYSIUM_RPC_URL`, `PION_ACCESS_PASSWORD` and `PION_SESSION_SECRET` are already there.
+   optional limits). `ROBINHOOD_RPC_URL`, `PION_ACCESS_PASSWORD` and `PION_SESSION_SECRET` are already there.
 3. Redeploy.
 4. With the same `TELEGRAM_BOT_TOKEN` and `TELEGRAM_WEBHOOK_SECRET` in your local `.env.local` (or the
    environment), run:

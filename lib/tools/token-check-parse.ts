@@ -124,6 +124,8 @@ export function activitySeries(state: ReplayState): { hours: ClosedBucket[]; day
 export type LabelMap = Record<string, string>;
 
 export const POOL_LABEL = "Uniswap v4 pool (PoolManager)";
+/** The token's own Pons bonding curve: before graduation it is the token's market (the "pool"). */
+export const CURVE_LABEL = "Pons bonding curve";
 
 /**
  * Below this share of the total supply outside the pool and the labelled addresses (in percent), the top-10
@@ -131,14 +133,24 @@ export const POOL_LABEL = "Uniswap v4 pool (PoolManager)";
  */
 export const OUTSIDE_POOL_MIN_PCT_OF_SUPPLY = 1;
 
-export function holderLabels(opts: { poolManager: string; launcher: string; routers: readonly string[] }): LabelMap {
+export function holderLabels(opts: {
+  poolManager: string;
+  launcher: string;
+  routers: readonly string[];
+  /** The token's bonding curve, when known. */
+  curve?: string;
+  /** Other launchpad contracts (factory, locker, ...) with their labels. */
+  others?: readonly { address: string; label: string }[];
+}): LabelMap {
   const labels: LabelMap = {
     [opts.poolManager.toLowerCase()]: POOL_LABEL,
-    [opts.launcher.toLowerCase()]: "Montra launcher",
+    [opts.launcher.toLowerCase()]: "Pons router",
     [ZERO]: "Zero address (burned)",
     [DEAD]: "Burn address",
   };
   for (const r of opts.routers) labels[r.toLowerCase()] = "Uniswap router";
+  for (const o of opts.others ?? []) labels[o.address.toLowerCase()] = o.label;
+  if (opts.curve) labels[opts.curve.toLowerCase()] = CURVE_LABEL;
   return labels;
 }
 
@@ -186,7 +198,7 @@ export function summarizeHolders(state: ReplayState, supplyRaw: bigint, labels: 
     outsidePoolRaw,
     topNPctOutsidePool: outsidePoolRaw > BigInt(0) ? pct(topN, outsidePoolRaw) : null,
     topNPctOfSupply: pct(topN, supplyRaw),
-    poolPctOfSupply: pct(all.filter((h) => labels[h.address] === POOL_LABEL).reduce((s, h) => s + h.balanceRaw, BigInt(0)), supplyRaw),
+    poolPctOfSupply: pct(all.filter((h) => labels[h.address] === POOL_LABEL || labels[h.address] === CURVE_LABEL).reduce((s, h) => s + h.balanceRaw, BigInt(0)), supplyRaw),
     outsidePoolPctOfSupply: pct(outsidePoolRaw, supplyRaw),
     checkAddresses: all.filter((h) => h.address !== ZERO).slice(0, TOP_N).map((h) => h.address),
   };

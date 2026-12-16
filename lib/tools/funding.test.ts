@@ -4,8 +4,8 @@ import path from "node:path";
 import { getAddress } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// A fake Elysium RPC: WALLET was first funded by FUNDER (an EOA that funded many wallets);
-// SELF_DEPOSIT was funded from the parent chain by its own address; EMPTY never received HYPE.
+// A fake Robinhood Chain RPC: WALLET was first funded by FUNDER (an EOA that funded many wallets);
+// SELF_DEPOSIT was funded from the parent chain by its own address; EMPTY never received ETH.
 const WALLET = getAddress("0xfd51023d2c9d2e97f783ffa81d4993a2eb6227b7");
 const WALLET2 = getAddress("0x00000000000000000000000000000000000000c2");
 const FUNDER = getAddress("0x0729e2a4716d9f7dd17858d5d504426d228697f7");
@@ -25,7 +25,7 @@ const transfer = (from: string, to: string, wei: bigint, block: number, category
   rawContract: { value: `0x${wei.toString(16)}`, address: null },
   metadata: { blockTimestamp: "2026-12-10T15:20:59.000Z" },
 });
-const HYPE = BigInt(10) ** BigInt(18);
+const ETH = BigInt(10) ** BigInt(18);
 
 const client = {
   request: vi.fn(async ({ method, params }: { method: string; params: [Record<string, unknown>] }) => {
@@ -38,13 +38,13 @@ const client = {
     const to = String(p.toAddress ?? "").toLowerCase();
     const from = String(p.fromAddress ?? "").toLowerCase();
     if (to === WALLET.toLowerCase() || to === WALLET2.toLowerCase()) {
-      return { transfers: [transfer(FUNDER, to, (HYPE * BigInt(23)) / BigInt(10), 21734518, "internal")] };
+      return { transfers: [transfer(FUNDER, to, (ETH * BigInt(23)) / BigInt(10), 21734518, "internal")] };
     }
-    if (to === SELF_DEPOSIT.toLowerCase()) return { transfers: [transfer(SELF_ALIAS, to, HYPE / BigInt(50), 3894642, "internal")] };
-    if (to === FUNDER.toLowerCase()) return { transfers: [transfer(GRANDFUNDER, FUNDER, HYPE / BigInt(5), 54989, "internal")] };
+    if (to === SELF_DEPOSIT.toLowerCase()) return { transfers: [transfer(SELF_ALIAS, to, ETH / BigInt(50), 3894642, "internal")] };
+    if (to === FUNDER.toLowerCase()) return { transfers: [transfer(GRANDFUNDER, FUNDER, ETH / BigInt(5), 54989, "internal")] };
     if (from === FUNDER.toLowerCase()) {
       return {
-        transfers: Array.from({ length: 1000 }, (_, i) => transfer(FUNDER, `0x${(i % 523 + 1).toString(16).padStart(40, "0")}`, HYPE, 100 + i)),
+        transfers: Array.from({ length: 1000 }, (_, i) => transfer(FUNDER, `0x${(i % 523 + 1).toString(16).padStart(40, "0")}`, ETH, 100 + i)),
         pageKey: "next",
       };
     }
@@ -54,7 +54,8 @@ const client = {
 };
 
 vi.mock("@/lib/chain", () => ({
-  ELYSIUM_CHAIN_ID: 99901,
+  CHAIN_ID: 4663,
+  NATIVE_SYMBOL: "ETH",
   isRpcConfigured: true,
   getPublicClient: () => client,
 }));
@@ -81,7 +82,7 @@ describe("findFundingSource", () => {
     expect(r.status).toBe("found");
     expect(r.funding).toMatchObject({
       funder: FUNDER,
-      amountHype: "2.3",
+      amountNative: "2.3",
       block: 21734518,
       transferKind: "internal",
       txType: 2,
@@ -90,7 +91,7 @@ describe("findFundingSource", () => {
       funderType: "contract",
       funderFanOut: { distinctRecipients: 523, transfersScanned: 1000, isLowerBound: true, high: true },
     });
-    expect(r.funderFirstFunding).toMatchObject({ from: getAddress(GRANDFUNDER), amountHype: "0.2", block: 54989 });
+    expect(r.funderFirstFunding).toMatchObject({ from: getAddress(GRANDFUNDER), amountNative: "0.2", block: 54989 });
     expect(r.firstLargerFunding).toBeNull();
     expect(r.cached).toBe(false);
     expect(r.rpcCalls).toBe(5);
@@ -106,7 +107,7 @@ describe("findFundingSource", () => {
     const first = await (await startServer()).findFundingSource(WALLET);
     const file = path.join(dir, "wallet-funding.json");
     expect(existsSync(file)).toBe(true);
-    expect(Object.keys(JSON.parse(readFileSync(file, "utf8")).chains["99901"])).toEqual([WALLET]);
+    expect(Object.keys(JSON.parse(readFileSync(file, "utf8")).chains["4663"])).toEqual([WALLET]);
 
     vi.clearAllMocks();
     const again = await (await startServer()).findFundingSource(WALLET); // fresh module = restart
@@ -133,7 +134,7 @@ describe("findFundingSource", () => {
     expect(r.funderFirstFunding).toBeNull();
     expect(r.rpcCalls).toBe(1);
     expect(existsSync(path.join(dir, "wallet-funding.json"))).toBe(false);
-    expect(r.limitations.join(" ")).toMatch(/No incoming HYPE transfer was found/);
+    expect(r.limitations.join(" ")).toMatch(/No incoming ETH transfer was found/);
     expect(r.limitations.join(" ")).toMatch(/not a risk by itself/);
   });
 
@@ -152,7 +153,7 @@ describe("findFundingSource", () => {
   it("limitations state facts without labels or accusations", async () => {
     const r = await (await startServer()).findFundingSource(WALLET);
     const text = r.limitations.join(" ");
-    expect(text).toMatch(/Only native HYPE/);
+    expect(text).toMatch(/Only native ETH/);
     expect(text).toMatch(/signed by 0x/); // contract-sent funds: signer named separately
     expect(text).toMatch(/at least 523 different addresses/);
     expect(text).toMatch(/says little about common ownership/);

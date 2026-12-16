@@ -1,10 +1,10 @@
 import path from "node:path";
 import { getAddress, isAddress, type Address } from "viem";
-import { ELYSIUM_CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
+import { CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
 import { cacheDir, JsonChainStore } from "@/lib/tools/json-store";
 import { safeRpcReason as safeReason } from "@/lib/tools/rpc-errors";
 
-// Real wallet age from the Elysium RPC's historical state (archive access), independent of
+// Real wallet age from the Robinhood Chain RPC's historical state (archive access), independent of
 // Bitquery's short data window.
 //
 // A wallet's nonce only ever goes up, and it becomes > 0 in the block that contains the first
@@ -67,7 +67,7 @@ export const WALLET_FIRST_SENT_FILE = path.join(cacheDir(), "wallet-first-sent.j
 /** Loaded from disk once, when this module is first imported by the server. */
 const firstSentStore = new JsonChainStore<FirstSentRecord>({
   filePath: WALLET_FIRST_SENT_FILE,
-  chainId: ELYSIUM_CHAIN_ID,
+  chainId: CHAIN_ID,
   label: "Wallet first-sent cache",
   isKey: isChecksummedAddress,
   isValue: isFirstSentRecord,
@@ -152,7 +152,7 @@ async function search(address: Address): Promise<FirstSentActivity> {
       archiveUnavailableUntil = Date.now() + ARCHIVE_UNAVAILABLE_TTL_MS;
       return {
         status: "unavailable",
-        reason: `The Elysium RPC does not serve historical state for old blocks (${reason}).`,
+        reason: `The Robinhood Chain RPC does not serve historical state for old blocks (${reason}).`,
         rpcCalls,
         fromCache: false,
       };
@@ -184,12 +184,12 @@ export async function findFirstSentActivity(input: string): Promise<FirstSentAct
   }
 
   if (!isRpcConfigured) {
-    return { status: "unavailable", reason: "ELYSIUM_RPC_URL is not set.", rpcCalls: 0, fromCache: false };
+    return { status: "unavailable", reason: "ROBINHOOD_RPC_URL is not set.", rpcCalls: 0, fromCache: false };
   }
   if (archiveUnavailableUntil > Date.now()) {
     return {
       status: "unavailable",
-      reason: "The Elysium RPC recently reported that historical state is not available; retrying later.",
+      reason: "The Robinhood Chain RPC recently reported that historical state is not available; retrying later.",
       rpcCalls: 0,
       fromCache: false,
     };

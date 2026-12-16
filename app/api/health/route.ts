@@ -1,10 +1,11 @@
 import { connection } from "next/server";
-import { ELYSIUM_CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
+import { CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
 import { visitorLimiter } from "@/lib/rate-limit";
+import { explorerApiKey } from "@/lib/tools/explorer-api";
 import { safeRpcReason } from "@/lib/tools/rpc-errors";
 
 // GET /api/health
-// Proves we can read from Elysium: returns the chain ID and the latest block number.
+// Proves we can read from Robinhood Chain: returns the chain ID and the latest block number.
 export async function GET(request: Request) {
   // Run on every request instead of being prerendered once at build time.
   await connection();
@@ -19,7 +20,7 @@ async function health(): Promise<Response> {
     return Response.json(
       {
         ok: false,
-        error: "ELYSIUM_RPC_URL is not set. Add an RPC URL to .env.local and restart the dev server.",
+        error: "ROBINHOOD_RPC_URL is not set. Add an RPC URL to .env.local and restart the dev server.",
         timestamp,
       },
       { status: 503 },
@@ -33,17 +34,19 @@ async function health(): Promise<Response> {
       client.getBlockNumber(),
     ]);
 
-    const chainIdMatches = rpcChainId === ELYSIUM_CHAIN_ID;
+    const chainIdMatches = rpcChainId === CHAIN_ID;
 
     return Response.json({
       ok: true,
       chainId: rpcChainId,
-      expectedChainId: ELYSIUM_CHAIN_ID,
+      expectedChainId: CHAIN_ID,
       chainIdMatches,
+      // Only whether the explorer API key is set, never the key itself.
+      explorerApiKeySet: explorerApiKey() !== null,
       ...(chainIdMatches
         ? {}
         : {
-            warning: `The RPC reports chain ID ${rpcChainId}, but Pion expects ${ELYSIUM_CHAIN_ID}. Check that ELYSIUM_RPC_URL points to Elysium.`,
+            warning: `The RPC reports chain ID ${rpcChainId}, but Pion expects ${CHAIN_ID}. Check that ROBINHOOD_RPC_URL points to Robinhood Chain.`,
           }),
       // Block numbers are BigInt, which JSON cannot encode, so send them as a string.
       latestBlock: latestBlock.toString(),
@@ -55,7 +58,7 @@ async function health(): Promise<Response> {
     return Response.json(
       {
         ok: false,
-        error: `Could not reach the Elysium RPC: ${detail}`,
+        error: `Could not reach the Robinhood Chain RPC: ${detail}`,
         timestamp,
       },
       { status: 502 },

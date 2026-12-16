@@ -5,7 +5,7 @@ import { NEUTRAL_NOTE } from "@/lib/ui/strings";
 
 export const metadata: Metadata = {
   title: "Method",
-  description: "How Pion reads Elysium data, what the wallet score and the launch-behavior labels mean, and what they cannot show.",
+  description: "How Pion reads Robinhood Chain data, what the wallet score and the launch-behavior labels mean, and what they cannot show.",
 };
 
 // Thresholds and weights are read from the scoring config, so this page always matches the code.
@@ -21,25 +21,29 @@ export default function MethodPage() {
         <h2>Data sources</h2>
         <ul>
           <li>
-            <strong>Elysium RPC</strong> (chain 99901, native token HYPE): balances, transaction counts, contract code, launch transaction receipts and
-            current pool prices, read directly from the chain.
+            <strong>Robinhood Chain RPC</strong> (chain 4663, native token ETH): balances, transaction counts, contract code, launch transaction receipts and
+            the state of each Pons bonding curve, read directly from the chain.
           </li>
           <li>
-            <strong>Alchemy&apos;s transfer index</strong> for Elysium (<code>alchemy_getAssetTransfers</code>): full-history lists of HYPE and token
-            transfers. It finds a wallet&apos;s first funder, its launches on Montra and each token&apos;s first buyers.
+            <strong>Alchemy&apos;s transfer index</strong> for Robinhood Chain (<code>alchemy_getAssetTransfers</code>): full-history lists of ETH and token
+            transfers. It finds a wallet&apos;s first funder, its launches on Pons and each token&apos;s first buyers.
           </li>
           <li>
-            <strong>The Elysium explorer</strong> (elysium.kinetiq.xyz, Blockscout): whether a token&apos;s source code is published there, and the
+            <strong>The Robinhood Chain explorer</strong> (robinhoodchain.blockscout.com, Blockscout): whether a token&apos;s source code is published there, and the
             contract names published with source code, shown as name tags next to a funder or a holder. Only the addresses on the report are
             sent; it uses no Alchemy credits, and when the explorer does not answer, the report says so or shows no name.
           </li>
           <li>
-            <strong>Name tags</strong> come from Pion&apos;s own short list of contracts it already relies on (Uniswap v4, Montra, Multicall3) or
+            <strong>Uniswap v2 and v3 pools</strong> of a token are found from the official Uniswap factories&apos; own creation events, read
+            through the explorer&apos;s logs API. They are listed as pools on the token report, not counted as holders.
+          </li>
+          <li>
+            <strong>Name tags</strong> come from Pion&apos;s own short list of contracts it already relies on (Uniswap v4, Pons, Multicall3) or
             from contract names published on the explorer, which whoever published the code chose. An address without a name is ordinary.
           </li>
           <li>
-            Bitquery is optional. Its data covers only a few recent days, so it never replaces the full-history RPC data; when it is unavailable,
-            the report still works. Reports call it &quot;an optional data source&quot;.
+            Bitquery is optional and is off for now: it does not cover Robinhood Chain yet. Reports call it &quot;an optional data source&quot; and
+            work without it.
           </li>
           <li>Nothing is guessed: every number on a report comes from these sources through Pion&apos;s own API, and read-only.</li>
         </ul>
@@ -47,7 +51,7 @@ export default function MethodPage() {
         <h2>Wallet score (0 to 100)</h2>
         <ul>
           <li>
-            <strong>Age</strong> (up to {SC.age.maxPoints} points): time since the first sent transaction. Elysium launched on 19 Oct 2026, so the scale is
+            <strong>Age</strong> (up to {SC.age.maxPoints} points): time since the first sent transaction. Robinhood Chain&apos;s public mainnet opened in July 2026, so the scale is
             short on purpose; full points from {SC.age.curve.at(-1)?.[0]} days.
           </li>
           <li>
@@ -70,7 +74,7 @@ export default function MethodPage() {
 
         <h2>Launch behavior</h2>
         <p>
-          For a wallet that launched tokens on Montra, Pion checks its {LB.creator.recentLaunches} most recent launches older than one hour, using the
+          For a wallet that launched tokens on Pons, Pion checks its {LB.creator.recentLaunches} most recent launches older than one hour, using the
           first 20 buyers within one hour of each launch. It compares them with ordinary launches. Rules (rules version {LB.version}):
         </p>
         <ul>
@@ -111,8 +115,9 @@ export default function MethodPage() {
 
         <h2>The base-rate survey</h2>
         <p>
-          The thresholds come from a survey of 100 Montra launches older than 24 hours, picked at random across the whole history of 60,361 launch
-          transactions; the sampled launches date from 5 Nov to 9 Dec 2026. 37 of the 100 had early buyers other than the creator. Each threshold sits near the 95th
+          The thresholds come from a survey made before Pion moved to Robinhood Chain: 100 launches on Montra, a launchpad on the Elysium network,
+          older than 24 hours and picked at random across the whole history of 60,361 launch transactions; the sampled launches date from 5 Nov
+          to 9 Dec 2026. They have not been measured again on Pons yet, so treat them as a starting point. 37 of the 100 had early buyers other than the creator. Each threshold sits near the 95th
           percentile of that sample:
         </p>
         <ul>
@@ -129,12 +134,13 @@ export default function MethodPage() {
 
         <h2>Known limits</h2>
         <ul>
-          <li>Only Montra is checked. Other Elysium launchpads are not, so a wallet&apos;s launch list is never its complete history.</li>
+          <li>Only Pons is checked. Other Robinhood Chain launchpads are not, so a wallet&apos;s launch list is never its complete history.</li>
           <li>There is no outcome data: &quot;unusual&quot; means rare among ordinary launches, not bad, and nothing here predicts how a token will do.</li>
-          <li>Links are found through first HYPE funders, direct HYPE transfers and transaction signers only. Wallets linked in other ways are not seen.</li>
+          <li>Links are found through first ETH funders, direct ETH transfers and transaction signers only. Wallets linked in other ways are not seen.</li>
           <li>
-            On Montra the launch price is the lowest price the curve allows, so the price change since launch is 0 or positive by construction and is
-            not scored. Liquidity is locked by Montra, so liquidity removal is not scored either.
+            On Pons the launch price is the lowest price the curve allows, so the price change since launch is 0 or positive by construction and is
+            not scored. After graduation Pons sends the pool position to its own locker contract; how long that lock holds was not checked yet,
+            so liquidity removal is not scored either.
           </li>
           <li>Funder addresses are not labelled: no exchange, bridge or owner names are assigned.</li>
           <li>Large wallets may need more than one request: a result marked &quot;Partial result&quot; can be continued with &quot;Check again to continue&quot;.</li>

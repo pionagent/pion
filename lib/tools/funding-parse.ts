@@ -2,7 +2,7 @@ import { getAddress, type Address } from "viem";
 
 // Pure helpers for funding-source lookups (no RPC). Tested in funding-parse.test.ts.
 //
-// Elysium is an Arbitrum-style chain. Funds that arrive from the parent chain show up with a sender that is
+// Robinhood Chain is an Arbitrum-style chain. Funds that arrive from the parent chain show up with a sender that is
 // the parent-chain address plus a fixed offset ("L1 address aliasing"). We only report that relationship when
 // the transaction type proves the transfer came from the parent chain; we never guess who an address belongs to.
 
@@ -18,8 +18,8 @@ export const PARENT_CHAIN_TX_TYPES: Record<number, string> = {
 };
 
 /** Below this, the first incoming transfer is reported as small and the first larger one is shown too. */
-export const SMALL_FUNDING_WEI = BigInt(10) ** BigInt(15); // 0.001 HYPE
-/** A funder that sent HYPE to at least this many addresses is flagged as high fan-out (fact, not a label). */
+export const SMALL_FUNDING_WEI = BigInt(10) ** BigInt(15); // 0.001 ETH
+/** A funder that sent ETH to at least this many addresses is flagged as high fan-out (fact, not a label). */
 export const HIGH_FAN_OUT = 100;
 
 export function undoL1Alias(aliased: string): Address {
@@ -44,14 +44,14 @@ export type FundingTransfer = {
   txHash: string;
   block: number;
   time: string | null;
-  /** "external" = a plain transaction sent HYPE; "internal" = a contract sent HYPE during a transaction. */
+  /** "external" = a plain transaction sent ETH; "internal" = a contract sent ETH during a transaction. */
   kind: "external" | "internal";
 };
 
-/** Parses one native-HYPE transfer row. Returns null for rows that are not usable funding (no value, token rows). */
+/** Parses one native-ETH transfer row. Returns null for rows that are not usable funding (no value, token rows). */
 export function parseTransfer(t: RawTransfer): FundingTransfer | null {
   if (t.category !== "external" && t.category !== "internal") return null;
-  if (t.rawContract?.address) return null; // a token, not native HYPE
+  if (t.rawContract?.address) return null; // a token, not native ETH
   const raw = t.rawContract?.value;
   if (!raw || !/^0x[0-9a-fA-F]+$/.test(raw)) return null;
   const wei = BigInt(raw);
@@ -118,7 +118,7 @@ export function parentChainOrigin(
   return { txType, description, parentChainSender, sameAddressAsRecipient: parentChainSender === recipient };
 }
 
-export function fmtHype(wei: string): string {
+export function fmtNative(wei: string): string {
   const v = BigInt(wei);
   const unit = BigInt(10) ** BigInt(18);
   const whole = v / unit;

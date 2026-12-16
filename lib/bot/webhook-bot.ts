@@ -31,7 +31,7 @@ export function webhookBot(env: Record<string, string | undefined> = process.env
   const key = [token.length, env.TELEGRAM_ALLOWED_USER_IDS ?? "", env.TELEGRAM_CHECKS_PER_MINUTE ?? "", env.TELEGRAM_CHECK_TIMEOUT_SECONDS ?? ""].join("|");
   if (built && built.key === key) return built.handle;
 
-  const secrets = [token, env.ELYSIUM_RPC_URL ?? "", env.BITQUERY_TOKEN ?? "", env.TELEGRAM_WEBHOOK_SECRET ?? ""].filter(Boolean);
+  const secrets = [token, env.ROBINHOOD_RPC_URL ?? "", env.BITQUERY_TOKEN ?? "", env.TELEGRAM_WEBHOOK_SECRET ?? ""].filter(Boolean);
   const { ids: allowed } = parseAllowedIds(env.TELEGRAM_ALLOWED_USER_IDS);
   const settings = readBotSettings(env);
   const timeoutMs = webhookCheckTimeoutMs(settings.checkTimeoutSeconds);

@@ -7,7 +7,7 @@ import { nameAddresses } from "@/lib/tools/address-names";
 import { findFundingSource, findSharedFunders } from "@/lib/tools/funding";
 
 // GET /api/funding/:address[?compare=0xA,0xB,...]
-// Who first funded a wallet (native HYPE), with one hop back. With ?compare=, also reports which of the
+// Who first funded a wallet (native ETH), with one hop back. With ?compare=, also reports which of the
 // wallets (this one plus the listed ones) share a funder. Read-only; facts only, no scoring yet.
 
 // Hosted time limit in seconds (see lib/api/deadline.ts).

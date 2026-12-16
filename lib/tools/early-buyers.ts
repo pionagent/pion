@@ -11,7 +11,7 @@ function utcText(iso: string): string {
   return `${d.getUTCDate()} ${month} ${d.getUTCFullYear()}, ${hh}:${mm} UTC`;
 }
 import { formatUnits, getAddress, type Address } from "viem";
-import { ELYSIUM_CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
+import { CHAIN_ID, getPublicClient, isRpcConfigured } from "@/lib/chain";
 import {
   analyzeLinks,
   classifyBuy,
@@ -32,8 +32,8 @@ import {
   type WalletFunders,
   NOT_A_LINK,
 } from "@/lib/tools/early-buyers-parse";
-import { fmtHype, HIGH_FAN_OUT } from "@/lib/tools/funding-parse";
-import { flushFirstFunders, getFirstFunders, getFunderFanOut, getHypeRecipientsUntil, hasCachedFirstFunders, type Ctx } from "@/lib/tools/funding";
+import { fmtNative, HIGH_FAN_OUT } from "@/lib/tools/funding-parse";
+import { flushFirstFunders, getFirstFunders, getFunderFanOut, getNativeRecipientsUntil, hasCachedFirstFunders, type Ctx } from "@/lib/tools/funding";
 import { cacheDir, JsonChainStore } from "@/lib/tools/json-store";
 import { cachedTokenDecimals, loadLaunchRecord } from "@/lib/tools/launches";
 import { LAUNCHPADS, MULTICALL3, UNISWAP_V4 } from "@/lib/tools/launchpads";
@@ -48,10 +48,10 @@ import { parseAddress } from "@/lib/tools/wallet-history";
 // per distinct buy transaction. Contract or wallet: one batched code-size read for all unclear recipients.
 //
 // Links (cheap calls only, all reused from the funding module and its disk caches):
-//  - each wallet's first HYPE funder (1 call per wallet, cached forever),
-//  - the creator's outgoing HYPE up to the last early buy (1 call),
+//  - each wallet's first ETH funder (1 call per wallet, cached forever),
+//  - the creator's outgoing ETH up to the last early buy (1 call),
 //  - fan-out of funders shared by 2+ wallets (1 call each), so busy funders (bridges, exchanges, routers that
-//    sent HYPE to 100+ addresses) are reported as "shared high-volume funder (not a link)".
+//    sent ETH to 100+ addresses) are reported as "shared high-volume funder (not a link)".
 //
 // A complete result for a launch older than the early window never changes, so it is cached on disk.
 
@@ -83,6 +83,8 @@ export type EarlyBuyerLaunch = {
   /** Wallet that signed the launch transaction. */
   txFrom: Address;
   mintedSupplyRaw: string;
+  /** The token's Pons bonding curve: buys are transfers out of it (and, after graduation, out of the pool). */
+  curve: Address;
 };
 
 export type EarlyBuyer = {
@@ -109,8 +111,8 @@ export type EarlyBuyer = {
   /** Where a contract recipient forwarded the tokens in the same transaction. */
   deliveredTo: Address | null;
   funding:
-    | { status: "found"; firstFunder: Address; firstFundingHype: string; firstLargerFunder: Address | null }
-    | { status: "no-incoming-hype" | "not-checked" };
+    | { status: "found"; firstFunder: Address; firstFundingNative: string; firstLargerFunder: Address | null }
+    | { status: "no-incoming-native" | "not-checked" };
   links: BuyerLinks;
 };
 
@@ -129,8 +131,8 @@ export type EarlyBuyersResult = {
     recipientsWithUnknownType: number;
     fundingChecked: number;
     fundingNotChecked: number;
-    creatorHypeTransfersChecked: boolean;
-    creatorHypeTransfersIsLowerBound: boolean;
+    creatorNativeTransfersChecked: boolean;
+    creatorNativeTransfersIsLowerBound: boolean;
     fanOutChecked: number;
     fanOutNotChecked: number;
   };
@@ -178,7 +180,7 @@ function isStored(v: unknown): v is Stored {
 
 const store = new JsonChainStore<Stored>({
   filePath: path.join(cacheDir(), "early-buyers.json"),
-  chainId: ELYSIUM_CHAIN_ID,
+  chainId: CHAIN_ID,
   label: "Early-buyer cache",
   isKey: isChecksummed,
   isValue: isStored,
@@ -188,8 +190,10 @@ const KNOWN_CONTRACTS = new Map<string, string>([
   [UNISWAP_V4.poolManager.toLowerCase(), "Uniswap v4 PoolManager"],
   ...UNISWAP_V4.universalRouters.map((r) => [r.toLowerCase(), "Uniswap UniversalRouter"] as [string, string]),
   ...LAUNCHPADS.flatMap((p) => [
-    [p.launcher.toLowerCase(), `${p.name} launcher`] as [string, string],
+    [p.launcher.toLowerCase(), `${p.name} router`] as [string, string],
+    [p.factory.toLowerCase(), `${p.name} factory`] as [string, string],
     [p.hook.toLowerCase(), `${p.name} hook`] as [string, string],
+    ...p.contracts.map((c) => [c.address.toLowerCase(), c.label] as [string, string]),
   ]),
   [MULTICALL3.toLowerCase(), "Multicall3"],
 ]);
@@ -259,7 +263,7 @@ const secondsBetween = (a: string | null, b: string | null) => (a && b ? Math.ro
 /** Collects the first N distinct buyers. Reads more transfer pages, signers and code sizes only as needed. */
 async function collectBuyers(ctx: Ctx, launch: EarlyBuyerLaunch, maxBuyers: number, firstPage: Page | null) {
   const creator = launch.txFrom;
-  const excluded = LAUNCHPADS.flatMap((p) => [p.hook, p.launcher]);
+  const excluded = [UNISWAP_V4.poolManager, ...LAUNCHPADS.flatMap((p) => [p.hook, ...p.launchers, ...p.contracts.map((c) => c.address)])];
   const rows: ParsedRow[] = [];
   let pageKey: string | undefined;
   let pages = 0;
@@ -286,7 +290,7 @@ async function collectBuyers(ctx: Ctx, launch: EarlyBuyerLaunch, maxBuyers: numb
   let idx = 0;
 
   while (!selection) {
-    const buys = extractBuys(rows, UNISWAP_V4.poolManager, excluded);
+    const buys = extractBuys(rows, launch.curve, excluded);
     for (; idx < buys.length && !selection; idx++) {
       if (buyers.size >= maxBuyers) {
         selection = "first-n-buyers-found";
@@ -375,7 +379,7 @@ async function collectBuyers(ctx: Ctx, launch: EarlyBuyerLaunch, maxBuyers: numb
  * become limitations); throws EarlyBuyersError when the token's transfers cannot be read.
  */
 export async function getEarlyBuyers(launch: EarlyBuyerLaunch, opts: { maxBuyers?: number } = {}): Promise<EarlyBuyersResult> {
-  if (!isRpcConfigured) throw new EarlyBuyersError("ELYSIUM_RPC_URL is not set.", 503);
+  if (!isRpcConfigured) throw new EarlyBuyersError("ROBINHOOD_RPC_URL is not set.", 503);
   return compute({ calls: 0 }, launch, opts.maxBuyers ?? DEFAULT_MAX_BUYERS, null);
 }
 
@@ -427,17 +431,17 @@ async function compute(ctx: Ctx, launch: EarlyBuyerLaunch, maxBuyers: number, fi
   });
   await flushFirstFunders();
 
-  // The creator's direct HYPE transfers up to the last early buy.
+  // The creator's direct ETH transfers up to the last early buy.
   let creatorRecipients: Map<string, number> | null = null;
   let creatorLowerBound = false;
   const lastBuyBlock = buyers.reduce((m, b) => Math.max(m, b.block), launch.blockNumber);
   if (buyers.some((b) => !b.isCreator)) {
     try {
-      const r = await getHypeRecipientsUntil(ctx, creator, lastBuyBlock);
+      const r = await getNativeRecipientsUntil(ctx, creator, lastBuyBlock);
       creatorRecipients = r.firstBlockByRecipient;
       creatorLowerBound = r.isLowerBound;
     } catch {
-      limitations.push("The creator's HYPE transfers could not be read, so direct funding by the creator is only checked through first funders.");
+      limitations.push("The creator's ETH transfers could not be read, so direct funding by the creator is only checked through first funders.");
     }
   } else {
     creatorRecipients = new Map();
@@ -484,8 +488,8 @@ async function compute(ctx: Ctx, launch: EarlyBuyerLaunch, maxBuyers: number, fi
     `Early buyers are the first ${maxBuyers} distinct wallets that received the token from the Uniswap v4 pool within ${EARLY_WINDOW_SECONDS / 60} minutes of the launch. Tokens received from other holders or other pools are not buys here.`,
     "When the pool sent tokens to a contract (router, aggregator, smart wallet), the buyer is the wallet that signed the transaction; the contract and where it forwarded the tokens in the same transaction are shown. Whether that final address belongs to the signer is not known.",
     "Amounts are the tokens received in each buyer's first buy transaction; shares use the supply minted at launch.",
-    "Links use only each wallet's first HYPE funder (and its first funder of at least 0.001 HYPE when the first transfer is small), and the creator's direct HYPE transfers up to the last early buy. Token transfers, parent-chain or exchange accounts and off-chain links are not seen.",
-    `A funder shared by several wallets that sent HYPE to ${HIGH_FAN_OUT} or more addresses is reported as "${NOT_A_LINK}". Fan-out counts the funder's first 1,000 outgoing HYPE transfers.`,
+    "Links use only each wallet's first ETH funder (and its first funder of at least 0.001 ETH when the first transfer is small), and the creator's direct ETH transfers up to the last early buy. Token transfers, parent-chain or exchange accounts and off-chain links are not seen.",
+    `A funder shared by several wallets that sent ETH to ${HIGH_FAN_OUT} or more addresses is reported as "${NOT_A_LINK}". Fan-out counts the funder's first 1,000 outgoing ETH transfers.`,
     "These are facts about transfers and timing. They do not show that wallets have the same owner or acted together.",
   );
   if (selection === "scan-budget-reached") {
@@ -510,8 +514,8 @@ async function compute(ctx: Ctx, launch: EarlyBuyerLaunch, maxBuyers: number, fi
     );
   }
   if (fanOutNotChecked) limitations.push(`${plural(fanOutNotChecked, "shared funder")} ${fanOutNotChecked === 1 ? "was" : "were"} not checked for fan-out and ${fanOutNotChecked === 1 ? "is" : "are"} not counted as links.`);
-  if (creatorLowerBound) limitations.push("The creator has more than 1,000 HYPE transfers before the last early buy; only the first 1,000 were checked for direct funding.");
-  if (decimalsCached === null) limitations.push("Token decimals were not in the cache; 18 is assumed (Montra tokens use 18).");
+  if (creatorLowerBound) limitations.push("The creator has more than 1,000 ETH transfers before the last early buy; only the first 1,000 were checked for direct funding.");
+  if (decimalsCached === null) limitations.push("Token decimals were not in the cache; 18 is assumed (Pons tokens use 18).");
 
   const startTime = collected.launchedAt;
   const fmt = (raw: bigint) => formatUnits(raw, decimals);
@@ -540,15 +544,15 @@ async function compute(ctx: Ctx, launch: EarlyBuyerLaunch, maxBuyers: number, fi
         f === "not-checked"
           ? { status: "not-checked" }
           : f === null
-            ? { status: "no-incoming-hype" }
-            : { status: "found", firstFunder: f.first.from, firstFundingHype: fmtHype(f.first.amountWei), firstLargerFunder: f.firstLarger?.from ?? null },
+            ? { status: "no-incoming-native" }
+            : { status: "found", firstFunder: f.first.from, firstFundingNative: fmtNative(f.first.amountWei), firstLargerFunder: f.firstLarger?.from ?? null },
       links: analysis.perBuyer.get(b.wallet) as BuyerLinks,
     };
   });
 
   const stored: Stored = {
     token: launch.token,
-    chainId: ELYSIUM_CHAIN_ID,
+    chainId: CHAIN_ID,
     launch: { txHash: launch.txHash, block: launch.blockNumber, launchedAt: startTime, creator, supply: fmt(supplyRaw) },
     definition: { maxBuyers, earlyWindowSeconds: EARLY_WINDOW_SECONDS, highFanOutThreshold: HIGH_FAN_OUT },
     status: complete ? "complete" : "partial",
@@ -560,8 +564,8 @@ async function compute(ctx: Ctx, launch: EarlyBuyerLaunch, maxBuyers: number, fi
       recipientsWithUnknownType: unknownTypes,
       fundingChecked: wallets.length - fundingNotChecked,
       fundingNotChecked,
-      creatorHypeTransfersChecked: creatorRecipients !== null,
-      creatorHypeTransfersIsLowerBound: creatorLowerBound,
+      creatorNativeTransfersChecked: creatorRecipients !== null,
+      creatorNativeTransfersIsLowerBound: creatorLowerBound,
       fanOutChecked: fanOut.size - fanOutNotChecked,
       fanOutNotChecked,
     },
@@ -588,7 +592,7 @@ async function compute(ctx: Ctx, launch: EarlyBuyerLaunch, maxBuyers: number, fi
 /** Early buyers of a token, found from the token address alone (its first transfer is the launch). */
 export async function getEarlyBuyersForToken(input: string, opts: { maxBuyers?: number } = {}): Promise<EarlyBuyersResult> {
   const token = parseAddress(input);
-  if (!isRpcConfigured) throw new EarlyBuyersError("ELYSIUM_RPC_URL is not set.", 503);
+  if (!isRpcConfigured) throw new EarlyBuyersError("ROBINHOOD_RPC_URL is not set.", 503);
   const maxBuyers = opts.maxBuyers ?? DEFAULT_MAX_BUYERS;
   const ctx: Ctx = { calls: 0 };
   const hit = maxBuyers === DEFAULT_MAX_BUYERS ? store.get(token) : undefined;

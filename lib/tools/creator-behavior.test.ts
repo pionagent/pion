@@ -16,7 +16,8 @@ const state: { records: Rec[]; pending: string[]; found: { hash: string; timesta
   cached: new Set(),
 };
 
-vi.mock("@/lib/chain", () => ({ ELYSIUM_CHAIN_ID: 99901, isRpcConfigured: true, getPublicClient: () => ({}) }));
+vi.mock("@/lib/chain", () => ({ CHAIN_ID: 4663,
+  NATIVE_SYMBOL: "ETH", isRpcConfigured: true, getPublicClient: () => ({}) }));
 vi.mock("@/lib/tools/launches", () => ({
   LaunchDataError: class LaunchDataError extends Error {},
   discoverLaunchRecords: vi.fn(async (ctx: { calls: number }) => {
