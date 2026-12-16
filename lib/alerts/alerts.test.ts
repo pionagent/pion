@@ -307,3 +307,16 @@ describe("REST store", () => {
     await expect(failing.get("k")).rejects.not.toThrow(/secret-token|upstash/);
   });
 });
+
+describe("alert run cost limits", () => {
+  it("skips first-time creators with a free explorer count and measures only a few recent launches", async () => {
+    const { readFileSync } = await import("node:fs");
+    const logic = await import("@/lib/alerts/logic");
+    expect(logic.ALERT_MIN_CREATOR_LAUNCHES).toBe(2);
+    expect(logic.ALERT_RECENT_LAUNCHES).toBe(3);
+    const live = readFileSync("lib/alerts/live.ts", "utf8");
+    expect(live).toMatch(/findViaExplorerTxlist\(getAddress\(creator\)\)/);
+    expect(live).toMatch(/pre\.found\.length < ALERT_MIN_CREATOR_LAUNCHES/);
+    expect(live).toMatch(/getCreatorBehavior\(creator, opts\)/);
+  });
+});

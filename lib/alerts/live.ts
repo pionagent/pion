@@ -1,10 +1,10 @@
 import { erc20Abi, getAddress, type Address } from "viem";
-import { readAlertSettings, launchTxsFromRows, redact, type AlertSettings } from "@/lib/alerts/logic";
+import { ALERT_MIN_CREATOR_LAUNCHES, ALERT_RECENT_LAUNCHES, readAlertSettings, launchTxsFromRows, redact, type AlertSettings } from "@/lib/alerts/logic";
 import { runAlerts, type Assessment, type RunSummary } from "@/lib/alerts/run";
 import { createRestStore } from "@/lib/alerts/store";
 import { getPublicClient, isRpcConfigured } from "@/lib/chain";
 import { getCreatorBehavior, type CreatorBehaviorResult } from "@/lib/tools/creator-behavior";
-import { transfers } from "@/lib/tools/launch-discovery";
+import { findViaExplorerTxlist, transfers } from "@/lib/tools/launch-discovery";
 import { cachedTokenMeta, loadLaunchRecord, saveTokenMeta } from "@/lib/tools/launches";
 import { LAUNCHPADS, MULTICALL3 } from "@/lib/tools/launchpads";
 import { launchesFromExplorer } from "@/lib/tools/recent-launches";
@@ -57,6 +57,19 @@ function toAssessment(b: CreatorBehaviorResult, txHash: string): Assessment {
   };
 }
 
+/** What a skipped creator counts as: quiet, so nothing is posted, and no compute units are spent. */
+function notAssessed(launchesFound: number): Assessment {
+  return {
+    label: "insufficient data",
+    confidence: "low",
+    status: "complete",
+    launchesConfirmed: launchesFound,
+    launchesMeasured: 0,
+    rules: [],
+    thisLaunch: [],
+  };
+}
+
 async function sendTelegram(settings: AlertSettings, html: string): Promise<void> {
   let res: Response;
   try {
@@ -81,7 +94,7 @@ async function sendTelegram(settings: AlertSettings, html: string): Promise<void
 }
 
 /** Runs one alert run with the real dependencies. Never throws; returns what happened. */
-export async function runLiveAlerts(): Promise<RunSummary | { status: "not-configured"; problems: string[] } | { status: "error"; reason: string }> {
+export async function runLiveAlerts(): Promise<(RunSummary & { skippedFewLaunches?: number }) | { status: "not-configured"; problems: string[] } | { status: "error"; reason: string }> {
   const read = readAlertSettings(process.env);
   if (!read.ok) return { status: "not-configured", problems: read.problems };
   if (!isRpcConfigured) return { status: "not-configured", problems: ["ROBINHOOD_RPC_URL"] };
@@ -89,8 +102,9 @@ export async function runLiveAlerts(): Promise<RunSummary | { status: "not-confi
   const counter = installCuCounter();
   const ctx = { calls: 0 };
   const pad = LAUNCHPADS[0];
+  let skippedFewLaunches = 0;
   try {
-    return await runAlerts({
+    const summary = await runAlerts({
       store: createRestStore(settings.storeUrl, settings.storeToken),
       dailyCuBudget: settings.dailyCuBudget,
       now: Date.now,
@@ -111,8 +125,16 @@ export async function runLiveAlerts(): Promise<RunSummary | { status: "not-confi
         return r.kind === "launch" ? { kind: "launch", token: getAddress(r.token), creator: getAddress(r.txFrom) } : { kind: "not-launch" };
       },
       async assess(creator, txHash) {
-        let b = await getCreatorBehavior(creator);
-        for (let i = 1; i < ASSESS_TRIES && b.status === "partial"; i++) b = await getCreatorBehavior(creator);
+        // Free first look (explorer, no CU): a creator with fewer than ALERT_MIN_CREATOR_LAUNCHES launches, or one
+        // the explorer cannot count right now, is not assessed.
+        const pre = await findViaExplorerTxlist(getAddress(creator));
+        if (!pre || pre.found.length < ALERT_MIN_CREATOR_LAUNCHES) {
+          skippedFewLaunches++;
+          return notAssessed(pre?.found.length ?? 0);
+        }
+        const opts = { recent: ALERT_RECENT_LAUNCHES };
+        let b = await getCreatorBehavior(creator, opts);
+        for (let i = 1; i < ASSESS_TRIES && b.status === "partial"; i++) b = await getCreatorBehavior(creator, opts);
         return toAssessment(b, txHash);
       },
       async tokenMeta(token) {
@@ -135,6 +157,7 @@ export async function runLiveAlerts(): Promise<RunSummary | { status: "not-confi
       },
       send: (html) => sendTelegram(settings, html),
     });
+    return "checked" in summary ? { ...summary, skippedFewLaunches } : summary;
   } catch (err) {
     return { status: "error", reason: redact(err instanceof Error ? err.message : String(err)).slice(0, 200) };
   } finally {

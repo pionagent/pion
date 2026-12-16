@@ -17,7 +17,9 @@ confidence, the patterns seen and a neutral note. It links to nothing, because t
 - The route answers `202` at once and the run continues in the background (up to the 60 s function limit).
 - A run reads the newest launch transactions (one transfer-index page, 120 CU), keeps those from the cursor up to
   one hour ago (the assessment needs the first hour of buyers), and checks them oldest first: launch receipt,
-  creator assessment (up to 3 tries while partial), and a post when the label reports unusual patterns.
+  a free count of the creator's Pons launches from the explorer (creators with fewer than 2 launches, or when the
+  explorer cannot count them, are skipped without spending compute units), then the creator assessment over their
+  3 most recent launches (up to 3 tries while partial), and a post when the label reports unusual patterns.
 - A run stops after 20 launches, 45 seconds, or the daily compute-unit ceiling, and the next run continues there.
   A check that fails is tried again on the next run and skipped after 3 failures. When the cursor falls more than
   3 hours behind (for example after the daily ceiling), older launches are skipped.
@@ -43,6 +45,11 @@ Redeploy after changing a variable. Logs (Vercel → Logs, search `[alerts]`) sh
 removed.
 
 ## Cost
+
+Robinhood Chain is busy (about 250 to 300 Pons launches a day in December 2026), and most creators launch only
+once, so the run skips first-time creators (free explorer count) and measures only 3 recent launches of the rest.
+This keeps the run under the ceiling; the figures below were measured on the previous network and are a rough
+guide only.
 
 Assessments reuse the web app's loaders. On a warm cache one costs about 120 to 2,000 CU, sometimes 7,000; Vercel's
 cache is short-lived, so expect more. At 350 to 450 launches a day that is roughly 300,000 to 500,000 CU a day,

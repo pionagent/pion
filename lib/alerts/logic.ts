@@ -23,6 +23,16 @@ export const RUN_WORK_MS = 45_000;
 export const MAX_ATTEMPTS = 3;
 /** Default daily ceiling of compute units for alert runs (UTC day). */
 export const DEFAULT_DAILY_CU_BUDGET = 400_000;
+/**
+ * Creators with fewer Pons launches than this (counted free from the explorer's transaction index, this launch
+ * included) are not assessed: a first launch has no history to compare, and skipping it saves most of the daily
+ * compute units on a busy launchpad. Pion is about a wallet's track record, so repeat creators are what the
+ * channel watches.
+ */
+export const ALERT_MIN_CREATOR_LAUNCHES = 2;
+/** The alert run measures only this many of the creator's most recent launches (the web report uses more). */
+export const ALERT_RECENT_LAUNCHES = 3;
+
 /** Seen-launch markers are kept this long. */
 export const SEEN_TTL_SECONDS = 7 * 24 * 3600;
 
