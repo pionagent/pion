@@ -66,6 +66,15 @@ export const TOKEN = {
     notPublished: "Not published on the Elysium explorer",
     notPublishedNote: "Most tokens launched on Montra do not publish their source code.",
     unknown: "Could not be read from the Elysium explorer right now",
+    montraBase: (published: boolean | null) =>
+      `This token is a copy (EIP-1167 clone) of the base contract shared by Montra tokens; the code that runs is that contract's${
+        published === null ? "." : published ? ", and its source code is published." : ", and its source code is not published either."
+      }`,
+    otherBase: (published: boolean | null) =>
+      `This token is a copy (EIP-1167 clone) of another contract, which is not the base contract shared by Montra tokens; the code that runs is that contract's${
+        published === null ? "." : published ? ", and its source code is published." : ", and its source code is not published."
+      }`,
+    openBase: "Open base contract",
     open: "Open in explorer",
   },
 };

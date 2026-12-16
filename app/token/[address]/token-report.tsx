@@ -35,7 +35,13 @@ export type TokenCheckResponse = {
   };
   check: { status: "agrees" | "differs" | "not-checked"; block: number; checked?: number; reason?: string };
   /** Optional: older cached answers have no source code field. */
-  sourceCode?: { status: "published" | "not-published" | "unknown"; contractName?: string | null; compiler?: string | null; explorerUrl: string };
+  sourceCode?: {
+    status: "published" | "not-published" | "unknown";
+    contractName?: string | null;
+    compiler?: string | null;
+    explorerUrl: string;
+    cloneOf?: { base: string; baseStatus: "published" | "not-published" | "unknown"; montraBase: boolean; baseExplorerUrl: string } | null;
+  };
   status: "complete" | "partial";
   coverage: { transfersApplied: number; readToChainHead: boolean; throughBlock: number; throughTime: string | null; pagesThisRequest: number };
   limitations: string[];
@@ -179,6 +185,27 @@ function FactsBody({ d }: { d: TokenCheckResponse }) {
 
 /** Published / not published / unknown, in neutral words, with a link to the explorer page. */
 export function SourceCodeFact({ s }: { s: NonNullable<TokenCheckResponse["sourceCode"]> }) {
+  return (
+    <>
+      <OwnSourceCode s={s} />
+      {s.cloneOf && <CloneLine c={s.cloneOf} />}
+    </>
+  );
+}
+
+function CloneLine({ c }: { c: NonNullable<NonNullable<TokenCheckResponse["sourceCode"]>["cloneOf"]> }) {
+  const published = c.baseStatus === "unknown" ? null : c.baseStatus === "published";
+  return (
+    <span className="muted small" style={{ display: "block", marginTop: 4 }}>
+      {c.montraBase ? TOKEN.sourceCode.montraBase(published) : TOKEN.sourceCode.otherBase(published)}{" "}
+      <a href={c.baseExplorerUrl} target="_blank" rel="noopener noreferrer">
+        {TOKEN.sourceCode.openBase}
+      </a>
+    </span>
+  );
+}
+
+function OwnSourceCode({ s }: { s: NonNullable<TokenCheckResponse["sourceCode"]> }) {
   const link = (
     <a href={s.explorerUrl} className="small" target="_blank" rel="noopener noreferrer">
       {TOKEN.sourceCode.open}
@@ -197,9 +224,11 @@ export function SourceCodeFact({ s }: { s: NonNullable<TokenCheckResponse["sourc
     return (
       <>
         {TOKEN.sourceCode.notPublished} {link}
-        <span className="muted small" style={{ display: "block" }}>
-          {TOKEN.sourceCode.notPublishedNote}
-        </span>
+        {!s.cloneOf?.montraBase && (
+          <span className="muted small" style={{ display: "block" }}>
+            {TOKEN.sourceCode.notPublishedNote}
+          </span>
+        )}
       </>
     );
   }
