@@ -26,7 +26,7 @@ const MAX_ENTRIES = 1000;
  * base contract's code is what runs. Pons V2 tokens are full contracts, not clones (checked on 2026-12-16:
  * 3,248 bytes of code, the same in the tokens checked), so for them this stays empty.
  */
-export type CloneOf = { base: Address; baseStatus: "published" | "not-published" | "unknown"; montraBase: boolean; baseExplorerUrl: string };
+export type CloneOf = { base: Address; baseStatus: "published" | "not-published" | "unknown"; launchpadBase: boolean; baseExplorerUrl: string };
 
 /** A launchpad's shared clone base contract, when it uses one (none on Pons V2). */
 export const LAUNCHPAD_TOKEN_BASE: Address | null = null;
@@ -94,7 +94,7 @@ async function cloneInfo(fetchImpl: FetchLike, address: Address, now: number): P
   const hit = cache.get(baseKey);
   const status = hit && hit.until > now ? hit.value : await ownStatus(fetchImpl, base);
   if (!(hit && hit.until > now)) remember(baseKey, status, now);
-  return { base, baseStatus: status.status, montraBase: LAUNCHPAD_TOKEN_BASE !== null && base === LAUNCHPAD_TOKEN_BASE, baseExplorerUrl: explorerAddressUrl(base) };
+  return { base, baseStatus: status.status, launchpadBase: LAUNCHPAD_TOKEN_BASE !== null && base === LAUNCHPAD_TOKEN_BASE, baseExplorerUrl: explorerAddressUrl(base) };
 }
 
 function remember(key: string, value: SourceCode, now: number) {

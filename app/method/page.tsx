@@ -115,7 +115,7 @@ export default function MethodPage() {
 
         <h2>The base-rate survey</h2>
         <p>
-          The thresholds come from a survey made before Pion moved to Robinhood Chain: 100 launches on Montra, a launchpad on the Elysium network,
+          The thresholds come from a survey made before Pion moved to Robinhood Chain: 100 launches on the launchpad Pion read on its previous network,
           older than 24 hours and picked at random across the whole history of 60,361 launch transactions; the sampled launches date from 5 Nov
           to 9 Dec 2026. They have not been measured again on Pons yet, so treat them as a starting point. 37 of the 100 had early buyers other than the creator. Each threshold sits near the 95th
           percentile of that sample:

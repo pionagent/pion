@@ -1,7 +1,7 @@
 // All thresholds and weights for the wallet score, in one place.
 // Tune values here; the rules in rules.ts only read this object.
 //
-// Context for the defaults: the scale was set on Elysium, where no wallet could be older than ~52 days. Robinhood
+// Context for the defaults: the scale was set on the previous network, where no wallet could be older than ~52 days. Robinhood
 // Chain's first block is from 2026-04-30 and its public mainnet opened in early July 2026, so wallets can now be a
 // few months old: every wallet past 45 days gets full age points. The scale should be stretched as the chain gets older.
 
@@ -66,7 +66,7 @@ export const SCORING_CONFIG = {
     nearZeroNative: 0.0001,
     /**
      * ETH balance -> points, for balances at or above nearZeroNative. 0.0001 = 1, 0.001 = 5, 0.01+ = 10.
-     * Set on Elysium in HYPE (0.001 / 0.1 / 1) and scaled down 100x for ETH, a rough estimate of how much more
+     * Set on the previous network in its native coin (0.001 / 0.1 / 1) and scaled down 100x for ETH, a rough estimate of how much more
      * one ETH is worth, so similar dollar amounts earn similar points. Not measured; tune when needed.
      */
     curve: [
@@ -137,15 +137,15 @@ export type ScoringConfig = typeof SCORING_CONFIG;
  * Launch behavior of a creator wallet (separate from the wallet score above; it does not change it).
  *
  * There is no ground truth about how launches end, so every threshold marks what is UNUSUAL compared with
- * ordinary launches, not what is bad. Base rates come from docs/base-rates.md: a survey of 100 Montra launches on
- * Elysium (the network Pion read before Robinhood Chain) older than 24 hours (2026-11-05 to 2026-12-09), 37 of which
+ * ordinary launches, not what is bad. Base rates come from docs/base-rates.md: a survey of 100 launches on the launchpad
+ * Pion read before Robinhood Chain, older than 24 hours (2026-11-05 to 2026-12-09), 37 of which
  * had early buyers other than the creator. They have not been measured again on Pons yet, so they are a starting
  * point only. Liquidity removal is not a rule (see missingSignals).
  */
 export const LAUNCH_BEHAVIOR_CONFIG = {
   /** Version tag so stored assessments can be compared with the rules that made them. */
   version: "2026-12-11.3",
-  baseRatesSource: "docs/base-rates.md (survey of 100 Montra launches on Elysium, the network Pion read before Robinhood Chain, older than 24 hours, 2026-11-05 to 2026-12-09; not yet measured again on Pons)",
+  baseRatesSource: "docs/base-rates.md (survey of 100 launches on the launchpad Pion read before Robinhood Chain, older than 24 hours, 2026-11-05 to 2026-12-09; not yet measured again on Pons)",
 
   rules: {
     linkedToCreatorSupply: {

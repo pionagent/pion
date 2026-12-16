@@ -70,7 +70,7 @@ if (command === "report") {
 }
 
 if (!isRpcConfigured) {
-  log("ELYSIUM_RPC_URL is not set.");
+  log("ROBINHOOD_RPC_URL is not set.");
   process.exit(1);
 }
 

@@ -66,7 +66,7 @@ export const TOKEN = {
     notPublished: "Not published on the Robinhood Chain explorer",
     notPublishedNote: "Many launchpad tokens do not publish their source code; on its own this is a plain fact.",
     unknown: "Could not be read from the Robinhood Chain explorer right now",
-    montraBase: (published: boolean | null) =>
+    launchpadBase: (published: boolean | null) =>
       `This token is a copy (EIP-1167 clone) of the base contract shared by Pons tokens; the code that runs is that contract's${
         published === null ? "." : published ? ", and its source code is published." : ", and its source code is not published either."
       }`,

@@ -2,7 +2,7 @@
 // through its webhook instead (docs/telegram-bot.md). Both use the same handleUpdate (lib/bot/bot.ts).
 // Start: npm.cmd run bot (Windows) or npm run bot. Stop: Ctrl+C. While a webhook is set, Telegram refuses
 // polling (the bot logs a conflict and waits): remove it first with npm run telegram:webhook -- delete.
-// Reads TELEGRAM_BOT_TOKEN, TELEGRAM_ALLOWED_USER_IDS and ELYSIUM_RPC_URL from .env.local (loaded by the npm
+// Reads TELEGRAM_BOT_TOKEN, TELEGRAM_ALLOWED_USER_IDS and ROBINHOOD_RPC_URL from .env.local (loaded by the npm
 // script). Never logs the token, user IDs, chat IDs or message text.
 import { abortableSleep, createHandler, pollLoop } from "@/lib/bot/bot";
 import { runCheck } from "@/lib/bot/check";
@@ -20,14 +20,14 @@ import { getWalletHistory } from "@/lib/tools/wallet-history";
 const log = (line: string) => console.log(`${new Date().toISOString().slice(11, 19)} ${line}`);
 
 const token = process.env.TELEGRAM_BOT_TOKEN?.trim() ?? "";
-const secrets = [token, process.env.ELYSIUM_RPC_URL ?? "", process.env.BITQUERY_TOKEN ?? ""].filter(Boolean);
+const secrets = [token, process.env.ROBINHOOD_RPC_URL ?? "", process.env.BITQUERY_TOKEN ?? ""].filter(Boolean);
 
 if (!isTelegramTokenShape(token)) {
   log("TELEGRAM_BOT_TOKEN is missing or not in the expected format. Add it to .env.local and start again.");
   process.exit(1);
 }
 if (!isRpcConfigured) {
-  log("ELYSIUM_RPC_URL is not set. Add it to .env.local and start again.");
+  log("ROBINHOOD_RPC_URL is not set. Add it to .env.local and start again.");
   process.exit(1);
 }
 

@@ -103,7 +103,7 @@ describe("source code status from the Robinhood Chain explorer", () => {
     });
     expect(r.status).toBe("not-published");
     expect(r.cloneOf?.base.toLowerCase()).toBe(BASE);
-    expect(r.cloneOf).toMatchObject({ baseStatus: "not-published", montraBase: false });
+    expect(r.cloneOf).toMatchObject({ baseStatus: "not-published", launchpadBase: false });
     expect(TOKEN.sourceCode.otherBase(false)).toMatch(/not published either|not published/);
   });
 

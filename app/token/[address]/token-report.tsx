@@ -40,7 +40,7 @@ export type TokenCheckResponse = {
     contractName?: string | null;
     compiler?: string | null;
     explorerUrl: string;
-    cloneOf?: { base: string; baseStatus: "published" | "not-published" | "unknown"; montraBase: boolean; baseExplorerUrl: string } | null;
+    cloneOf?: { base: string; baseStatus: "published" | "not-published" | "unknown"; launchpadBase: boolean; baseExplorerUrl: string } | null;
   };
   /** Optional: older cached answers have no names. */
   names?: Record<string, { name: string; source: "pion" | "explorer" }>;
@@ -199,7 +199,7 @@ function CloneLine({ c }: { c: NonNullable<NonNullable<TokenCheckResponse["sourc
   const published = c.baseStatus === "unknown" ? null : c.baseStatus === "published";
   return (
     <span className="muted small" style={{ display: "block", marginTop: 4 }}>
-      {c.montraBase ? TOKEN.sourceCode.montraBase(published) : TOKEN.sourceCode.otherBase(published)}{" "}
+      {c.launchpadBase ? TOKEN.sourceCode.launchpadBase(published) : TOKEN.sourceCode.otherBase(published)}{" "}
       <a href={c.baseExplorerUrl} target="_blank" rel="noopener noreferrer">
         {TOKEN.sourceCode.openBase}
       </a>
@@ -226,7 +226,7 @@ function OwnSourceCode({ s }: { s: NonNullable<TokenCheckResponse["sourceCode"]>
     return (
       <>
         {TOKEN.sourceCode.notPublished} {link}
-        {!s.cloneOf?.montraBase && (
+        {!s.cloneOf?.launchpadBase && (
           <span className="muted small" style={{ display: "block" }}>
             {TOKEN.sourceCode.notPublishedNote}
           </span>

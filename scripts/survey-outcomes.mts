@@ -295,7 +295,7 @@ console.log(`Left to do: ${left.random} random, ${left.scan} scanned, ${left.tar
 console.log(`Estimate: about ${est.calls} calls and ${(est.cu / 1e6).toFixed(2)}M CU (free plan: 30M CU per month). Hard cap: ${CALL_CAP} calls; used so far: ${state.calls} calls, ${(state.cu / 1e6).toFixed(3)}M CU.`);
 if (ESTIMATE) process.exit(0);
 if (!isRpcConfigured) {
-  console.log("ELYSIUM_RPC_URL is not set.");
+  console.log("ROBINHOOD_RPC_URL is not set.");
   process.exit(1);
 }
 

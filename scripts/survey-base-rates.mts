@@ -220,7 +220,7 @@ type Row = {
 type PricePath = {
   status: "computed" | "too-many-transfers" | "unsupported";
   transfersRead: number;
-  liquiditySource: "launch-swap-event" | "montra-default" | "pons-curve";
+  liquiditySource: "launch-swap-event" | "previous-default" | "pons-curve";
   liquidity: string;
   launchToPeakPct: number | null;
   peakToNowPct: number | null;
@@ -425,7 +425,7 @@ function repeatedCreators(rows: Row[], pop: PopRow[]) {
 // ---- Main --------------------------------------------------------------------------------------------------
 
 async function main() {
-  if (!isRpcConfigured) throw new Error("ELYSIUM_RPC_URL is not set (run with --env-file=.env.local).");
+  if (!isRpcConfigured) throw new Error("ROBINHOOD_RPC_URL is not set (run with --env-file=.env.local).");
   const t0 = Date.now();
   state.runs++;
   try {

@@ -4,7 +4,7 @@ import path from "node:path";
 import { getAddress } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseTokenRows, type ParsedRow } from "@/lib/tools/early-buyers-parse";
-import { curveOf, launchReceipt, MONTRA } from "@/lib/tools/launch-test-helpers";
+import { curveOf, launchReceipt, PONS } from "@/lib/tools/launch-test-helpers";
 import { UNISWAP_V4 } from "@/lib/tools/launchpads";
 import {
   applyTransfers,
@@ -113,7 +113,7 @@ afterEach(() => {
 const CTX = (complete: boolean, nowIso = "2026-12-12T00:00:00.000Z") => ({
   launchedAt: launchTime,
   poolManager: CURVE,
-  tradingContracts: [CURVE, ...UNISWAP_V4.universalRouters, MONTRA.launcher],
+  tradingContracts: [CURVE, ...UNISWAP_V4.universalRouters, PONS.launcher],
   complete,
   nowIso,
 });

@@ -36,9 +36,9 @@ describe("DayStartStore", () => {
   });
 
   it("keys data by chain ID so chains never mix, and keeps other chains when saving", async () => {
-    const elysium = new DayStartStore(file, 4663, vi.fn());
-    elysium.set(20385, 111);
-    await elysium.flush();
+    const robinhood = new DayStartStore(file, 4663, vi.fn());
+    robinhood.set(20385, 111);
+    await robinhood.flush();
     const other = new DayStartStore(file, 1, vi.fn());
     expect(other.get(20385)).toBeUndefined();
     other.set(20385, 999);

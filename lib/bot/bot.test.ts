@@ -283,7 +283,7 @@ describe("error sanitizing", () => {
   it("a failing lookup becomes a safe reason in the reply, and the handler keeps going", async () => {
     const deps: CheckDeps = {
       getWalletHistory: async () => {
-        throw new Error(`HTTP request failed. URL: https://elysium.example/v2/${"k".repeat(32)} Details: boom`);
+        throw new Error(`HTTP request failed. URL: https://rpc.example/v2/${"k".repeat(32)} Details: boom`);
       },
       scoreWallet: () => score as never,
       findFundingSource: async () => funding as never,
@@ -294,7 +294,7 @@ describe("error sanitizing", () => {
     expect(o.wallet.state).toBe("error");
     const text = formatReport(o);
     expect(text).toContain("Could not load: wallet score and facts");
-    expect(text).not.toContain("elysium.example");
+    expect(text).not.toContain("rpc.example");
     expect(text).not.toContain("k".repeat(32));
   });
   it("no log line from the polling loop contains the token, even on network errors", async () => {

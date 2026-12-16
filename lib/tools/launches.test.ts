@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { getAddress, pad, type Address } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { launchReceipt, MONTRA } from "@/lib/tools/launch-test-helpers";
+import { launchReceipt, PONS } from "@/lib/tools/launch-test-helpers";
 
 // A fake Robinhood Chain RPC and explorer with LAUNCH_COUNT direct Pons launches by CREATOR, plus launches made
 // through another address (contractLaunches): the signer's transaction reaches Pons through `caller`, which is
@@ -39,15 +39,15 @@ const client = {
     }
     const p = params[0] as Record<string, unknown>;
     const from = p.fromAddress ? getAddress(p.fromAddress as string) : null;
-    if (p.toAddress === MONTRA.launcher && from) {
+    if (p.toAddress === PONS.launcher && from) {
       // Path 1: ETH sent into the launcher by this address (direct, or internal when it is a contract/7702 wallet).
-      const direct = from === CREATOR ? Array.from({ length: launchCount }, (_, i) => row(hashOf(i), CREATOR, MONTRA.launcher, 1000 + i, "external")) : [];
-      const internal = contractLaunches.filter((c) => c.caller === from).map((c) => row(c.hash, c.caller, MONTRA.launcher, c.block, "internal"));
+      const direct = from === CREATOR ? Array.from({ length: launchCount }, (_, i) => row(hashOf(i), CREATOR, PONS.launcher, 1000 + i, "external")) : [];
+      const internal = contractLaunches.filter((c) => c.caller === from).map((c) => row(c.hash, c.caller, PONS.launcher, c.block, "internal"));
       return { transfers: [...direct, ...internal] };
     }
-    if (p.toAddress === MONTRA.launcher) {
+    if (p.toAddress === PONS.launcher) {
       // Chain-wide index of internal transfers into the launcher.
-      return { transfers: contractLaunches.filter((c) => inRange(p, c.block)).map((c) => row(c.hash, c.caller, MONTRA.launcher, c.block, "internal")) };
+      return { transfers: contractLaunches.filter((c) => inRange(p, c.block)).map((c) => row(c.hash, c.caller, PONS.launcher, c.block, "internal")) };
     }
     return { transfers: [] }; // creator outflow and holder scans: nothing
   }),
@@ -63,7 +63,7 @@ const client = {
         token: c.token,
         blockNumber: c.block,
         firstBuyTokens: c.callerTokens,
-        firstBuyHype: BigInt(10) ** BigInt(18),
+        firstBuyNative: BigInt(10) ** BigInt(18),
       });
       return { ...r, from: c.signer, to: c.caller, blockNumber: BigInt(r.blockNumber) };
     }
@@ -101,7 +101,7 @@ async function startServer() {
 const explorerTx = (hash: string, from: string, block: number) => ({
   hash,
   from: from.toLowerCase(),
-  to: MONTRA.launcher.toLowerCase(),
+  to: PONS.launcher.toLowerCase(),
   input: "0xf85f8e41",
   isError: "0",
   txreceipt_status: "1",
@@ -221,7 +221,7 @@ describe("discovery paths", () => {
     expect(r.limitations.join(" ")).toMatch(/explorer's transaction index/);
     // No transfer-index call was needed to find them.
     const calls = client.request.mock.calls.map((c) => c[0] as { params: Record<string, unknown>[] });
-    expect(calls.some((c) => c.params[0]?.toAddress === MONTRA.launcher)).toBe(false);
+    expect(calls.some((c) => c.params[0]?.toAddress === PONS.launcher)).toBe(false);
   });
 
   it("does not find a launch another wallet signed through this contract, and says so", async () => {

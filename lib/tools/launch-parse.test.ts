@@ -11,7 +11,7 @@ import {
   tokenPriceInQuote,
 } from "@/lib/tools/launch-parse";
 import { UNISWAP_V4, ZERO_ADDRESS } from "@/lib/tools/launchpads";
-import { curveOf, launchReceipt, MONTRA } from "@/lib/tools/launch-test-helpers";
+import { curveOf, launchReceipt, PONS } from "@/lib/tools/launch-test-helpers";
 import receiptFixture from "@/lib/tools/fixtures/pons-launch-receipt.json";
 
 const CREATOR = getAddress("0xab2f7579a94275e6d6904c6db83aecc1fa4e4557");
@@ -22,8 +22,8 @@ const E18 = BigInt(10) ** BigInt(18);
 describe("parseLaunchReceipt", () => {
   it("reads a Pons launch with a creator first buy", () => {
     const r = parseLaunchReceipt(
-      launchReceipt({ txHash: HASH, creator: CREATOR, token: TOKEN, firstBuyTokens: BigInt(14_051) * E18, firstBuyHype: BigInt(594) * BigInt(10) ** BigInt(12) }),
-      MONTRA,
+      launchReceipt({ txHash: HASH, creator: CREATOR, token: TOKEN, firstBuyTokens: BigInt(14_051) * E18, firstBuyNative: BigInt(594) * BigInt(10) ** BigInt(12) }),
+      PONS,
       CREATOR,
     );
     expect(r.kind).toBe("launch");
@@ -42,7 +42,7 @@ describe("parseLaunchReceipt", () => {
 
   it("reads a real Pons launch made through another contract (saved receipt)", () => {
     const real = receiptFixture as LaunchReceipt;
-    const r = parseLaunchReceipt(real, MONTRA, getAddress(real.from));
+    const r = parseLaunchReceipt(real, PONS, getAddress(real.from));
     expect(r).toMatchObject({
       kind: "launch",
       blockNumber: 139627223,
@@ -57,7 +57,7 @@ describe("parseLaunchReceipt", () => {
   });
 
   it("reports no first buy when the creator received no tokens", () => {
-    const r = parseLaunchReceipt(launchReceipt({ txHash: HASH, creator: CREATOR, token: TOKEN }), MONTRA, CREATOR);
+    const r = parseLaunchReceipt(launchReceipt({ txHash: HASH, creator: CREATOR, token: TOKEN }), PONS, CREATOR);
     expect(r.kind === "launch" && r.creatorFirstBuyTokensRaw).toBe("0");
     expect(r.kind === "launch" && r.creatorFirstBuyQuoteRaw).toBe("0");
   });
@@ -65,11 +65,11 @@ describe("parseLaunchReceipt", () => {
   it("rejects TokenLaunched from another factory, and failed transactions", () => {
     const otherFactory = parseLaunchReceipt(
       launchReceipt({ txHash: HASH, creator: CREATOR, token: TOKEN, factory: getAddress("0xe0def4221b9840a610d4e7d55812a79a6431a8ec") }),
-      MONTRA,
+      PONS,
       CREATOR,
     );
     expect(otherFactory).toMatchObject({ kind: "not-launch", reason: expect.stringMatching(/Pons factory/) });
-    const failed = parseLaunchReceipt(launchReceipt({ txHash: HASH, creator: CREATOR, token: TOKEN, status: "reverted" }), MONTRA, CREATOR);
+    const failed = parseLaunchReceipt(launchReceipt({ txHash: HASH, creator: CREATOR, token: TOKEN, status: "reverted" }), PONS, CREATOR);
     expect(failed).toMatchObject({ kind: "not-launch", reason: "transaction failed" });
   });
 });
@@ -100,13 +100,13 @@ describe("holders and creator outflow", () => {
   const B = "0x00000000000000000000000000000000000000b2";
   it("rebuilds balances and excludes the pool and launch contracts from holders", () => {
     const balances = rebuildBalances([
-      { from: ZERO_ADDRESS, to: MONTRA.hook, rawValue: BigInt(1000) },
-      { from: MONTRA.hook, to: UNISWAP_V4.poolManager, rawValue: BigInt(1000) },
+      { from: ZERO_ADDRESS, to: PONS.hook, rawValue: BigInt(1000) },
+      { from: PONS.hook, to: UNISWAP_V4.poolManager, rawValue: BigInt(1000) },
       { from: UNISWAP_V4.poolManager, to: A, rawValue: BigInt(30) },
       { from: UNISWAP_V4.poolManager, to: B, rawValue: BigInt(10) },
       { from: B, to: UNISWAP_V4.poolManager, rawValue: BigInt(10) },
     ]);
-    const h = holderConcentration(balances, BigInt(1000), [UNISWAP_V4.poolManager, MONTRA.hook, MONTRA.launcher], UNISWAP_V4.poolManager);
+    const h = holderConcentration(balances, BigInt(1000), [UNISWAP_V4.poolManager, PONS.hook, PONS.launcher], UNISWAP_V4.poolManager);
     expect(h.holderCount).toBe(1);
     expect(h.top10SharePct).toBe(3);
     expect(h.poolSharePct).toBe(97);
@@ -116,10 +116,10 @@ describe("holders and creator outflow", () => {
     const out = summarizeCreatorOutflow(
       [
         { from: A, to: UNISWAP_V4.poolManager, rawValue: BigInt(5), timestamp: "2026-12-02T00:00:00Z" },
-        { from: A, to: MONTRA.launcher, rawValue: BigInt(3), timestamp: "2026-12-01T00:00:00Z" },
+        { from: A, to: PONS.launcher, rawValue: BigInt(3), timestamp: "2026-12-01T00:00:00Z" },
         { from: A, to: B, rawValue: BigInt(7), timestamp: "2026-12-03T00:00:00Z" },
       ],
-      [UNISWAP_V4.poolManager, MONTRA.launcher],
+      [UNISWAP_V4.poolManager, PONS.launcher],
     );
     expect(out).toEqual({ soldRaw: BigInt(8), movedOutRaw: BigInt(7), sellCount: 2, firstSellAt: "2026-12-01T00:00:00Z" });
   });

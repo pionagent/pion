@@ -492,7 +492,7 @@ export function assessCreatorBehavior(input: BehaviorInput, cfg: LaunchBehaviorC
   }
 
   const limitations = [
-    "Thresholds describe what is unusual compared with ordinary launches in the survey (Montra on Elysium, not yet measured again on Pons), not what is bad: there is no outcome data to test them against.",
+    "Thresholds describe what is unusual compared with ordinary launches in the survey (made on the launchpad Pion read before Robinhood Chain, not yet measured again on Pons), not what is bad: there is no outcome data to test them against.",
     `Weights and repeat level are judgments, not measured: the rule weights, group bonus, close-to-threshold credit and the ${c.repeatsWhenShareAtLeastPct}% repeat level were set by hand, not fitted to data.`,
     `Base rates come from a small survey, ${cfg.baseRatesSource}; the tails rest on about 5 launches each and may move with more data.`,
     "Only Pons is checked; launches on other Robinhood Chain launchpads are not included.",

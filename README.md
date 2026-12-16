@@ -1,6 +1,6 @@
 # Pion
 
-Pion checks a wallet on **Robinhood Chain** (Kinetiq's Hyperliquid L2, chain ID `99901`) and shows a readable
+Pion checks a wallet on **Robinhood Chain** (an Arbitrum Orbit chain, chain ID `4663`) and shows a readable
 report: a wallet score, where the wallet's first ETH came from, the tokens it launched on Pons, and how
 those launches compare with ordinary launches.
 

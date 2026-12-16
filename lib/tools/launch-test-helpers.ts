@@ -7,7 +7,7 @@ import type { LaunchReceipt, ReceiptLog } from "@/lib/tools/launch-parse";
 
 export const PONS_PAD = LAUNCHPADS[0];
 /** Kept for older tests: the launchpad under test. */
-export const MONTRA = PONS_PAD;
+export const PONS = PONS_PAD;
 const topicOf = (a: string) => pad(a as Address, { size: 32 });
 
 /** A made-up curve address per token, stable so tests can refer to it. */
@@ -27,7 +27,7 @@ export function launchReceipt(opts: {
   factory?: Address;
   firstBuyTokens?: bigint;
   /** Quote paid for the first buy (ETH, raw units). */
-  firstBuyHype?: bigint;
+  firstBuyNative?: bigint;
   /** Who receives the first buy; the creator by default. */
   firstBuyRecipient?: Address;
   status?: "success" | "reverted";
@@ -46,7 +46,7 @@ export function launchReceipt(opts: {
     },
   ];
   if (firstBuy > BigInt(0)) {
-    const quoteIn = opts.firstBuyHype ?? BigInt(0);
+    const quoteIn = opts.firstBuyNative ?? BigInt(0);
     logs.push(
       { address: opts.token, topics: [TOPICS.erc20Transfer, topicOf(curve), topicOf(recipient)], data: pad(`0x${firstBuy.toString(16)}`) },
       {

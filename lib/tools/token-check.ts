@@ -49,12 +49,12 @@ const ROWS_PER_PAGE = 1000;
 export const MAX_PAGES = 5;
 export const RESULT_TTL_MS = 5 * 60_000;
 /** A contract that is not a Pons launch is remembered this long, so asking again costs nothing. */
-const NOT_MONTRA_TTL_MS = 60 * 60_000;
+const NOT_PONS_TTL_MS = 60 * 60_000;
 const MAX_MEMORY_ENTRIES = 500;
 
 export class TokenCheckError extends Error {
   readonly status: number;
-  readonly kind: "not-montra" | "paused" | "rpc" | "config";
+  readonly kind: "not-pons" | "paused" | "rpc" | "config";
   constructor(message: string, kind: TokenCheckError["kind"], status: number) {
     super(message);
     this.name = "TokenCheckError";
@@ -63,7 +63,7 @@ export class TokenCheckError extends Error {
   }
 }
 
-export const NOT_MONTRA_MESSAGE = "This address is not a token launched on Pons.";
+export const NOT_PONS_MESSAGE = "This address is not a token launched on Pons.";
 
 type StoredLaunch = { txHash: string; block: number; launchedAt: string; creator: Address; launcherCaller: Address | null; mintedRaw: string; curve: Address };
 type Stored = { schemaVersion: number; launch: StoredLaunch; state: ReplayState; updatedAt: string };
@@ -178,12 +178,12 @@ async function readPages(ctx: Ctx, token: Address, fromBlock: number, first?: { 
 async function findLaunch(ctx: Ctx, token: Address) {
   const first = await transferPage(ctx, token, 0);
   const firstRow = first.rows[0];
-  if (!firstRow) throw new TokenCheckError(NOT_MONTRA_MESSAGE, "not-montra", 404);
+  if (!firstRow) throw new TokenCheckError(NOT_PONS_MESSAGE, "not-pons", 404);
   const scratch = { calls: 0 };
   const record = await loadLaunchRecord(scratch, firstRow.hash);
   // loadLaunchRecord counts a receipt read only when the receipt was not cached.
   for (let i = 0; i < scratch.calls; i++) spend(ctx, "eth_getTransactionReceipt");
-  if (record.kind !== "launch" || getAddress(record.token) !== token) throw new TokenCheckError(NOT_MONTRA_MESSAGE, "not-montra", 404);
+  if (record.kind !== "launch" || getAddress(record.token) !== token) throw new TokenCheckError(NOT_PONS_MESSAGE, "not-pons", 404);
   const time = firstRow.metadata?.blockTimestamp?.replace(".000Z", "Z");
   if (!time) throw new TokenCheckError("The launch time of this token could not be read.", "rpc", 502);
   const launch: StoredLaunch = {
@@ -381,7 +381,7 @@ export async function getTokenCheck(input: string, opts: { now?: () => Date; bud
   const hit = results.get(token);
   if (hit && now.getTime() - hit.at < RESULT_TTL_MS) return { ...hit.value, cached: true, rpcCalls: 0, cuUsed: 0 };
   const no = notPons.get(token);
-  if (no !== undefined && now.getTime() - no < NOT_MONTRA_TTL_MS) throw new TokenCheckError(NOT_MONTRA_MESSAGE, "not-montra", 404);
+  if (no !== undefined && now.getTime() - no < NOT_PONS_TTL_MS) throw new TokenCheckError(NOT_PONS_MESSAGE, "not-pons", 404);
 
   const running = inflight.get(token);
   if (running) return running;
@@ -394,7 +394,7 @@ export async function getTokenCheck(input: string, opts: { now?: () => Date; bud
       return r;
     })
     .catch(async (err) => {
-      if (err instanceof TokenCheckError && err.kind === "not-montra") remember(notPons, token, now.getTime());
+      if (err instanceof TokenCheckError && err.kind === "not-pons") remember(notPons, token, now.getTime());
       await budget.flush();
       throw err;
     })

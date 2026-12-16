@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { getAddress, type Address } from "viem";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { curveOf, launchReceipt, MONTRA } from "@/lib/tools/launch-test-helpers";
+import { curveOf, launchReceipt, PONS } from "@/lib/tools/launch-test-helpers";
 
 // A fake Robinhood Chain RPC with one Pons launch of TOKEN by CREATOR (block 1000) and four early buyers:
 //  B1 (launch block) and B2 (next block) first funded by BUSY, which sent ETH to 500 addresses;
@@ -32,7 +32,7 @@ const tokenRow = (from: string, to: string, amount: bigint, block: number, tx: n
   rawContract: { value: `0x${amount.toString(16)}`, address: TOKEN.toLowerCase() },
   metadata: { blockTimestamp: new Date(Date.parse(launchTime) + (block - 1000) * 1000).toISOString() },
 });
-const hype = (from: string, to: string, block: number) => ({
+const native = (from: string, to: string, block: number) => ({
   hash: h(5000 + block),
   from: from.toLowerCase(),
   to: to.toLowerCase(),
@@ -66,7 +66,7 @@ const client = {
   request: vi.fn(async ({ method, params }: { method: string; params: unknown[] }) => {
     if (method === "eth_getTransactionByHash") {
       const hash = params[0] as string;
-      return { from: signers[hash] ?? FAR, to: hash === h(4) ? AGG : MONTRA.launcher, type: "0x2" };
+      return { from: signers[hash] ?? FAR, to: hash === h(4) ? AGG : PONS.launcher, type: "0x2" };
     }
     if (method === "eth_call") {
       const data = (params[0] as { data: string }).data.slice(2 + 78);
@@ -83,11 +83,11 @@ const client = {
     const from = p.fromAddress ? getAddress(p.fromAddress as string) : null;
     if (to) {
       if (fundingFails) throw new Error("upstream failure https://example.invalid/v2/SECRETKEY1234567890123456789");
-      return { transfers: firstFunder[to] ? [hype(firstFunder[to], to, 10)] : [] };
+      return { transfers: firstFunder[to] ? [native(firstFunder[to], to, 10)] : [] };
     }
-    if (from === BUSY) return { transfers: Array.from({ length: 1000 }, (_, i) => hype(BUSY, a(0x10000 + (i % 500)), 20 + i)), pageKey: "next" };
-    if (from === SMALL) return { transfers: [hype(SMALL, CREATOR, 10), hype(SMALL, S3, 10)] };
-    if (from === CREATOR) return { transfers: [hype(CREATOR, B2, 999)] };
+    if (from === BUSY) return { transfers: Array.from({ length: 1000 }, (_, i) => native(BUSY, a(0x10000 + (i % 500)), 20 + i)), pageKey: "next" };
+    if (from === SMALL) return { transfers: [native(SMALL, CREATOR, 10), native(SMALL, S3, 10)] };
+    if (from === CREATOR) return { transfers: [native(CREATOR, B2, 999)] };
     return { transfers: [] };
   }),
   getTransactionReceipt: vi.fn(async ({ hash }: { hash: string }) => {
