@@ -12,17 +12,17 @@ export const NEUTRAL_NOTE = "Unusual means rare compared with ordinary launches.
 
 export const HOME = {
   inputLabel: "Wallet or token address",
-  inputPlaceholder: "Search by wallet or token address (0x…)",
+  inputPlaceholder: "Paste an address (0x…)",
   submit: "Check",
   /** Shown on the button while the search box finds out whether the address is a wallet or a token. */
   resolving: "Checking…",
   invalidInput: "Enter a wallet or token address: 0x followed by 40 hexadecimal characters (0-9, a-f).",
   invalidFromUrl: "That is not a valid wallet address, so there is no report for it. An address is 0x followed by 40 hexadecimal characters.",
-  examplesTitle: "Examples",
+  examplesTitle: "Try an example:",
   examples: [
-    { kind: "wallet", address: "0x65467c70eb9456bb266b623839d029df89f0e7d7", note: "a wallet with many launches on Pons" },
-    { kind: "wallet", address: "0xe2b03c5e7fa25927f92e27a9331e7daf5b72c029", note: "another wallet with several launches" },
-    { kind: "token", address: "0x5a26a63f9b33d67dd1d0cf5d947a86222eb3ab3c", note: "a Pons token that graduated to its Uniswap pool" },
+    { kind: "wallet", address: "0x65467c70eb9456bb266b623839d029df89f0e7d7", note: "Many launches" },
+    { kind: "wallet", address: "0xe2b03c5e7fa25927f92e27a9331e7daf5b72c029", note: "Several launches" },
+    { kind: "token", address: "0x5a26a63f9b33d67dd1d0cf5d947a86222eb3ab3c", note: "Graduated token" },
   ] as const,
   methodLink: "How Pion works",
 };
@@ -136,10 +136,10 @@ export const TOKEN_HERO = {
 };
 
 export const HERO = {
-  label: "Wallet report",
-  titleLead: "Check a Robinhood Chain wallet:",
-  titleAccent: "its age and activity.",
-  body: "Where its first ETH came from, the tokens it launched on Pons and how they compare with ordinary launches.",
+  label: "Wallet reputation",
+  titleLead: "A wallet's reputation,",
+  titleAccent: "read from its launch history.",
+  body: "See a creator's track record on Robinhood Chain: wallet score, past Pons launches and who funded it first.",
 };
 
 export const LAYOUT = {

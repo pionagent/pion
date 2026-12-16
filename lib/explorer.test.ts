@@ -193,7 +193,8 @@ describe("explorer source checks", () => {
       const src = read(f);
       expect(src, f).not.toMatch(/getPublicClient|loadNetworkStats|loadRecentLaunches|launch-discovery|alchemy_|from "viem"/);
     }
-    expect(read("app/explorer/home-explorer.tsx")).toMatch(/getNetworkStats\(\)/);
+    // The home page shows only launch activity; block, block time and gas are in the status bar.
+    expect(read("app/explorer/home-explorer.tsx")).not.toMatch(/getNetworkStats\(\)/);
     expect(read("app/explorer/home-explorer.tsx")).toMatch(/getRecentLaunches\(\)/);
     expect(read("app/explorer/status-bar.tsx")).toMatch(/getNetworkStats\(\)/);
     // The loaders run only inside sharedCache.

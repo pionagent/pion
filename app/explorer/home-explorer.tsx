@@ -1,21 +1,16 @@
 import Link from "next/link";
 import { connection } from "next/server";
 import { requestTimeMs, type CacheRead } from "@/lib/tools/shared-cache";
-import { getNetworkStats, type NetworkStats } from "@/lib/tools/network-stats";
+import type { NetworkStats } from "@/lib/tools/network-stats";
 import { getRecentLaunches, WINDOW_HOURS, type RecentLaunches } from "@/lib/tools/recent-launches";
 import {
   describeHourly,
-  formatBlockNumber,
-  formatGwei,
-  formatSeconds,
   hourlyBuckets,
   relativeTime,
   shortAddress,
 } from "@/lib/ui/explorer-format";
-import type { CountKind } from "@/lib/motion";
-import CountUp from "../motion/count-up";
 import CopyButton from "./copy-button";
-import { Icon, type IconName } from "./icons";
+import { Icon } from "./icons";
 
 // The home page's explorer block: four stat cards, the launches-per-hour chart and the latest launches. Every
 // figure comes from the shared caches (lib/tools/network-stats.ts, 5 minutes; lib/tools/recent-launches.ts,
@@ -27,64 +22,28 @@ const DASH = "—";
 
 export async function StatCards() {
   await connection();
-  const [stats, launches] = await Promise.all([getNetworkStats(), getRecentLaunches()]);
-  return <StatCardsView stats={stats} launches={launches} nowMs={requestTimeMs()} />;
-}
-
-/** One stat card. With `count`, the value counts up once as it comes into view (app/motion/count-up.tsx); the
- *  final text is `value`, formatted exactly as before. */
-function StatCard({ icon, label, value, unit, count }: { icon: IconName; label: string; value: string; unit?: string; count?: { value: number | null; kind: CountKind } }) {
-  const missing = value === DASH;
-  return (
-    <div className="stat-card panel">
-      <p className="stat-label">
-        <Icon name={icon} size={16} />
-        {label}
-      </p>
-      <p className={missing ? "stat-value muted" : "stat-value"}>
-        {count && !missing ? <CountUp value={count.value} final={value} kind={count.kind} /> : value}
-        {!missing && unit && <span className="stat-unit"> {unit}</span>}
-      </p>
-    </div>
-  );
+  const launches = await getRecentLaunches();
+  return <StatCardsView launches={launches} nowMs={requestTimeMs()} />;
 }
 
 export function StatCardsView({
-  stats,
   launches,
   nowMs,
 }: {
-  stats: CacheRead<NetworkStats> | null;
+  /** Not shown any more (the status bar has block, block time and gas); kept so callers need not change. */
+  stats?: CacheRead<NetworkStats> | null;
   launches: CacheRead<RecentLaunches> | null;
   nowMs: number;
 }) {
-  const s = stats?.value ?? null;
   const l = launches?.value ?? null;
   const buckets = l ? hourlyBuckets(l.timesMs, nowMs, WINDOW_HOURS) : null;
   const count = buckets ? buckets.reduce((a, b) => a + b, 0) : null;
   const countText = count === null ? DASH : `${count.toLocaleString("en-US")}${l?.capped ? "+" : ""}`;
 
+  // Block, block time and gas are in the status bar on every page, so the home page shows only the launches.
   return (
-    <section className="explorer-stats" aria-label="Network figures">
-      <div className="stat-grid">
-        <StatCard icon="cube" label="Latest block" value={s ? formatBlockNumber(s.latestBlock) : DASH} count={{ value: s ? Number(s.latestBlock) : null, kind: "int" }} />
-        <StatCard
-          icon="clock"
-          label="Average block time"
-          value={s && s.avgBlockTimeS !== null ? formatSeconds(s.avgBlockTimeS) : DASH}
-          unit="s"
-          count={{ value: s?.avgBlockTimeS ?? null, kind: "fixed1" }}
-        />
-        <StatCard
-          icon="gas"
-          label="Gas price"
-          value={s ? formatGwei(BigInt(s.gasPriceWei)) : DASH}
-          unit="gwei"
-          count={{ value: s ? Number(BigInt(s.gasPriceWei)) / 1e9 : null, kind: "fixed2" }}
-        />
-        <StatCard icon="rocket" label={`Launches in ${WINDOW_HOURS} hours`} value={countText} count={{ value: count, kind: "int" }} />
-      </div>
-      <LaunchChart buckets={buckets} capped={Boolean(l?.capped)} loading={launches === null} />
+    <section className="explorer-stats" aria-label="Launch activity">
+      <LaunchChart buckets={buckets} capped={Boolean(l?.capped)} loading={launches === null} countText={countText} />
     </section>
   );
 }
@@ -94,11 +53,21 @@ const CHART_H = 150;
 const CHART_PAD = 6;
 
 /** Area chart of launches per hour, oldest on the left. Inline SVG; the caption carries the same facts. */
-function LaunchChart({ buckets, capped, loading }: { buckets: number[] | null; capped: boolean; loading: boolean }) {
+function LaunchChart({ buckets, capped, loading, countText }: { buckets: number[] | null; capped: boolean; loading: boolean; countText: string }) {
   const title = `Launches per hour, last ${WINDOW_HOURS} hours`;
+  const head = (
+    <div className="chart-head">
+      <p className="stat-label">
+        <Icon name="rocket" size={16} />
+        Launches on Pons in {WINDOW_HOURS} hours
+      </p>
+      <p className={countText === DASH ? "stat-value muted" : "stat-value"}>{countText}</p>
+    </div>
+  );
   if (!buckets) {
     return (
       <figure className="chart-card panel">
+        {head}
         <figcaption className="chart-title">{title}</figcaption>
         <div className="chart-empty muted">{loading ? "Loading launch data…" : "Launch data unavailable right now."}</div>
       </figure>
@@ -112,6 +81,7 @@ function LaunchChart({ buckets, capped, loading }: { buckets: number[] | null; c
   const summary = describeHourly(buckets) + (capped ? " Older launches in the window were not counted." : "");
   return (
     <figure className="chart-card panel">
+      {head}
       <p className="chart-title">{title}</p>
       <svg className="chart" viewBox={`0 0 ${CHART_W} ${CHART_H}`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
         {[0.25, 0.5, 0.75].map((f) => (

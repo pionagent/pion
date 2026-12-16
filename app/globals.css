@@ -410,7 +410,7 @@ a:hover {
 /* ---------- Hero ---------- */
 
 .hero {
-  min-height: 600px;
+  min-height: 480px;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -440,7 +440,7 @@ a:hover {
 }
 
 .hero h1 {
-  font-size: 54px;
+  font-size: 42px;
   font-weight: 650;
   line-height: 1.06;
   letter-spacing: -0.03em;
@@ -455,7 +455,7 @@ a:hover {
 }
 
 .hero-body {
-  font-size: 19px;
+  font-size: 17px;
   color: var(--muted);
   max-width: 620px;
 }
@@ -528,6 +528,42 @@ a:hover {
 .examples a {
   font-family: var(--mono);
   word-break: break-all;
+}
+
+/* Home examples: short chips (short address + a two-word note) instead of full addresses. */
+.examples ul:has(.example-chip) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.examples a.example-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  background: var(--panel);
+  color: var(--ink);
+  text-decoration: none;
+  font-family: inherit;
+  word-break: normal;
+}
+
+.examples a.example-chip:hover {
+  border-color: var(--acc);
+}
+
+.example-chip .mono {
+  font-family: var(--mono);
+  color: var(--acc);
+}
+
+.chart-head {
+  display: grid;
+  gap: 4px;
 }
 
 .status-line {
@@ -1508,11 +1544,11 @@ th {
   }
 
   .hero h1 {
-    font-size: 38px;
+    font-size: 30px;
   }
 
   .hero-body {
-    font-size: 17px;
+    font-size: 16px;
   }
 
   .input-row .btn {
@@ -2234,6 +2270,86 @@ th {
   }
 }
 
+/* Search: a pill-shaped field like the example chips, and the Check button as its own pill on the right, on every
+   screen (phones included). */
+.address-form .search-bar {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.address-form .search-bar:has(input:focus-visible),
+.address-form .search-bar:has(input[aria-invalid="true"]) {
+  border: 0;
+  outline: none;
+}
+
+.address-form .search-bar input {
+  flex: 1;
+  min-height: 44px;
+  padding: 8px 16px 8px 42px;
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  background: var(--panel);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  font-size: 15px;
+}
+
+.address-form .search-bar input:focus-visible {
+  border-color: var(--acc);
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+
+.address-form .search-bar input[aria-invalid="true"] {
+  border-color: var(--error);
+}
+
+.address-form .search-bar .search-icon {
+  left: 16px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.address-form .search-bar .key-hint {
+  display: none;
+}
+
+.address-form .search-bar .btn {
+  width: auto;
+  flex-shrink: 0;
+  min-height: 44px;
+  padding: 8px 22px;
+  border-radius: 999px;
+  border: 1px solid var(--acc);
+  background: var(--accsoft);
+  color: var(--acc);
+  font-size: 14px;
+}
+
+.address-form .search-bar .btn:hover {
+  background: var(--acc);
+  color: var(--btntext);
+}
+
+@media (max-width: 639px) {
+  .address-form .search-bar input {
+    font-size: 16px;
+    padding-left: 40px;
+  }
+
+  .address-form .search-bar .btn {
+    padding: 8px 18px;
+  }
+}
+
 /* Stat cards and the launches-per-hour chart. */
 .explorer-stats {
   display: grid;
@@ -2349,7 +2465,7 @@ th {
 
 @media (min-width: 1024px) {
   .explorer-stats {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
