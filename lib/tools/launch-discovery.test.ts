@@ -1,7 +1,7 @@
 import { getAddress } from "viem";
 import { describe, expect, it } from "vitest";
-import { classifyPath, deployerLogsToFound, mergeFound, type FoundLaunchTx } from "@/lib/tools/launch-discovery";
-import { LAUNCHPADS, TOPICS } from "@/lib/tools/launchpads";
+import { classifyPath, launchTxsFromTxlist, mergeFound, type FoundLaunchTx } from "@/lib/tools/launch-discovery";
+import { LAUNCHPADS } from "@/lib/tools/launchpads";
 
 const W = getAddress("0x00000000000000000000000000000000000000a1");
 const OTHER = getAddress("0x00000000000000000000000000000000000000b2");
@@ -40,36 +40,44 @@ describe("mergeFound", () => {
   });
 });
 
-describe("deployerLogsToFound (explorer log index)", () => {
+describe("launchTxsFromTxlist (explorer transaction index)", () => {
   const PAD = LAUNCHPADS[0];
   const W = getAddress("0x65467c70eb9456bb266b623839d029df89f0e7d7");
-  const word = (a: string) => `0x${a.toLowerCase().slice(2).padStart(64, "0")}`;
-  const log = (deployer: string, over: Record<string, unknown> = {}) => ({
-    address: PAD.factory.toLowerCase(),
-    topics: [TOPICS.tokenLaunched, word("0x01"), word("0x02"), word(deployer)],
-    transactionHash: `0x${"ab".repeat(32)}`,
-    blockNumber: "0x852b2d7",
-    timeStamp: "0x6943a2c0",
+  const tx = (over: Record<string, unknown> = {}) => ({
+    hash: `0x${"ab".repeat(32)}`,
+    to: PAD.launcher.toLowerCase(),
+    input: "0xf85f8e410000",
+    isError: "0",
+    txreceipt_status: "1",
+    timeStamp: "1797367329",
+    blockNumber: "139000000",
     ...over,
   });
 
-  it("keeps TokenLaunched logs of the factory that name this wallet as deployer", () => {
-    const r = deployerLogsToFound({ status: "1", message: "OK", result: [log(W), log("0x00000000000000000000000000000000000000cc", { transactionHash: `0x${"cd".repeat(32)}` })] }, PAD, W);
-    expect(r?.found.map((f) => f.hash)).toEqual([`0x${"ab".repeat(32)}`]);
+  it("keeps successful launch calls to the Pons router or factory", () => {
+    const r = launchTxsFromTxlist(
+      {
+        status: "1",
+        message: "OK",
+        result: [
+          tx(),
+          tx({ hash: `0x${"cd".repeat(32)}`, to: PAD.factory.toLowerCase(), input: "0xa72101af00" }),
+          tx({ hash: `0x${"ef".repeat(32)}`, input: "0x12345678" }), // a buy, not a launch
+          tx({ hash: `0x${"aa".repeat(32)}`, isError: "1" }), // failed
+          tx({ hash: `0x${"bb".repeat(32)}`, to: "0x00000000000000000000000000000000000000ee" }), // another contract
+        ],
+      },
+      W,
+    );
+    expect(r?.found.map((f) => f.hash)).toEqual([`0x${"ab".repeat(32)}`, `0x${"cd".repeat(32)}`]);
     expect(r?.found[0]).toMatchObject({ via: "from-this-address", transferKind: "external", caller: W });
     expect(r?.found[0].timestamp).toMatch(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
-    expect(r?.lastBlock).toBe(0x852b2d7);
+    expect(r?.rows).toBe(5);
   });
 
-  it("ignores logs from another contract or with another event", () => {
-    const r = deployerLogsToFound({ status: "1", result: [log(W, { address: "0x00000000000000000000000000000000000000ee" }), log(W, { topics: [TOPICS.curveBuy, word(W), word(W), word(W)] })] }, PAD, W);
-    expect(r?.found).toEqual([]);
-  });
-
-  it("reads 'no logs found' as an empty answer and anything else as unavailable", () => {
-    expect(deployerLogsToFound({ status: "0", message: "No logs found", result: [] }, PAD, W)?.found).toEqual([]);
-    expect(deployerLogsToFound({ status: "0", message: "Invalid API key", result: null }, PAD, W)).toBeNull();
-    expect(deployerLogsToFound(null, PAD, W)).toBeNull();
-    expect(deployerLogsToFound("<html>", PAD, W)).toBeNull();
+  it("reads 'no transactions found' as an empty answer and anything else as unavailable", () => {
+    expect(launchTxsFromTxlist({ status: "0", message: "No transactions found", result: [] }, W)?.found).toEqual([]);
+    expect(launchTxsFromTxlist({ status: "0", message: "Invalid API key", result: null }, W)).toBeNull();
+    expect(launchTxsFromTxlist(null, W)).toBeNull();
   });
 });

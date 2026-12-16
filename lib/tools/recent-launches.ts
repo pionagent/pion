@@ -95,7 +95,7 @@ export async function launchesFromExplorer(nowMs: number, hours = WINDOW_HOURS):
   const pad = LAUNCHPADS[0];
   const getJson = async (url: string | null) => {
     if (!url) return null;
-    const res = await fetch(url, { signal: AbortSignal.timeout(6000), headers: { accept: "application/json" } });
+    const res = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: { accept: "application/json" } });
     return res.ok ? ((await res.json()) as unknown) : null;
   };
   try {

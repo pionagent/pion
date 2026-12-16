@@ -4,7 +4,7 @@ import { CHAIN_ID, getPublicClient } from "@/lib/chain";
 import { codeSizeCallData, EIP7702_CODE_SIZE, parseCodeSizes } from "@/lib/tools/early-buyers-parse";
 import { cacheDir, JsonChainStore } from "@/lib/tools/json-store";
 import { explorerApiUrl } from "@/lib/tools/explorer-api";
-import { LAUNCHPADS, TOPICS, type Launchpad } from "@/lib/tools/launchpads";
+import { LAUNCHPADS, type Launchpad } from "@/lib/tools/launchpads";
 import { safeRpcReason } from "@/lib/tools/rpc-errors";
 
 // How a wallet's token launches are found (full history, RPC only). On Robinhood Chain a Pons launch is a
@@ -19,10 +19,11 @@ import { safeRpcReason } from "@/lib/tools/rpc-errors";
 //   provider's internal-transfer index, which Robinhood Chain does not have (checked in Alchemy's docs on
 //   2026-12-16). It is kept in the code for chains that have it, and reported as not checked here.
 //
-// Path 0, preferred: the explorer's log index (Blockscout getLogs, no Alchemy CU). TokenLaunched names the
-//   deployer as an indexed topic, so one call lists every launch whose deployer is this wallet over the whole
-//   history (the deployer was the signer in 40 of 40 launches checked on 2026-12-16). It needs
-//   BLOCKSCOUT_API_KEY; without it, or when the explorer fails, Path 1 is used instead.
+// Path 0, preferred: the explorer's transaction index (Blockscout txlist, no Alchemy CU). The wallet's own
+//   transactions are listed newest first, and calls to the Pons router or factory with a launch selector are
+//   kept (54 of 60 launches checked on 2026-12-16 were such calls). A full-history getLogs on the factory
+//   filtered by deployer was tried first, but it was too slow to answer. It needs BLOCKSCOUT_API_KEY; without
+//   it, or when the explorer fails, Path 1 is used instead.
 // Path 1, fallback: the router also receives ETH for ordinary curve buys, so some of these transactions turn
 //   out not to be launches once their receipt is read; they are counted and left out.
 
@@ -174,35 +175,41 @@ export async function transfers(ctx: Ctx, params: Record<string, unknown>, maxPa
 const ts = (r: Row) => r.metadata?.blockTimestamp?.replace(".000Z", "Z") ?? null;
 const hex = (n: number) => `0x${n.toString(16)}`;
 
-/** Rows one explorer getLogs call returns at most. */
-export const EXPLORER_LOG_ROWS = 1000;
-const EXPLORER_PAGES = 3;
-const EXPLORER_TIMEOUT_MS = 8_000;
+/** Rows one explorer txlist call returns (page size). */
+export const EXPLORER_TX_ROWS = 1000;
+const EXPLORER_PAGES = 5;
+const EXPLORER_TIMEOUT_MS = 15_000;
+/**
+ * Function selectors that launch a token on Pons: the router's launch-and-buy and the factory's two launch
+ * functions. Checked on 60 launches on 2026-12-16: 54 were such calls, signed by the deployer.
+ */
+export const PONS_LAUNCH_SELECTORS = ["0xf85f8e41", "0xa72101af", "0xf35abbcf"] as const;
 
-type ExplorerLog = { address?: string; topics?: (string | null)[]; transactionHash?: string; blockNumber?: string; timeStamp?: string };
+type ExplorerTx = { hash?: string; to?: string | null; input?: string; methodId?: string; isError?: string; txreceipt_status?: string; timeStamp?: string; blockNumber?: string };
 
 /**
- * TokenLaunched logs of one factory whose deployer is `wallet`, from an explorer getLogs body. Pure.
- * Returns null when the body is not a usable answer (an error), [] for "no logs found".
+ * Launch transactions among a wallet's own transactions, from an explorer txlist body. Pure.
+ * Keeps successful calls to a Pons router or factory with a launch selector. Returns null when the body is not
+ * a usable answer (an error), and an empty list for "no transactions found".
  */
-export function deployerLogsToFound(body: unknown, pad: Launchpad, wallet: Address): { found: FoundLaunchTx[]; lastBlock: number; rows: number } | null {
+export function launchTxsFromTxlist(body: unknown, wallet: Address): { found: FoundLaunchTx[]; rows: number } | null {
   const b = body as { status?: string; message?: string; result?: unknown } | null;
-  if (!b || typeof b !== "object") return null;
-  if (!Array.isArray(b.result)) return null;
-  if (b.status !== "1" && !(b.status === "0" && /no (records|logs) found/i.test(b.message ?? ""))) return null;
-  const want = wallet.toLowerCase().slice(2);
+  if (!b || typeof b !== "object" || !Array.isArray(b.result)) return null;
+  if (b.status !== "1" && !(b.status === "0" && /no (records|transactions) found/i.test(b.message ?? ""))) return null;
   const found: FoundLaunchTx[] = [];
-  let lastBlock = -1;
-  for (const l of b.result as ExplorerLog[]) {
-    const t = l.topics ?? [];
-    if ((l.address ?? "").toLowerCase() !== pad.factory.toLowerCase() || t[0] !== TOPICS.tokenLaunched || !t[3]?.toLowerCase().endsWith(want)) continue;
-    if (!isHash(l.transactionHash?.toLowerCase())) continue;
-    const block = Number(l.blockNumber);
-    if (Number.isFinite(block)) lastBlock = Math.max(lastBlock, block);
-    const secs = Number(l.timeStamp);
+  for (const t of b.result as ExplorerTx[]) {
+    const to = (t.to ?? "").toLowerCase();
+    const pad = LAUNCHPADS.find((p) => p.launchers.some((l) => l.toLowerCase() === to));
+    if (!pad) continue;
+    const selector = (t.methodId && t.methodId.length >= 10 ? t.methodId : (t.input ?? "").slice(0, 10)).toLowerCase();
+    if (!(PONS_LAUNCH_SELECTORS as readonly string[]).includes(selector)) continue;
+    if (t.isError === "1" || t.txreceipt_status === "0") continue;
+    const hash = (t.hash ?? "").toLowerCase();
+    if (!isHash(hash)) continue;
+    const secs = Number(t.timeStamp);
     found.push({
       pad,
-      hash: (l.transactionHash as string).toLowerCase(),
+      hash,
       timestamp: Number.isFinite(secs) && secs > 0 ? new Date(secs * 1000).toISOString().replace(".000Z", "Z") : null,
       via: "from-this-address",
       transferKind: "external",
@@ -210,51 +217,42 @@ export function deployerLogsToFound(body: unknown, pad: Launchpad, wallet: Addre
       callerCodeSize: null,
     });
   }
-  return { found, lastBlock, rows: b.result.length };
+  return { found, rows: b.result.length };
 }
 
-/** Path 0: launches whose deployer is this wallet, from the explorer's log index. Null when unavailable. */
-export async function findViaDeployerLogs(wallet: Address): Promise<{ found: FoundLaunchTx[]; truncated: boolean } | null> {
+/** Path 0: the wallet's own launch transactions, from the explorer's transaction index. Null when unavailable. */
+export async function findViaExplorerTxlist(wallet: Address): Promise<{ found: FoundLaunchTx[]; truncated: boolean } | null> {
   const found: FoundLaunchTx[] = [];
-  let truncated = false;
   try {
-    for (const pad of LAUNCHPADS) {
-      let fromBlock = 0;
-      for (let page = 0; ; page++) {
-        const url = explorerApiUrl({
-          module: "logs",
-          action: "getLogs",
-          fromBlock: String(fromBlock),
-          toBlock: "latest",
-          address: pad.factory,
-          topic0: TOPICS.tokenLaunched,
-          topic3: `0x${wallet.toLowerCase().slice(2).padStart(64, "0")}`,
-          topic0_3_opr: "and",
-        });
-        if (!url) return null;
-        const res = await fetch(url, { signal: AbortSignal.timeout(EXPLORER_TIMEOUT_MS), headers: { accept: "application/json" } });
-        if (!res.ok) return null;
-        const parsed = deployerLogsToFound(await res.json(), pad, wallet);
-        if (!parsed) return null;
-        found.push(...parsed.found);
-        if (parsed.rows < EXPLORER_LOG_ROWS || parsed.lastBlock < 0) break;
-        if (page + 1 >= EXPLORER_PAGES) {
-          truncated = true;
-          break;
-        }
-        // The next page starts at the last block read; duplicates are merged by hash.
-        fromBlock = parsed.lastBlock;
-      }
+    for (let page = 1; page <= EXPLORER_PAGES; page++) {
+      const url = explorerApiUrl({
+        module: "account",
+        action: "txlist",
+        address: wallet,
+        startblock: "0",
+        endblock: "999999999999",
+        page: String(page),
+        offset: String(EXPLORER_TX_ROWS),
+        sort: "desc",
+      });
+      if (!url) return null;
+      const res = await fetch(url, { signal: AbortSignal.timeout(EXPLORER_TIMEOUT_MS), headers: { accept: "application/json" } });
+      if (!res.ok) return null;
+      const parsed = launchTxsFromTxlist(await res.json(), wallet);
+      if (!parsed) return null;
+      found.push(...parsed.found);
+      if (parsed.rows < EXPLORER_TX_ROWS) return { found: mergeFound(found, []), truncated: false };
     }
   } catch {
     return null;
   }
-  return { found: mergeFound(found, []), truncated };
+  // More transactions than the pages read: the oldest launches may be missing.
+  return { found: mergeFound(found, []), truncated: true };
 }
 
 /** Path 0 when the explorer answers, otherwise Path 1: transfers from the wallet into each launcher. */
 export async function findFromThisAddress(ctx: Ctx, wallet: Address): Promise<{ found: FoundLaunchTx[]; truncated: boolean; source: "explorer-logs" | "transfers" }> {
-  const viaLogs = await findViaDeployerLogs(wallet);
+  const viaLogs = await findViaExplorerTxlist(wallet);
   if (viaLogs) return { ...viaLogs, source: "explorer-logs" };
   const found: FoundLaunchTx[] = [];
   let truncated = false;

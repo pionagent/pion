@@ -616,8 +616,8 @@ export async function findLaunchesByCreator(input: string): Promise<LaunchesResu
     `Only ${LAUNCHPADS.map((p) => p.name).join(", ")} (V2) is checked. Launches on other Robinhood Chain launchpads (${LAUNCHPADS_NOT_CHECKED.join(", ")}) are not included, so this is not the wallet's complete launch history.`,
     ...(discoverySource === "explorer-logs"
       ? [
-          "Launches are found over full chain history from the Pons factory's launch events that name this address as the deployer (read from the Robinhood Chain explorer's log index).",
-          "Still not found: launches where another address is named as the deployer (for example a contract this wallet used), and launches another wallet of the same person made (each wallet is checked on its own).",
+          "Launches are found over full chain history from the transactions this address sent to the Pons router or factory to launch a token (read from the Robinhood Chain explorer's transaction index).",
+          "Still not found: launches this address made through another contract (an aggregator, a bot or a smart wallet), and launches another wallet of the same person made (each wallet is checked on its own).",
         ]
       : [
           `Launches are found over full chain history from the ${NATIVE_SYMBOL} this address sent into the Pons router or factory (every direct Pons launch carries ${NATIVE_SYMBOL}). The explorer's log index was not available, so this slower fallback was used.`,
@@ -627,7 +627,7 @@ export async function findLaunchesByCreator(input: string): Promise<LaunchesResu
   if (discoveryTruncated) {
     limitations.push(
       discoverySource === "explorer-logs"
-        ? "The wallet has more launch events than one request reads from the explorer; the newest ones may be missing. The list is partial."
+        ? "The wallet has more transactions than one request reads from the explorer; its oldest launches may be missing. The list is partial."
         : `The wallet has more than ${DIRECT_PAGE_LIMIT} transfers into the launchpad; only the first ${DIRECT_PAGE_LIMIT} were read. The list is partial.`,
     );
   }
@@ -673,7 +673,7 @@ export async function findLaunchesByCreator(input: string): Promise<LaunchesResu
           complete: !discoveryTruncated,
           description:
             discoverySource === "explorer-logs"
-              ? "Pons launch events that name this address as the deployer (explorer log index)"
+              ? "launch transactions this address sent to the Pons router or factory (explorer transaction index)"
               : `${NATIVE_SYMBOL} sent into the Pons router or factory by this address`,
         },
         signedByThisAddress: { ...sc, description: "launch transactions signed by this address in which another address called the launcher" },
