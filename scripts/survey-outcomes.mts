@@ -29,7 +29,7 @@ import { sharePct, type LaunchRecord } from "@/lib/tools/launch-parse";
 import { loadLaunchRecord } from "@/lib/tools/launches";
 import { getTokenOutcome, type TokenOutcome } from "@/lib/tools/token-outcomes";
 
-const OUT = path.join(cacheDir(), "survey");
+const OUT = path.join(cacheDir(), "survey-pons");
 const CALL_CAP = 5800; // hard cap for this survey, across resumed runs (the task allows 6,000)
 const TARGETED_RESERVE = 2200; // the scan stops early when fewer calls than this would be left for phase 3
 const WORST_CASE_TARGETED = 90; // 20 transfer pages + early buyers (up to about 65) + receipt + price check
@@ -263,9 +263,9 @@ async function fullRow(txHash: string, group: OutcomeRow["group"], selection: st
 // ---- Plan and estimate -------------------------------------------------------------------------------------
 
 const sample = (load<SampleRow[]>("rows.json") ?? []).filter((r) => r.txHash);
-const pop = load<PopRow[]>("population.json") ?? [];
+const pop = load<PopRow[]>("population-30d.json") ?? [];
 if (sample.length === 0 || pop.length === 0) {
-  console.log("Missing .cache/survey/rows.json or population.json: run scripts/survey-base-rates.mts first.");
+  console.log("Missing .cache/survey-pons/rows.json or population-30d.json: run scripts/survey-base-rates.mts first.");
   process.exit(1);
 }
 

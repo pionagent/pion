@@ -4,9 +4,9 @@
 //   node --env-file=.env.local --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \
 //        --import ./scripts/register-alias.mjs scripts/survey-base-rates.mts [--estimate] [--sample=100]
 //
-// Steps (each saved under .cache/survey/, git-ignored, so a stopped run resumes without repeating work):
-//   1. population.json  every Pons launch transaction: direct calls to the launcher (paged transfer index)
-//                       plus launches made through a contract (the Stage 8 launcher index).
+// Steps (each saved under .cache/survey-pons/, git-ignored, so a stopped run resumes without repeating work):
+//   1. population-30d.json  every Pons launch of the last 30 days (--days=N), from the factory's TokenLaunched
+//                       logs on the explorer (needs BLOCKSCOUT_API_KEY in .env.local).
 //   2. sample.json      about 100 launches older than 24 hours, one per equal-count slice of history
 //                       (seeded random pick inside each slice), so old and new launches are both covered.
 //   3. rows.json        one summary row per launch, from the existing code (loadLaunchRecord, getEarlyBuyers),
@@ -24,14 +24,14 @@ import path from "node:path";
 import { type Address } from "viem";
 import { getPublicClient, isRpcConfigured } from "@/lib/chain";
 import { getEarlyBuyers, type EarlyBuyersResult } from "@/lib/tools/early-buyers";
-import { launcherInternalCalls } from "@/lib/tools/launch-discovery";
+import { explorerApiUrl } from "@/lib/tools/explorer-api";
 import { type LaunchRecord } from "@/lib/tools/launch-parse";
 import { loadLaunchRecord } from "@/lib/tools/launches";
-import { LAUNCHPADS } from "@/lib/tools/launchpads";
+import { LAUNCHPADS, TOPICS } from "@/lib/tools/launchpads";
 import { cacheDir } from "@/lib/tools/json-store";
 import { PONS_GRADUATION_OUT, PONS_VIRTUAL_TOKENS, priceMultiple } from "@/lib/tools/token-outcomes-parse";
 
-const OUT = path.join(cacheDir(), "survey");
+const OUT = path.join(cacheDir(), "survey-pons");
 const CALL_CAP = 5800; // hard cap for the whole survey, across resumed runs (the task allows 6,000)
 const WORST_CASE_PER_LAUNCH = 75; // a launch is only started when this many calls are still left
 const CU_PER_SECOND = 250; // below the free plan's 300 CU/s
@@ -51,6 +51,9 @@ const cuOf = (method: string) => CU[method] ?? 26;
 
 const args = new Map(process.argv.slice(2).map((a) => a.replace(/^--/, "").split("=") as [string, string | undefined]));
 const SAMPLE_SIZE = Number(args.get("sample") ?? 100);
+/** The population is the launches of the last this many days: today's Pons, not its whole history (which holds
+ *  hundreds of thousands of launches from a much busier early period). */
+const SURVEY_DAYS = Number(args.get("days") ?? 30);
 
 // ---- Budget, throttle, retries -----------------------------------------------------------------------------
 
@@ -146,32 +149,71 @@ function rng(seed: number) {
 
 type PopRow = { hash: string; block: number; time: string | null; from: string; kind: "direct" | "via-contract" };
 
+/**
+ * Every Pons launch, from the factory's TokenLaunched logs on the Robinhood Chain explorer (needs
+ * BLOCKSCOUT_API_KEY; no Alchemy CU). Paged by block: each answer holds at most 1,000 logs, and the next page
+ * starts at the last block read (duplicates are dropped). The router also receives ordinary curve buys, so the
+ * transfer index is not used for the population. Every row counts as "direct"; the creator is the TokenLaunched
+ * creator topic.
+ */
+async function startBlock(days: number): Promise<number> {
+  const since = Math.floor((Date.now() - days * DAY_MS) / 1000);
+  const url = explorerApiUrl({ module: "block", action: "getblocknobytime", timestamp: String(since), closest: "after" });
+  if (!url) throw new Error("BLOCKSCOUT_API_KEY is not set: add it to .env.local (the survey reads launches from the explorer).");
+  const res = await realFetch(url, { signal: AbortSignal.timeout(60_000), headers: { accept: "application/json" } });
+  const body = (await res.json()) as { result?: unknown };
+  const r = body.result;
+  const block = typeof r === "object" && r !== null ? (r as { blockNumber?: unknown }).blockNumber : r;
+  if (!/^\d+$/.test(String(block))) throw new Error("The explorer did not return a start block.");
+  return Number(block);
+}
+
 async function population(): Promise<PopRow[]> {
-  const cached = load<PopRow[]>("population.json");
+  const file = `population-${SURVEY_DAYS}d.json`;
+  const cached = load<PopRow[]>(file);
   if (cached) return cached;
-  const rows: PopRow[] = [];
-  for (const pad of LAUNCHPADS) {
-    let pageKey: string | undefined;
-    let pages = 0;
-    do {
-      const res = (await getPublicClient().request({
-        method: "alchemy_getAssetTransfers" as "eth_chainId",
-        params: [
-          { fromBlock: "0x0", toBlock: "latest", toAddress: pad.launcher, category: ["external"], order: "asc", maxCount: "0x3e8", withMetadata: true, ...(pageKey ? { pageKey } : {}) },
-        ] as unknown as undefined,
-      })) as unknown as { transfers: { hash: string; from: string; blockNum: string; metadata?: { blockTimestamp?: string } }[]; pageKey?: string };
-      for (const t of res.transfers) rows.push({ hash: t.hash.toLowerCase(), block: Number(BigInt(t.blockNum)), time: t.metadata?.blockTimestamp ?? null, from: t.from, kind: "direct" });
-      pageKey = res.pageKey;
-      pages++;
-      if (pages % 10 === 0) console.log(`  population: ${rows.length} direct launch transactions so far`);
-    } while (pageKey && pages < 200);
+  const pad = LAUNCHPADS[0];
+  const byHash = new Map<string, PopRow>();
+  let fromBlock = await startBlock(SURVEY_DAYS);
+  console.log(`  population: launches of the last ${SURVEY_DAYS} days, from block ${fromBlock}`);
+  for (let page = 1; page <= 3000; page++) {
+    const url = explorerApiUrl({ module: "logs", action: "getLogs", fromBlock: String(fromBlock), toBlock: "latest", address: pad.factory, topic0: TOPICS.tokenLaunched });
+    if (!url) throw new Error("BLOCKSCOUT_API_KEY is not set: add it to .env.local (the survey reads launches from the explorer).");
+    type LogsAnswer = { status?: string; message?: string; result?: unknown };
+    let body = null as LogsAnswer | null;
+    for (let attempt = 0; attempt < 4 && !body; attempt++) {
+      try {
+        const res = await realFetch(url, { signal: AbortSignal.timeout(120_000), headers: { accept: "application/json" } });
+        if (res.ok) body = (await res.json()) as LogsAnswer;
+      } catch {
+        // retried below
+      }
+      if (!body) await new Promise((r) => setTimeout(r, 3000 * (attempt + 1)));
+    }
+    if (!body) throw new Error("The explorer did not answer the launch-log request; try again later.");
+    if (body.status === "0" && /no logs found/i.test(body.message ?? "")) break;
+    if (body.status !== "1" || !Array.isArray(body.result)) throw new Error(`Unexpected explorer answer: ${String(body.message ?? "").slice(0, 80)}`);
+    const logs = body.result as { transactionHash?: string; blockNumber?: string; timeStamp?: string; topics?: string[] }[];
+    let lastBlock = fromBlock;
+    for (const l of logs) {
+      if (!l.transactionHash || !l.blockNumber || !Array.isArray(l.topics) || l.topics.length < 4) continue;
+      const block = Number(BigInt(l.blockNumber));
+      const secs = l.timeStamp ? Number(BigInt(l.timeStamp)) : NaN;
+      lastBlock = Math.max(lastBlock, block);
+      byHash.set(l.transactionHash.toLowerCase(), {
+        hash: l.transactionHash.toLowerCase(),
+        block,
+        time: Number.isFinite(secs) ? new Date(secs * 1000).toISOString() : null,
+        from: `0x${String(l.topics[3]).slice(26)}`,
+        kind: "direct",
+      });
+    }
+    console.log(`  population: ${byHash.size} launches so far (up to block ${lastBlock})`);
+    if (logs.length < 1000) break;
+    fromBlock = lastBlock > fromBlock ? lastBlock : fromBlock + 1;
   }
-  const ctx = { calls: 0 };
-  for (const c of await launcherInternalCalls(ctx)) {
-    rows.push({ hash: c.txHash, block: c.block, time: c.timestamp, from: c.caller, kind: "via-contract" });
-  }
-  const unique = [...new Map(rows.map((r) => [r.hash, r])).values()].sort((a, b) => a.block - b.block);
-  save("population.json", unique);
+  const unique = [...byHash.values()].sort((a, b) => a.block - b.block);
+  save(file, unique);
   return unique;
 }
 
@@ -432,8 +474,8 @@ async function main() {
     const pop = await population();
     const direct = pop.filter((p) => p.kind === "direct").length;
     console.log(`Population: ${pop.length} launch transactions (${direct} direct, ${pop.length - direct} through a contract).`);
-    const slices = load<PopRow[][]>("sample.json") ?? sampleSlices(pop, SAMPLE_SIZE);
-    save("sample.json", slices);
+    const slices = load<PopRow[][]>(`sample-${SURVEY_DAYS}d.json`) ?? sampleSlices(pop, SAMPLE_SIZE);
+    save(`sample-${SURVEY_DAYS}d.json`, slices);
 
     const done = load<(Row | { slice: number; skipped: string })[]>("rows.json") ?? [];
     const doneSlices = new Set(done.map((d) => d.slice));

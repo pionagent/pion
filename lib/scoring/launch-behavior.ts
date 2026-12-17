@@ -416,7 +416,7 @@ export function assessCreatorBehavior(input: BehaviorInput, cfg: LaunchBehaviorC
       id: "launchBlockBuying",
       label: lb.label,
       points: 0,
-      note: `A plain fact with no points: in the survey it never appeared without linked supply or a large early-buyer share. Above ${lb.referencePct}% of supply in ${above} of ${plural(n, "checked launch", "checked launches")}.`,
+      note: `A plain fact with no points: in the survey it was rare (10 of 100 launches) and usually came with a large early-buyer share. Above ${lb.referencePct}% of supply in ${above} of ${plural(n, "checked launch", "checked launches")}.`,
       baseRate: lb.baseRate,
       referencePct: lb.referencePct,
       launchesAboveReference: above,
@@ -492,11 +492,11 @@ export function assessCreatorBehavior(input: BehaviorInput, cfg: LaunchBehaviorC
   }
 
   const limitations = [
-    "Thresholds describe what is unusual compared with ordinary launches in the survey (made on the launchpad Pion read before Robinhood Chain, not yet measured again on Pons), not what is bad: there is no outcome data to test them against.",
+    "Thresholds describe what is unusual compared with ordinary launches in the survey of Pons launches, not what is bad: there is no outcome data to test them against.",
     `Weights and repeat level are judgments, not measured: the rule weights, group bonus, close-to-threshold credit and the ${c.repeatsWhenShareAtLeastPct}% repeat level were set by hand, not fitted to data.`,
     `Base rates come from a small survey, ${cfg.baseRatesSource}; the tails rest on about 5 launches each and may move with more data.`,
     "Only Pons is checked; launches on other Robinhood Chain launchpads are not included.",
-    `The creator-first-buy threshold (${cfg.rules.creatorFirstBuy.thresholdPct}% of supply) rests on a small sample: it is the 95th percentile of 100 launches, so about 5 launches decide it, and half of the surveyed hits were within 10% of it.`,
+    `The creator-first-buy threshold (${cfg.rules.creatorFirstBuy.thresholdPct}% of supply) rests on a small sample: it is the 95th percentile of 100 launches, so about 5 launches decide it, and 2 of the 5 surveyed hits were within 10% of it.`,
     "Early buyers are the first 20 buyers within one hour of launch, so counts and shares are lower bounds when a launch reached that cap.",
     "Links come from first ETH funders, direct ETH transfers and transaction signers; busy shared funders (exchanges, bridges, routers) are not counted as links. Wallets linked in other ways are not seen.",
   ];

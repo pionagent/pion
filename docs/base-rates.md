@@ -1,8 +1,97 @@
-# Base rates for Montra launches (Stage 9 survey)
+# Base rates for Pons launches (Robinhood Chain)
 
-> Note (2026-12-16): Pion has moved to Robinhood Chain and now checks Pons launches. This survey was made on
-> Elysium (Montra) before the move. Its thresholds are still used as a starting point and have not been measured
-> again on Pons yet.
+Survey date: 2026-12-18. Script: `scripts/survey-base-rates.mts` (read-only, resumable, no AI calls).
+Raw rows stay in `.cache/survey-pons/` (git-ignored) because they contain many wallet addresses.
+Cost: 2,320 RPC calls, 156,216 compute units, 44 minutes, 0 retries.
+
+## What was measured (Pons)
+
+- **Population:** every `TokenLaunched` event of the Pons factory in the last 30 days, read from the
+  explorer's log API: 13,407 launches from 2026-11-17 to 2026-12-16 (all sent directly).
+  11,226 distinct creators; 5% of them launched two or more times, 0.4% ten or more (those made 9.6% of
+  all launches; the busiest creator made 171).
+- **Sample:** 100 launches, one picked at random from each of 100 equal slices (fixed seed). 85 had early
+  buyers other than the creator; 8 were dust launches (creator first buy below 0.01% and no other buyer).
+- **Early-buyer facts:** the first 20 buyers within 1 hour of launch, with the same link checks as the API.
+- **Price:** rebuilt from the Pons bonding curve for all 100 launches.
+
+## Percentile table (all 100 Pons launches)
+
+| Metric | n | Median | p75 | p90 | p95 | Max | Share at 0 |
+|---|---|---|---|---|---|---|---|
+| creator first buy, % of supply | 100 | 1.69 | 5.55 | 12.15 | 14.67 | 27.0375 | 12% |
+| early buyers (wallets, max 20) | 100 | 6.5 | 18 | 20 | 20 | 20 | 6% |
+| early buyers other than the creator | 100 | 6 | 17 | 19 | 19 | 20 | 15% |
+| all early buyers, % of supply | 100 | 12.87 | 25.94 | 32.42 | 40.67 | 60.3246 | 6% |
+| bought in launch or next block, % of supply | 100 | 0 | 0 | 0.05 | 9.01 | 26.9999 | 90% |
+| buyers in launch or next block (count) | 100 | 0 | 0 | 0.1 | 2 | 4 | 90% |
+| bought in the launch transaction (count) | 100 | 0 | 0 | 0 | 0 | 2 | 98% |
+| buys signed by the creator (count) | 100 | 0 | 0 | 0 | 0 | 5 | 97% |
+| funded by the creator (count) | 100 | 0 | 0 | 0 | 0 | 2 | 99% |
+| share the creator's funder (count) | 100 | 0 | 0 | 0 | 0 | 4 | 96% |
+| linked to creator (count) | 100 | 0 | 0 | 0 | 1.05 | 5 | 93% |
+| linked to creator, % of supply | 100 | 0 | 0 | 0 | 1.62 | 9.7015 | 93% |
+| linked to other buyers (count) | 100 | 0 | 0 | 2 | 2 | 6 | 87% |
+| linked to other buyers, % of supply | 100 | 0 | 0 | 0.79 | 4.18 | 9.7015 | 87% |
+| shared high-volume funders (count) | 100 | 0 | 1 | 2 | 2 | 4 | 61% |
+| price, launch to peak, % | 100 | 24.73 | 68.54 | 125.1 | 270.8 | 1125 | 7% |
+| price, peak to now, % | 100 | -17.94 | -2.21 | -0.01 | 0 | 0 | 10% |
+| price, launch to now, % | 100 | 0 | 0.01 | 1.36 | 3.01 | 1125 | 68% |
+| bought supply still held, % of peak | 95 | 0 | 0.09 | 4.07 | 20.67 | 100 | 63.2% |
+
+## Launches with outside buyers (85 of 100)
+
+| Metric | n | Median | p75 | p90 | p95 | Max | Share at 0 |
+|---|---|---|---|---|---|---|---|
+| creator first buy, % of supply | 85 | 1.98 | 6.45 | 12.31 | 14.62 | 27.0375 | 7.1% |
+| early buyers (wallets, max 20) | 85 | 9 | 20 | 20 | 20 | 20 | 0% |
+| early buyers other than the creator | 85 | 8 | 19 | 19 | 19 | 20 | 0% |
+| all early buyers, % of supply | 85 | 14.96 | 28.52 | 33.6 | 40.85 | 60.3246 | 0% |
+| bought in launch or next block, % of supply | 85 | 0 | 0 | 4.63 | 9.13 | 26.9999 | 88.2% |
+| buyers in launch or next block (count) | 85 | 0 | 0 | 1 | 2 | 4 | 88.2% |
+| bought in the launch transaction (count) | 85 | 0 | 0 | 0 | 0 | 2 | 97.6% |
+| buys signed by the creator (count) | 85 | 0 | 0 | 0 | 0 | 5 | 96.5% |
+| funded by the creator (count) | 85 | 0 | 0 | 0 | 0 | 2 | 98.8% |
+| share the creator's funder (count) | 85 | 0 | 0 | 0 | 0 | 4 | 95.3% |
+| linked to creator (count) | 85 | 0 | 0 | 0 | 1.8 | 5 | 91.8% |
+| linked to creator, % of supply | 85 | 0 | 0 | 0 | 1.7 | 9.7015 | 91.8% |
+| linked to other buyers (count) | 85 | 0 | 0 | 2 | 2 | 6 | 84.7% |
+| linked to other buyers, % of supply | 85 | 0 | 0 | 1.18 | 4.3 | 9.7015 | 84.7% |
+| shared high-volume funders (count) | 85 | 0 | 1 | 2 | 2 | 4 | 54.1% |
+| price, launch to peak, % | 85 | 33.26 | 77.89 | 158.64 | 290.74 | 1125 | 0% |
+| price, peak to now, % | 85 | -22.32 | -7.06 | -0.43 | -0.11 | 0 | 3.5% |
+| price, launch to now, % | 85 | 0 | 0.01 | 1.57 | 3.59 | 1125 | 63.5% |
+| bought supply still held, % of peak | 85 | 0 | 0.09 | 4.07 | 17.3 | 100 | 61.2% |
+
+## Thresholds set from this survey (config 2026-12-18.1)
+
+Each threshold sits near the 95th percentile, so each pattern appears in about 5-7% of ordinary launches.
+
+| Rule | Old (previous network) | New (Pons) | Pons launches above it |
+|---|---|---|---|
+| Creator first buy | > 6% | > 15% | 5 of 100 (2 within 10% of it) |
+| All early buyers | > 25% | > 40% | 6 of 100 (5 within 10% of it) |
+| Linked to the creator | > 0% (second step 10%) | unchanged | 7 of 100 (none at 10%; max 9.7%) |
+| Buy signed by the creator for another wallet | 1 or more | unchanged | 3 of 100, all with linked supply |
+| Launch-block buying (fact, no points) | reference 10% | unchanged | 10 of 100 had any, 3 above 10% |
+
+Other findings:
+- Early buyers funded by the creator: 1 of 100 launches (2 buyers). Still too rare for a threshold.
+- No launch fell 90% from its peak. Median launch-to-peak +24.7%, highest +1,125%; median fall from the peak 17.9%.
+- Launch-block buying appeared without linked supply or a large early-buyer share in 2 launches, so the
+  earlier note that it never appears alone no longer holds. It stays a plain fact.
+- Pons launches are traded far more than the previous network's (85 vs 37 of 100 had outside buyers), which is
+  why both supply thresholds rose.
+
+The sample is small: each tail rests on about 5 launches. Weights and the repeat level (20% of checked
+launches) are judgments, not measured.
+
+---
+
+# Previous network survey (history)
+
+The sections below are the original Stage 9 survey on the previous network (Montra launches on Elysium).
+They are kept for reference only; the thresholds above replace them.
 
 Survey date: 2026-12-11. Script: `scripts/survey-base-rates.mts` (read-only, resumable, no AI calls).
 Raw rows stay in `.cache/survey/` (git-ignored) because they contain many wallet addresses.

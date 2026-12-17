@@ -115,17 +115,16 @@ export default function MethodPage() {
 
         <h2>The base-rate survey</h2>
         <p>
-          The thresholds come from a survey made before Pion moved to Robinhood Chain: 100 launches on the launchpad Pion read on its previous network,
-          older than 24 hours and picked at random across the whole history of 60,361 launch transactions; the sampled launches date from 5 Nov
-          to 9 Dec 2026. They have not been measured again on Pons yet, so treat them as a starting point. 37 of the 100 had early buyers other than the creator. Each threshold sits near the 95th
-          percentile of that sample:
+          The thresholds come from a survey of 100 Pons launches on Robinhood Chain, picked at random from the 13,407 launches made between
+          17 Nov and 16 Dec 2026. 85 of the 100 had early buyers other than the creator. Each threshold sits near the 95th percentile of
+          that sample:
         </p>
         <ul>
-          <li>Creator first buy: median 0.35% of supply, 95th percentile 6.2%.</li>
-          <li>All early buyers: median 0.77% of supply, 95th percentile 24.6% (launches with outside buyers run higher: 90th percentile 39.2%).</li>
-          <li>Supply linked to the creator: 0% in 94 of 100 launches.</li>
-          <li>Buys signed by the creator for another wallet: none in 95 of 100 launches.</li>
-          <li>Bought in the launch block or the next: 0% in 77 of 100 launches, 95th percentile 10.0%.</li>
+          <li>Creator first buy: median 1.7% of supply, 95th percentile 14.7%.</li>
+          <li>All early buyers: median 12.9% of supply, 95th percentile 40.7%.</li>
+          <li>Supply linked to the creator: 0% in 93 of 100 launches.</li>
+          <li>Buys signed by the creator for another wallet: none in 97 of 100 launches.</li>
+          <li>Bought in the launch block or the next: 0% in 90 of 100 launches, 95th percentile 9.0%.</li>
         </ul>
         <p>
           The full tables are in <code>docs/base-rates.md</code> in the project. The sample is small: the tails rest on about 5 launches each, and the
