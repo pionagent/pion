@@ -39,7 +39,37 @@ export type RecentLaunches = {
   launches: RecentLaunch[];
   /** Newest transactions whose receipt could not be read this time. */
   missingDetails: number;
+  /** Tokens that graduated from the curve in the window (PoolGraduated events), or null when unknown. */
+  graduatedCount?: number | null;
+  /** Lowercase addresses of the listed tokens that graduated in the window. */
+  graduatedTokens?: string[];
+  /** Name and symbol of listed tokens, by lowercase address, when the explorer knows them. */
+  names?: Record<string, { name: string; symbol: string }>;
 };
+
+/** Lowercase token addresses from PoolGraduated logs (token is topic 1), or null for a failed answer. Pure. */
+export function graduatedFromLogs(body: unknown, topic0: string): string[] | null {
+  const b = body as { status?: unknown; message?: unknown; result?: unknown };
+  if (typeof b !== "object" || b === null) return null;
+  if (b.status === "0" && typeof b.message === "string" && /no logs found/i.test(b.message)) return [];
+  if (b.status !== "1" || !Array.isArray(b.result)) return null;
+  const out = new Set<string>();
+  for (const l of b.result as ExplorerLog[]) {
+    if (!Array.isArray(l.topics) || l.topics.length < 2 || String(l.topics[0]).toLowerCase() !== topic0) continue;
+    out.add(`0x${String(l.topics[1]).slice(26)}`.toLowerCase());
+  }
+  return [...out];
+}
+
+/** Name and symbol from an explorer token/getToken answer, or null. Pure. */
+export function tokenNameFromAnswer(body: unknown): { name: string; symbol: string } | null {
+  const r = (body as { result?: unknown } | null)?.result as { name?: unknown; symbol?: unknown } | undefined;
+  if (!r || typeof r !== "object") return null;
+  const clean = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/[\u0000-\u001f]/g, "").trim().slice(0, max) : "");
+  const name = clean(r.name, 40);
+  const symbol = clean(r.symbol, 16);
+  return name || symbol ? { name, symbol } : null;
+}
 
 /** Unique launch transactions within the window, newest first. Pure. */
 export function launchTxsInWindow(rows: readonly TransferRow[], nowMs: number, hours = WINDOW_HOURS): { txHash: string; timeMs: number }[] {
@@ -91,7 +121,11 @@ export function launchesFromLogs(
  * Every Pons launch of the last `hours` (newest first) from the explorer's logs API, or null when the
  * explorer key is missing or the explorer fails. No Alchemy CU. Also used by the alert run.
  */
-export async function launchesFromExplorer(nowMs: number, hours = WINDOW_HOURS): Promise<{ launches: RecentLaunch[]; capped: boolean } | null> {
+export async function launchesFromExplorer(
+  nowMs: number,
+  hours = WINDOW_HOURS,
+  opts: { graduations?: boolean } = {},
+): Promise<{ launches: RecentLaunch[]; capped: boolean; graduated?: string[] | null } | null> {
   const pad = LAUNCHPADS[0];
   const getJson = async (url: string | null) => {
     if (!url) return null;
@@ -109,16 +143,54 @@ export async function launchesFromExplorer(nowMs: number, hours = WINDOW_HOURS):
     const logs = await getJson(
       explorerApiUrl({ module: "logs", action: "getLogs", fromBlock: String(fromBlock), toBlock: "latest", address: pad.factory, topic0: TOPICS.tokenLaunched }),
     );
-    return launchesFromLogs(logs, nowMs, pad.factory, TOPICS.tokenLaunched, hours);
+    const parsed = launchesFromLogs(logs, nowMs, pad.factory, TOPICS.tokenLaunched, hours);
+    if (!parsed || !opts.graduations) return parsed;
+    let graduated: string[] | null = null;
+    try {
+      graduated = graduatedFromLogs(
+        await getJson(explorerApiUrl({ module: "logs", action: "getLogs", fromBlock: String(fromBlock), toBlock: "latest", address: pad.factory, topic0: TOPICS.poolGraduated })),
+        TOPICS.poolGraduated,
+      );
+    } catch {
+      graduated = null;
+    }
+    return { ...parsed, graduated };
   } catch {
     return null;
   }
 }
 
+async function tokenNames(tokens: string[]): Promise<Record<string, { name: string; symbol: string }>> {
+  const out: Record<string, { name: string; symbol: string }> = {};
+  await Promise.allSettled(
+    tokens.map(async (t) => {
+      const url = explorerApiUrl({ module: "token", action: "getToken", contractaddress: t });
+      if (!url) return;
+      const res = await fetch(url, { signal: AbortSignal.timeout(8_000), headers: { accept: "application/json" } });
+      const n = res.ok ? tokenNameFromAnswer(await res.json()) : null;
+      if (n) out[t.toLowerCase()] = n;
+    }),
+  );
+  return out;
+}
+
 async function fromExplorer(nowMs: number): Promise<RecentLaunches | null> {
-  const parsed = await launchesFromExplorer(nowMs);
+  const parsed = await launchesFromExplorer(nowMs, WINDOW_HOURS, { graduations: true });
   if (!parsed) return null;
-  return { timesMs: parsed.launches.map((l) => l.launchedAtMs), capped: parsed.capped, launches: parsed.launches.slice(0, LIST_SIZE), missingDetails: 0 };
+  const launches = parsed.launches.slice(0, LIST_SIZE);
+  const grad = parsed.graduated ?? null;
+  const gradSet = new Set(grad ?? []);
+  // Explorer calls only (no CU): one getToken per listed token, every 10 minutes.
+  const names = await tokenNames(launches.map((l) => l.token)).catch(() => ({}));
+  return {
+    timesMs: parsed.launches.map((l) => l.launchedAtMs),
+    capped: parsed.capped,
+    launches,
+    missingDetails: 0,
+    graduatedCount: grad ? grad.length : null,
+    graduatedTokens: launches.map((l) => l.token.toLowerCase()).filter((t) => gradSet.has(t)),
+    names,
+  };
 }
 
 export async function loadRecentLaunches(nowMs = Date.now()): Promise<RecentLaunches> {

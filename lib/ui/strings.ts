@@ -137,8 +137,8 @@ export const TOKEN_HERO = {
 
 export const HERO = {
   label: "Wallet reputation",
-  titleLead: "A wallet's reputation,",
-  titleAccent: "read from its launch history.",
+  titleLead: "Check a wallet",
+  titleAccent: "before you buy.",
   body: "See a creator's track record on Robinhood Chain: wallet score, past Pons launches and who funded it first.",
 };
 

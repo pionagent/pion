@@ -32,9 +32,17 @@ export function StatusBarView({ state }: { state: State }) {
             {state.stats.avgBlockTimeS !== null && (
               <span className="status-item status-extra">Avg block time {formatSeconds(state.stats.avgBlockTimeS)} s</span>
             )}
+            {typeof state.stats.ethUsd === "number" && (
+              <span className="status-item">
+                ETH <b>${state.stats.ethUsd.toLocaleString("en-US", { maximumFractionDigits: 0 })}</b>
+              </span>
+            )}
             <span className="status-item status-extra">Gas {formatGwei(BigInt(state.stats.gasPriceWei))} gwei</span>
           </>
         )}
+        <a className="status-item status-alerts" href="https://t.me/pionalerts" target="_blank" rel="noopener noreferrer">
+          @pionalerts
+        </a>
       </div>
     </div>
   );

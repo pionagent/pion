@@ -2,6 +2,7 @@ import { connection } from "next/server";
 import { withDeadline } from "@/lib/api/deadline";
 import { walletErrorResponse } from "@/lib/api/errors";
 import { visitorLimiter } from "@/lib/rate-limit";
+import { recordCheck } from "@/lib/recent-checks";
 import { scoreWallet } from "@/lib/scoring/score";
 import { getWalletHistory } from "@/lib/tools/wallet-history";
 
@@ -20,7 +21,11 @@ export async function GET(request: Request, { params }: { params: Promise<{ addr
   return visitorLimiter.run(request, { class: "report" }, () => withDeadline("wallet score", async () => {
     try {
       const history = await getWalletHistory(decodeURIComponent(address));
-      return Response.json({ ok: true, ...scoreWallet(history) });
+      const result = scoreWallet(history);
+      if (result.band !== "not a wallet") {
+        await recordCheck({ address: history.address, score: result.totalScore, band: result.band, atMs: Date.now() });
+      }
+      return Response.json({ ok: true, ...result });
     } catch (err) {
       return walletErrorResponse(err, "wallet score");
     }

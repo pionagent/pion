@@ -10,13 +10,21 @@ import {
   shortAddress,
 } from "@/lib/ui/explorer-format";
 import CopyButton from "./copy-button";
-import { Icon } from "./icons";
 
 // The home page's explorer block: four stat cards, the launches-per-hour chart and the latest launches. Every
 // figure comes from the shared caches (lib/tools/network-stats.ts, 5 minutes; lib/tools/recent-launches.ts,
 // 10 minutes), never from a chain read per visitor. Facts only: numbers, addresses and times, no assessment.
 
 const DASH = "—";
+
+/** A two-color gradient picked from the address, so each token gets its own stable avatar. Pure. */
+export function avatarStyle(address: string): { background: string } {
+  const colors = ["#4fe3a6", "#2fc4a0", "#9b8cff", "#5cb8ff", "#ff8a5c", "#ffc857", "#ff7eb6"];
+  const h = parseInt(address.slice(2, 10), 16) || 0;
+  const a = colors[h % colors.length];
+  const b = colors[Math.floor(h / 7) % colors.length];
+  return { background: `linear-gradient(135deg, ${a}, ${b === a ? colors[(h + 3) % colors.length] : b})` };
+}
 
 // ---- Stat cards and chart ----------------------------------------------------------------------------------
 
@@ -39,63 +47,81 @@ export function StatCardsView({
   const buckets = l ? hourlyBuckets(l.timesMs, nowMs, WINDOW_HOURS) : null;
   const count = buckets ? buckets.reduce((a, b) => a + b, 0) : null;
   const countText = count === null ? DASH : `${count.toLocaleString("en-US")}${l?.capped ? "+" : ""}`;
+  const grad = l?.graduatedCount;
+  const gradText = typeof grad === "number" ? grad.toLocaleString("en-US") : DASH;
 
   // Block, block time and gas are in the status bar on every page, so the home page shows only the launches.
   return (
-    <section className="explorer-stats" aria-label="Launch activity">
-      <LaunchChart buckets={buckets} capped={Boolean(l?.capped)} loading={launches === null} countText={countText} />
+    <section className="home-stats" aria-label="Launch activity">
+      <div className="panel mini-stat">
+        <p className="stat-label">
+          <i className="dot dot-acc" aria-hidden="true" />
+          Launches {WINDOW_HOURS}h
+        </p>
+        <p className={countText === DASH ? "stat-value muted" : "stat-value"}>{countText}</p>
+      </div>
+      <div className="panel mini-stat">
+        <p className="stat-label">
+          <i className="dot dot-teal" aria-hidden="true" />
+          Graduated {WINDOW_HOURS}h
+        </p>
+        <p className={gradText === DASH ? "stat-value muted" : "stat-value"}>{gradText}</p>
+      </div>
+      <LaunchChart buckets={buckets} capped={Boolean(l?.capped)} loading={launches === null} />
     </section>
   );
 }
 
 const CHART_W = 480;
-const CHART_H = 150;
-const CHART_PAD = 6;
+const CHART_H = 110;
+const BAR_GAP = 5;
 
-/** Area chart of launches per hour, oldest on the left. Inline SVG; the caption carries the same facts. */
-function LaunchChart({ buckets, capped, loading, countText }: { buckets: number[] | null; capped: boolean; loading: boolean; countText: string }) {
+/** Bar chart of launches per hour, oldest on the left, the current hour brightest. Inline SVG; the caption carries the same facts. */
+function LaunchChart({ buckets, capped, loading }: { buckets: number[] | null; capped: boolean; loading: boolean }) {
   const title = `Launches per hour, last ${WINDOW_HOURS} hours`;
   const head = (
-    <div className="chart-head">
-      <p className="stat-label">
-        <Icon name="rocket" size={16} />
-        Launches on Pons in {WINDOW_HOURS} hours
-      </p>
-      <p className={countText === DASH ? "stat-value muted" : "stat-value"}>{countText}</p>
-    </div>
+    <p className="stat-label">
+      <i className="dot dot-violet" aria-hidden="true" />
+      Launches per hour
+    </p>
   );
   if (!buckets) {
     return (
       <figure className="chart-card panel">
         {head}
-        <figcaption className="chart-title">{title}</figcaption>
+        <figcaption className="visually-hidden">{title}</figcaption>
         <div className="chart-empty muted">{loading ? "Loading launch data…" : "Launch data unavailable right now."}</div>
       </figure>
     );
   }
   const max = Math.max(1, ...buckets);
-  const step = (CHART_W - CHART_PAD * 2) / (buckets.length - 1);
-  const pts = buckets.map((v, i) => [CHART_PAD + i * step, CHART_H - CHART_PAD - (v / max) * (CHART_H - CHART_PAD * 2)] as const);
-  const line = pts.map(([x, y], i) => `${i === 0 ? "M" : "L"}${x.toFixed(1)} ${y.toFixed(1)}`).join(" ");
-  const area = `${line} L${pts.at(-1)![0].toFixed(1)} ${CHART_H - CHART_PAD} L${pts[0][0].toFixed(1)} ${CHART_H - CHART_PAD} Z`;
+  const w = CHART_W / buckets.length;
   const summary = describeHourly(buckets) + (capped ? " Older launches in the window were not counted." : "");
   return (
     <figure className="chart-card panel">
       {head}
-      <p className="chart-title">{title}</p>
-      <svg className="chart" viewBox={`0 0 ${CHART_W} ${CHART_H}`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
-        {[0.25, 0.5, 0.75].map((f) => (
-          <line key={f} className="chart-grid" x1={0} x2={CHART_W} y1={CHART_PAD + f * (CHART_H - CHART_PAD * 2)} y2={CHART_PAD + f * (CHART_H - CHART_PAD * 2)} />
-        ))}
-        <path className="chart-area" d={area} />
-        <path className="chart-line" d={line} />
+      <p className="visually-hidden">{title}</p>
+      <svg className="chart bars" viewBox={`0 0 ${CHART_W} ${CHART_H}`} preserveAspectRatio="none" aria-hidden="true" focusable="false">
+        {buckets.map((v, i) => {
+          const h = v === 0 ? 2 : Math.max(4, (v / max) * (CHART_H - 4));
+          return (
+            <rect
+              key={i}
+              className={i === buckets.length - 1 ? "hbar now" : "hbar"}
+              x={(i * w + BAR_GAP / 2).toFixed(1)}
+              y={(CHART_H - h).toFixed(1)}
+              width={(w - BAR_GAP).toFixed(1)}
+              height={h.toFixed(1)}
+              rx={3}
+            />
+          );
+        })}
       </svg>
       <div className="chart-axis muted" aria-hidden="true">
         <span>{WINDOW_HOURS} h ago</span>
-        <span>{WINDOW_HOURS / 2} h ago</span>
         <span>now</span>
       </div>
-      <figcaption className="chart-summary muted">{summary}</figcaption>
+      <figcaption className="visually-hidden">{summary}</figcaption>
     </figure>
   );
 }
@@ -121,55 +147,53 @@ export function LatestLaunchesView({ launches, nowMs }: { launches: CacheRead<Re
   } else if (rows.length === 0) {
     body = <p className="muted launches-state">No launches found in the last {WINDOW_HOURS} hours.</p>;
   } else {
+    const graduated = new Set(l.graduatedTokens ?? []);
     body = (
-      <table className="launch-table">
-        <thead>
-          <tr>
-            <th scope="col">Token</th>
-            <th scope="col">Creator</th>
-            <th scope="col">Launched</th>
-            <th scope="col">
-              <span className="visually-hidden">Action</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map((r) => (
-            <tr key={r.txHash}>
-              <td data-label="Token">
-                <Link href={`/token/${r.token}`} className="addr mono" title={r.token} aria-label={`Token report for ${r.token}`}>
-                  {shortAddress(r.token)}
+      <ul className="launch-list">
+        {rows.map((r) => {
+          const n = l.names?.[r.token.toLowerCase()];
+          const isNew = nowMs - r.launchedAtMs < 3_600_000;
+          const tag = graduated.has(r.token.toLowerCase()) ? { cls: "tag-teal", text: "Graduated" } : isNew ? { cls: "tag-violet", text: "New" } : null;
+          return (
+            <li key={r.txHash} className="launch-row">
+              <span className="avatar" style={avatarStyle(r.token)} aria-hidden="true" />
+              <div className="launch-main">
+                <Link href={`/token/${r.token}`} className="launch-name" title={r.token} aria-label={`Token report for ${r.token}`}>
+                  {n ? (
+                    <>
+                      {n.name || n.symbol}
+                      {n.name && n.symbol ? <span className="muted"> · {n.symbol}</span> : null}
+                    </>
+                  ) : (
+                    <span className="mono">{shortAddress(r.token)}</span>
+                  )}
                 </Link>
-                <CopyButton value={r.token} label="Copy token address" />
-              </td>
-              <td data-label="Creator">
-                <span className="addr mono" title={r.creator}>
-                  {shortAddress(r.creator)}
-                </span>
-                <CopyButton value={r.creator} label="Copy creator address" />
-              </td>
-              <td data-label="Launched">
-                <time dateTime={new Date(r.launchedAtMs).toISOString()} title={new Date(r.launchedAtMs).toUTCString()}>
-                  {relativeTime(r.launchedAtMs, nowMs)}
-                </time>
-              </td>
-              <td className="launch-action">
-                <Link href={`/wallet/${r.creator}`} className="btn btn-quiet">
-                  Check creator
-                </Link>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+                <p className="launch-sub mono">
+                  by{" "}
+                  <span className="addr" title={r.creator}>
+                    {shortAddress(r.creator)}
+                  </span>
+                  <CopyButton value={r.creator} label="Copy creator address" /> ·{" "}
+                  <time dateTime={new Date(r.launchedAtMs).toISOString()} title={new Date(r.launchedAtMs).toUTCString()}>
+                    {relativeTime(r.launchedAtMs, nowMs)}
+                  </time>
+                </p>
+              </div>
+              {tag && <span className={`tag ${tag.cls}`}>{tag.text}</span>}
+              <Link href={`/wallet/${r.creator}`} className="btn btn-quiet launch-check">
+                Check creator
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
     );
   }
 
   return (
     <section className="panel launches" aria-labelledby="launches-title">
       <div className="launches-head">
-        <h2 id="launches-title">Latest launches</h2>
-        <span className="muted small">Pons · last {WINDOW_HOURS} hours</span>
+        <h2 id="launches-title">Latest launches on Pons</h2>
       </div>
       {body}
       <p className="muted small launches-note">

@@ -2,28 +2,33 @@
    perspective chessboard. Phone first; wider screens get more room. Tokens live on the root element. */
 
 :root {
-  /* Night (default) */
-  --bg: #060b0a;
-  --bg2: #0a1411;
-  --panel: rgba(16, 26, 23, 0.72);
-  --panel2: rgba(10, 20, 17, 0.6);
-  --ink: #eaf3ef;
-  --muted: #8da39b;
-  --line: rgba(140, 220, 190, 0.14);
-  --line2: rgba(140, 220, 190, 0.26);
+  /* Night (default): solid surfaces, Pion green with a few supporting colors. */
+  --bg: #0f1112;
+  --bg2: #0f1112;
+  --side: #141618;
+  --panel: #1a1d1f;
+  --panel2: #212427;
+  --ink: #f2f4f3;
+  --muted: #8b9296;
+  --line: #2a2e31;
+  --line2: #3a3f43;
   --acc: #4fe3a6;
-  --accsoft: rgba(79, 227, 166, 0.1);
+  --accsoft: rgba(79, 227, 166, 0.12);
   --btn: #4fe3a6;
-  --btntext: #032016;
+  --btntext: #06231a;
   --warn: #f2c84b;
   --warnbg: rgba(242, 200, 75, 0.1);
   /* Text in the warning color (borders keep --warn). Same as --warn at night. */
   --warntext: #f2c84b;
-  --track: rgba(140, 220, 190, 0.12);
-  --sq1: #0b1411;
-  --sq2: #1a3a2f;
+  --track: #262a2d;
+  --sq1: #0f1112;
+  --sq2: #0f1112;
   --error: #ff9b9b;
   --errorbg: rgba(255, 155, 155, 0.08);
+  --teal: #2fc4a0;
+  --violet: #9b8cff;
+  --coral: #ff8a5c;
+  --sky: #5cb8ff;
 
   /* Board geometry (smaller on phones, see the end of this file) */
   --sq: 200px;
@@ -46,14 +51,15 @@
 }
 
 :root[data-theme="day"] {
-  --bg: #f2f6f3;
-  --bg2: #e5eee9;
-  --panel: rgba(255, 255, 255, 0.82);
-  --panel2: rgba(242, 246, 243, 0.9);
-  --ink: #0c1a15;
-  --muted: #55675f;
-  --line: rgba(12, 26, 21, 0.12);
-  --line2: rgba(12, 26, 21, 0.22);
+  --bg: #f1f3f2;
+  --bg2: #f1f3f2;
+  --side: #ffffff;
+  --panel: #ffffff;
+  --panel2: #f4f6f5;
+  --ink: #111816;
+  --muted: #5a6662;
+  --line: #e0e5e3;
+  --line2: #c9d1ce;
   --acc: #0b7a5a;
   --accsoft: rgba(11, 122, 90, 0.08);
   --btn: #0b7a5a;
@@ -62,11 +68,15 @@
   --warnbg: rgba(154, 107, 0, 0.1);
   /* --warn is under 4.5:1 as text on light panels, so day text uses a darker shade of it. */
   --warntext: #805900;
-  --track: rgba(12, 26, 21, 0.1);
-  --sq1: #e1ebe5;
-  --sq2: #cfdcd5;
+  --track: #e6eae8;
+  --sq1: #f1f3f2;
+  --sq2: #f1f3f2;
   --error: #b42318;
   --errorbg: rgba(180, 35, 24, 0.07);
+  --teal: #0f8f72;
+  --violet: #5b48d6;
+  --coral: #c2410c;
+  --sky: #1d6fbf;
   color-scheme: light;
 }
 
@@ -3029,5 +3039,447 @@ html.chrome-pinned .top-chrome {
     transform: none;
     opacity: 1;
     will-change: auto;
+  }
+}
+
+
+/* ---------- Solid theme (2026-12-20) ----------
+   Solid surfaces instead of glass over the chessboard: the board is no longer drawn, cards are flat panels with
+   a thin line, and the home page is a dashboard of a search card, three small figures and two lists. */
+
+.bg-layer {
+  display: none;
+}
+
+.panel,
+.status-bar,
+.rail {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.rail {
+  background: var(--side);
+}
+
+.status-bar {
+  background: var(--bg);
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.status-bar b,
+.status-bar .status-name {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.status-alerts {
+  margin-left: auto;
+  color: var(--sky);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.rail-logo-name {
+  color: var(--acc);
+  letter-spacing: 0.12em;
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.dot-acc {
+  background: var(--acc);
+}
+
+.dot-teal {
+  background: var(--teal);
+}
+
+.dot-violet {
+  background: var(--violet);
+}
+
+/* Home layout */
+.page.home {
+  padding-top: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.home-top,
+.home-bottom {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+}
+
+.hero.hero-card {
+  min-height: 0;
+  max-width: none;
+  padding: 28px 22px;
+  gap: 16px;
+  position: relative;
+  overflow: hidden;
+  justify-content: flex-start;
+}
+
+.hero.hero-card::after {
+  content: "";
+  position: absolute;
+  right: -70px;
+  top: -70px;
+  width: 220px;
+  height: 220px;
+  border-radius: 50%;
+  background: var(--acc);
+  opacity: 0.07;
+  pointer-events: none;
+}
+
+.hero-card .eyebrow {
+  align-self: flex-start;
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--btntext);
+  background: var(--acc);
+  border-radius: 999px;
+  padding: 4px 12px;
+}
+
+.hero-card .eyebrow::after {
+  display: none;
+}
+
+.hero-card h1 {
+  font-size: 32px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.hero-card h1 span {
+  display: inline;
+}
+
+.hero-card .address-form {
+  max-width: none;
+  margin-top: 4px;
+}
+
+.hero-card .examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+}
+
+.hero-card .example-chip {
+  display: inline-flex;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--panel2);
+  border: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.hero-card .example-chip:hover {
+  color: var(--ink);
+  border-color: var(--line2);
+}
+
+.home-stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  align-content: start;
+}
+
+.mini-stat {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.home-stats .stat-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.home-stats .stat-value {
+  font-size: 28px;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.home-stats .chart-card {
+  grid-column: span 2;
+  padding: 18px 20px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.chart.bars {
+  width: 100%;
+  height: 96px;
+  display: block;
+}
+
+.chart.bars .hbar {
+  fill: var(--acc);
+  fill-opacity: 0.45;
+}
+
+.chart.bars .hbar.now {
+  fill-opacity: 1;
+}
+
+.home-stats .chart-axis {
+  display: flex;
+  justify-content: space-between;
+  font-size: 12px;
+}
+
+.home-top > *,
+.home-bottom > *,
+.home-stats > * {
+  min-width: 0;
+}
+
+.hero-card .address-form label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+.hero-card .address-form .search-bar .btn {
+  background: var(--btn);
+  color: var(--btntext);
+  border-color: var(--btn);
+  font-weight: 700;
+}
+
+.home-bottom .panel {
+  padding: 20px 22px;
+}
+
+.home-bottom .launches-head h2 {
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.launch-list,
+.check-list {
+  list-style: none;
+  margin-top: 12px;
+}
+
+.launch-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+
+.avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.launch-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.launch-name {
+  display: block;
+  font-weight: 600;
+  font-size: 15px;
+  color: var(--ink);
+  text-decoration: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.launch-name:hover {
+  color: var(--acc);
+}
+
+.launch-sub {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12.5px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.tag {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 4px 10px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+
+.tag-teal {
+  color: var(--teal);
+  background: color-mix(in srgb, var(--teal) 15%, transparent);
+}
+
+.tag-violet {
+  color: var(--violet);
+  background: color-mix(in srgb, var(--violet) 15%, transparent);
+}
+
+.launch-check {
+  white-space: nowrap;
+}
+
+.check-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.check-row:hover {
+  filter: none;
+}
+
+.check-row:hover .check-addr {
+  color: var(--acc);
+}
+
+.check-score {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 800;
+  color: #111;
+  background: var(--tone);
+  flex-shrink: 0;
+}
+
+.check-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.check-addr {
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.check-sub {
+  font-size: 12.5px;
+}
+
+.check-bar {
+  height: 6px;
+  border-radius: 9px;
+  background: var(--track);
+  overflow: hidden;
+}
+
+.check-bar i {
+  display: block;
+  height: 100%;
+  background: var(--tone);
+}
+
+.check-time {
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.tone-acc {
+  --tone: var(--acc);
+}
+
+.tone-teal {
+  --tone: var(--teal);
+}
+
+.tone-coral {
+  --tone: var(--coral);
+}
+
+.tone-violet {
+  --tone: var(--violet);
+}
+
+.launches > *,
+.recent-checks > * {
+  min-width: 0;
+}
+
+.launch-sub {
+  overflow: hidden;
+}
+
+@media (max-width: 699px) {
+  .launch-check,
+  .status-alerts {
+    display: none;
+  }
+}
+
+@media (min-width: 1024px) {
+  .home-top {
+    grid-template-columns: 1.35fr 1fr;
+  }
+
+  .home-bottom {
+    grid-template-columns: 1fr 1.35fr;
+  }
+
+  /* Without the recent-checks card the launches take the whole row. */
+  .home-bottom > .launches-anchor:only-child {
+    grid-column: 1 / -1;
+  }
+
+  .hero.hero-card {
+    padding: 36px 36px 32px;
+    justify-content: center;
+  }
+
+  .hero-card h1 {
+    font-size: 42px;
   }
 }
