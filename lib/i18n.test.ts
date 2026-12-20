@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { collectPhrases } from "../scripts/i18n-phrases";
 import { langFromCookie, langRewritePath } from "./i18n/config";
+import ES_API from "./i18n/es.api.json";
 import ES from "./i18n/es.json";
+import ZH_API from "./i18n/zh.api.json";
 import ZH from "./i18n/zh.json";
 import { tAgo, translate } from "./i18n/translate";
 
@@ -20,6 +22,17 @@ describe("languages", () => {
     }
   });
 
+  it("the server-text tables have a Chinese and a Spanish entry for the same sentences, with the same placeholders", () => {
+    const zh = ZH_API as Record<string, string>;
+    const es = ES_API as Record<string, string>;
+    expect(Object.keys(zh).length).toBeGreaterThan(300);
+    expect(Object.keys(zh).sort()).toEqual(Object.keys(es).sort());
+    for (const [k, v] of [...Object.entries(zh), ...Object.entries(es)]) {
+      expect(placeholders(v), k).toEqual(placeholders(k));
+      expect(v.trim(), k).not.toBe("");
+    }
+  });
+
   it("translates by phrase, fills placeholders and falls back to English", () => {
     expect(translate("en", "Settings")).toBe("Settings");
     expect(translate("zh", "Settings")).toBe("设置");
@@ -35,6 +48,8 @@ describe("languages", () => {
     // Two known sentences in one text are translated one by one; an unknown one stays in English.
     expect(translate("es", "Try again. Unknown sentence here.")).toBe("Intentar de nuevo. Unknown sentence here.");
     expect(translate("zh", "Copied. Copy failed.")).toBe("已复制。复制失败。");
+    // A server sentence with a number is matched back to its entry.
+    expect(translate("es", "Only the latest 50 rows are shown.")).toBe("Solo se muestran las últimas 50 filas.");
   });
 
   it("reads the language cookie and rewrites only page requests", () => {

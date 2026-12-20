@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useT } from "@/app/lang-provider";
 import { formatAmount, formatCount, formatCountOf, formatDateTime, formatShare } from "@/lib/ui/format";
 import { LAYOUT, STATE, TOKEN } from "@/lib/ui/strings";
 import type { HoldersHeadline } from "@/lib/ui/token-headline";
@@ -63,22 +64,23 @@ export default function TokenReport({ address }: { address: string }) {
   const [load, reload] = useApi<TokenCheckResponse>(`/api/token/${address}`);
   // "Checking token…" fades out when the answer is in, instead of vanishing.
   const statusGhost = useArrivalGhost(load.state !== "loading");
+  const t = useT();
   const head = (
     <div className="report-head">
       <span className="report-icon" aria-hidden="true">
         <Icon name="coin" size={28} />
       </span>
-      <h2>{TOKEN.reportTitle}</h2>
-      <CopyValue value={address} label="token address" full />
+      <h2>{t(TOKEN.reportTitle)}</h2>
+      <CopyValue value={address} label={t("token address")} full />
       <Link href="/" className="small">
-        {TOKEN.checkAnother}
+        {t(TOKEN.checkAnother)}
       </Link>
       <span className="report-status" role="status">
-        {load.state === "loading" ? LAYOUT.checkingToken : ""}
+        {load.state === "loading" ? t(LAYOUT.checkingToken) : ""}
       </span>
       {statusGhost && (
         <span className="report-status status-ghost" aria-hidden="true">
-          {LAYOUT.checkingToken}
+          {t(LAYOUT.checkingToken)}
         </span>
       )}
     </div>
@@ -100,10 +102,10 @@ export default function TokenReport({ address }: { address: string }) {
       <>
         {head}
         <section className="section token-notice" aria-live="polite">
-          <p>{load.message}</p>
+          <p>{t(load.message)}</p>
           {load.status === 404 && (
             <p style={{ marginTop: 10 }}>
-              <Link href={`/wallet/${address}`}>{TOKEN.openWalletReport}</Link>
+              <Link href={`/wallet/${address}`}>{t(TOKEN.openWalletReport)}</Link>
             </p>
           )}
         </section>
@@ -115,15 +117,15 @@ export default function TokenReport({ address }: { address: string }) {
     <>
       {head}
       <ReportTabs tabs={TABS} />
-      <p className="neutral-note">{TOKEN.note}</p>
+      <p className="neutral-note">{t(TOKEN.note)}</p>
 
-      <Section id="token-facts" title={TOKEN.sections.facts} load={load} reload={reload} partial={(d) => d.status === "partial"}>
+      <Section id="token-facts" title={t(TOKEN.sections.facts)} load={load} reload={reload} partial={(d) => d.status === "partial"}>
         {(d) => <FactsBody d={d} />}
       </Section>
-      <Section id="token-activity" title={TOKEN.sections.activity} load={load} reload={reload}>
+      <Section id="token-activity" title={t(TOKEN.sections.activity)} load={load} reload={reload}>
         {(d) => <ActivityBody d={d} />}
       </Section>
-      <Section id="token-holders" title={TOKEN.sections.holders} load={load} reload={reload} partial={(d) => d.status === "partial"}>
+      <Section id="token-holders" title={t(TOKEN.sections.holders)} load={load} reload={reload} partial={(d) => d.status === "partial"}>
         {(d) => <HoldersBody d={d} />}
       </Section>
       <LimitsSection load={load} />
@@ -132,16 +134,17 @@ export default function TokenReport({ address }: { address: string }) {
 }
 
 export function TokenReportSkeleton() {
+  const t = useT();
   return (
     <>
       <div className="report-head">
-        <h2>{TOKEN.reportTitle}</h2>
+        <h2>{t(TOKEN.reportTitle)}</h2>
         <span className="report-status" role="status">
-          {LAYOUT.checkingToken}
+          {t(LAYOUT.checkingToken)}
         </span>
       </div>
       <section className="section">
-        <Skeleton lines={4} label={STATE.loading} />
+        <Skeleton lines={4} label={t(STATE.loading)} />
       </section>
     </>
   );
@@ -150,37 +153,38 @@ export function TokenReportSkeleton() {
 const tokenTitle = (d: TokenCheckResponse) => (d.name || d.symbol ? `${d.name ?? TOKEN.unnamed}${d.symbol ? ` (${d.symbol})` : ""}` : TOKEN.unnamed);
 
 function FactsBody({ d }: { d: TokenCheckResponse }) {
+  const t = useT();
   return (
     <>
-      <p className="token-name">{tokenTitle(d)}</p>
+      <p className="token-name">{t(tokenTitle(d))}</p>
       <dl className="facts">
-        <Fact label="Name">{d.name ?? "n/a"}</Fact>
-        <Fact label="Symbol">{d.symbol ?? "n/a"}</Fact>
-        <Fact label="Decimals">{d.decimals}</Fact>
-        <Fact label="Total supply">{d.totalSupply === null ? "n/a" : formatAmount(d.totalSupply)}</Fact>
-        <Fact label="Launched">
-          {formatDateTime(d.launch.launchedAt)} on {d.launch.launchpad}
+        <Fact label={t("Name")}>{d.name ?? "n/a"}</Fact>
+        <Fact label={t("Symbol")}>{d.symbol ?? "n/a"}</Fact>
+        <Fact label={t("Decimals")}>{d.decimals}</Fact>
+        <Fact label={t("Total supply")}>{d.totalSupply === null ? "n/a" : formatAmount(d.totalSupply)}</Fact>
+        <Fact label={t("Launched")}>
+          {t("{date} on {pad}", { date: t(formatDateTime(d.launch.launchedAt)), pad: d.launch.launchpad })}
         </Fact>
-        <Fact label="Launch block">{formatCount(d.launch.block)}</Fact>
-        <Fact label="Launch transaction">
-          <CopyValue value={d.launch.txHash} label="transaction hash" />
+        <Fact label={t("Launch block")}>{formatCount(d.launch.block)}</Fact>
+        <Fact label={t("Launch transaction")}>
+          <CopyValue value={d.launch.txHash} label={t("transaction hash")} />
         </Fact>
-        <Fact label="Creator">
-          <CopyValue value={d.launch.creator} label="creator address" />{" "}
+        <Fact label={t("Creator")}>
+          <CopyValue value={d.launch.creator} label={t("creator address")} />{" "}
           <Link href={`/wallet/${d.launch.creator}`} className="small">
-            {TOKEN.creatorReport}
+            {t(TOKEN.creatorReport)}
           </Link>
         </Fact>
         {d.launch.launcherCaller && (
-          <Fact label="Launched through">
-            <CopyValue value={d.launch.launcherCaller} label="address" />
+          <Fact label={t("Launched through")}>
+            <CopyValue value={d.launch.launcherCaller} label={t("address")} />
           </Fact>
         )}
-        <Fact label="Token">
-          <CopyValue value={d.token} label="token address" />
+        <Fact label={t("Token")}>
+          <CopyValue value={d.token} label={t("token address")} />
         </Fact>
         {d.sourceCode && (
-          <Fact label={TOKEN.sourceCode.label}>
+          <Fact label={t(TOKEN.sourceCode.label)}>
             <SourceCodeFact s={d.sourceCode} />
           </Fact>
         )}
@@ -201,27 +205,29 @@ export function SourceCodeFact({ s }: { s: NonNullable<TokenCheckResponse["sourc
 
 function CloneLine({ c }: { c: NonNullable<NonNullable<TokenCheckResponse["sourceCode"]>["cloneOf"]> }) {
   const published = c.baseStatus === "unknown" ? null : c.baseStatus === "published";
+  const t = useT();
   return (
     <span className="muted small" style={{ display: "block", marginTop: 4 }}>
-      {c.launchpadBase ? TOKEN.sourceCode.launchpadBase(published) : TOKEN.sourceCode.otherBase(published)}{" "}
+      {t(c.launchpadBase ? TOKEN.sourceCode.launchpadBase(published) : TOKEN.sourceCode.otherBase(published))}{" "}
       <a href={c.baseExplorerUrl} target="_blank" rel="noopener noreferrer">
-        {TOKEN.sourceCode.openBase}
+        {t(TOKEN.sourceCode.openBase)}
       </a>
     </span>
   );
 }
 
 function OwnSourceCode({ s }: { s: NonNullable<TokenCheckResponse["sourceCode"]> }) {
+  const t = useT();
   const link = (
     <a href={s.explorerUrl} className="small" target="_blank" rel="noopener noreferrer">
-      {TOKEN.sourceCode.open}
+      {t(TOKEN.sourceCode.open)}
     </a>
   );
   if (s.status === "published") {
     const detail = [s.contractName, s.compiler].filter(Boolean).join(", ");
     return (
       <>
-        <span className="badge">{TOKEN.sourceCode.published}</span>
+        <span className="badge">{t(TOKEN.sourceCode.published)}</span>
         {detail && <span className="muted small"> ({detail})</span>} {link}
       </>
     );
@@ -229,10 +235,10 @@ function OwnSourceCode({ s }: { s: NonNullable<TokenCheckResponse["sourceCode"]>
   if (s.status === "not-published") {
     return (
       <>
-        {TOKEN.sourceCode.notPublished} {link}
+        {t(TOKEN.sourceCode.notPublished)} {link}
         {!s.cloneOf?.launchpadBase && (
           <span className="muted small" style={{ display: "block" }}>
-            {TOKEN.sourceCode.notPublishedNote}
+            {t(TOKEN.sourceCode.notPublishedNote)}
           </span>
         )}
       </>
@@ -240,7 +246,7 @@ function OwnSourceCode({ s }: { s: NonNullable<TokenCheckResponse["sourceCode"]>
   }
   return (
     <>
-      <span className="muted">{TOKEN.sourceCode.unknown}</span> {link}
+      <span className="muted">{t(TOKEN.sourceCode.unknown)}</span> {link}
     </>
   );
 }
@@ -257,36 +263,37 @@ function ActivityBody({ d }: { d: TokenCheckResponse }) {
   const { unit, rows } = activityRows(d);
   const max = Math.max(1, ...rows.map((r) => r.transfers));
   const shown = [...rows].reverse().slice(0, 60);
+  const t = useT();
   return (
     <>
       <p>
-        <strong>{formatCountOf(d.activity.transfers, "transfer")}</strong> since the launch
-        {d.activity.lastTransferAt && <> · last on {formatDateTime(d.activity.lastTransferAt)}</>}
-        {!d.coverage.readToChainHead && <> · {TOKEN.soFar}</>}
+        <strong>{t(formatCountOf(d.activity.transfers, "transfer"))}</strong> {t("since the launch")}
+        {d.activity.lastTransferAt && <> · {t("last on {date}", { date: t(formatDateTime(d.activity.lastTransferAt)) })}</>}
+        {!d.coverage.readToChainHead && <> · {t(TOKEN.soFar)}</>}
       </p>
       {rows.length === 0 ? (
         <p className="muted" style={{ marginTop: 10 }}>
-          {STATE.empty}
+          {t(STATE.empty)}
         </p>
       ) : (
         <table className="launch-table token-table">
-          <caption className="visually-hidden">{unit === "hour" ? TOKEN.byHour : TOKEN.byDay}</caption>
+          <caption className="visually-hidden">{t(unit === "hour" ? TOKEN.byHour : TOKEN.byDay)}</caption>
           <thead>
             <tr>
-              <th scope="col">{unit === "hour" ? "Hour (UTC)" : "Day (UTC)"}</th>
-              <th scope="col">Transfers</th>
-              <th scope="col">Distinct addresses</th>
+              <th scope="col">{t(unit === "hour" ? "Hour (UTC)" : "Day (UTC)")}</th>
+              <th scope="col">{t("Transfers")}</th>
+              <th scope="col">{t("Distinct addresses")}</th>
               <th scope="col">
-                <span className="visually-hidden">Transfers, relative</span>
+                <span className="visually-hidden">{t("Transfers, relative")}</span>
               </th>
             </tr>
           </thead>
           <tbody>
             {shown.map((r) => (
               <tr key={r.key}>
-                <td data-label={unit === "hour" ? "Hour" : "Day"}>{bucketLabel(r.key, unit)}</td>
-                <td data-label="Transfers">{formatCount(r.transfers)}</td>
-                <td data-label="Distinct addresses">{formatCount(r.addresses)}</td>
+                <td data-label={t(unit === "hour" ? "Hour" : "Day")}>{bucketLabel(r.key, unit)}</td>
+                <td data-label={t("Transfers")}>{formatCount(r.transfers)}</td>
+                <td data-label={t("Distinct addresses")}>{formatCount(r.addresses)}</td>
                 <td className="token-bar-cell">
                   <div className="bar" aria-hidden="true">
                     <span style={{ width: `${(r.transfers / max) * 100}%` }} />
@@ -298,8 +305,8 @@ function ActivityBody({ d }: { d: TokenCheckResponse }) {
         </table>
       )}
       <p className="muted small" style={{ marginTop: 10 }}>
-        {unit === "hour" ? TOKEN.byHourNote : TOKEN.byDayNote}
-        {rows.length > shown.length && ` ${TOKEN.latestRows(shown.length)}`}
+        {t(unit === "hour" ? TOKEN.byHourNote : TOKEN.byDayNote)}
+        {rows.length > shown.length && ` ${t(TOKEN.latestRows(shown.length))}`}
       </p>
     </>
   );
@@ -326,61 +333,64 @@ function withEmphasis(text: string, emphasis: string) {
 function HoldersBody({ d }: { d: TokenCheckResponse }) {
   const h = d.holders;
   const hl = h.headline;
+  const t = useT();
   return (
     <>
       {hl.kind === "concentration" ? (
         <>
-          <p className="token-headline">{withEmphasis(hl.text, hl.emphasis)}</p>
-          {hl.context && <p className="token-headline-context">{hl.context}</p>}
+          <p className="token-headline">{withEmphasis(t(hl.text), hl.emphasis)}</p>
+          {hl.context && <p className="token-headline-context">{t(hl.context)}</p>}
         </>
       ) : (
-        <p className={hl.kind === "pending" ? "token-headline muted" : "token-headline"}>{hl.text}</p>
+        <p className={hl.kind === "pending" ? "token-headline muted" : "token-headline"}>{t(hl.text)}</p>
       )}
       <p style={{ marginTop: 6 }}>
-        <strong>{formatCountOf(h.count, "address", "addresses")}</strong> with a non-zero balance{!d.coverage.readToChainHead && ` ${TOKEN.soFar}`} · supply
-        outside the pool: {formatAmount(h.outsidePool)}
-        {Number(h.burned) > 0 && <> · burned: {formatAmount(h.burned)}</>}
+        <strong>{t(formatCountOf(h.count, "address", "addresses"))}</strong> {t("with a non-zero balance")}
+        {!d.coverage.readToChainHead && ` ${t(TOKEN.soFar)}`} · {t("supply outside the pool")}: {formatAmount(h.outsidePool)}
+        {Number(h.burned) > 0 && <> · {t("burned")}: {formatAmount(h.burned)}</>}
       </p>
       <table className="launch-table token-table" style={{ marginTop: 12 }}>
-        <caption className="visually-hidden">{TOKEN.holdersCaption}</caption>
+        <caption className="visually-hidden">{t(TOKEN.holdersCaption)}</caption>
         <thead>
           <tr>
             <th scope="col">#</th>
-            <th scope="col">Address</th>
-            <th scope="col">Balance</th>
-            <th scope="col">Share of supply</th>
+            <th scope="col">{t("Address")}</th>
+            <th scope="col">{t("Balance")}</th>
+            <th scope="col">{t("Share of supply")}</th>
           </tr>
         </thead>
         <tbody>
           {h.top.map((x, i) => (
             <tr key={x.address} className={x.label ? "token-labelled" : undefined}>
               <td data-label="#">{i + 1}</td>
-              <td data-label="Address">
-                <CopyValue value={x.address} label="holder address" />
+              <td data-label={t("Address")}>
+                <CopyValue value={x.address} label={t("holder address")} />
                 {x.label ? (
-                  <span className="badge token-label">{x.label}</span>
+                  <span className="badge token-label">{t(x.label)}</span>
                 ) : (
                   <>
                     <NameTag names={d.names} address={x.address} />{" "}
                     <Link href={`/wallet/${x.address}`} className="small">
-                      {TOKEN.walletReport}
+                      {t(TOKEN.walletReport)}
                     </Link>
                   </>
                 )}
               </td>
-              <td data-label="Balance">{formatAmount(x.balance)}</td>
-              <td data-label="Share of supply">{shareOfSupplyText(x)}</td>
+              <td data-label={t("Balance")}>{formatAmount(x.balance)}</td>
+              <td data-label={t("Share of supply")}>{shareOfSupplyText(x)}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <p className="muted small" style={{ marginTop: 10 }}>
-        {d.check.status === "agrees"
-          ? TOKEN.checkAgrees(d.check.checked ?? 0, d.check.block)
-          : d.check.status === "differs"
-            ? TOKEN.checkDiffers(d.check.block)
-            : TOKEN.checkNotDone}{" "}
-        {TOKEN.labelsNote}
+        {t(
+          d.check.status === "agrees"
+            ? TOKEN.checkAgrees(d.check.checked ?? 0, d.check.block)
+            : d.check.status === "differs"
+              ? TOKEN.checkDiffers(d.check.block)
+              : TOKEN.checkNotDone,
+        )}{" "}
+        {t(TOKEN.labelsNote)}
       </p>
     </>
   );
@@ -390,24 +400,25 @@ function LimitsSection({ load }: { load: Load<TokenCheckResponse> }) {
   const d = dataOf(load);
   const ref = useArrival<HTMLElement>(d !== null);
   const ghost = useArrivalGhost(d !== null);
+  const t = useT();
   return (
     <section ref={ref} className="section limits" id="token-limits" aria-labelledby="token-limits-title">
       <div className="section-head">
-        <SectionTitle id="token-limits" title={TOKEN.sections.limits} />
+        <SectionTitle id="token-limits" title={t(TOKEN.sections.limits)} />
         <div className="actions">{d && <PartialBadge partial={d.status === "partial"} />}</div>
         {ghost && <SkeletonGhost lines={2} />}
       </div>
       {d === null ? (
-        <Skeleton lines={2} label={`${TOKEN.sections.limits}: ${STATE.loading}`} />
+        <Skeleton lines={2} label={`${t(TOKEN.sections.limits)}: ${t(STATE.loading)}`} />
       ) : (
         <>
           <ul>
             {d.limitations.map((l) => (
-              <li key={l}>{l}</li>
+              <li key={l}>{t(l)}</li>
             ))}
           </ul>
           <p className="muted small" style={{ marginTop: 10 }}>
-            {TOKEN.coverage(d.coverage.transfersApplied, d.coverage.throughBlock)} {d.cached ? TOKEN.fromCache : ""}
+            {t(TOKEN.coverage(d.coverage.transfersApplied, d.coverage.throughBlock))} {d.cached ? t(TOKEN.fromCache) : ""}
           </p>
         </>
       )}

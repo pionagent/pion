@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { localizedMetadata } from "@/lib/i18n/metadata";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { isValidAddressInput, normalizeAddress } from "@/lib/ui/format";
@@ -7,10 +7,8 @@ import Hero from "@/app/hero";
 import ScrollToReport from "../../wallet/[address]/scroll-to-report";
 import TokenReport, { TokenReportSkeleton } from "./token-report";
 
-export const metadata: Metadata = {
-  title: "Token report",
-  description: "Basic facts, transfer activity and holders of a token launched on Pons, with every limitation shown. No price, not an assessment.",
-};
+export const pageMetadata = { title: "Token report", description: "Basic facts, transfer activity and holders of a token launched on Pons, with every limitation shown. No price, not an assessment." };
+export const generateMetadata = localizedMetadata(pageMetadata);
 
 // Hosted time limit in seconds. The page itself is fast; its data comes from /api/token, which has its own.
 export const maxDuration = 60;

@@ -43,7 +43,7 @@ describe("scroll to the report", () => {
     const html = renderToStaticMarkup(createElement(ReportSkeleton));
     expect(html).toContain("<h2>Wallet report</h2>");
     expect(html).toContain(`<span class="report-status" role="status">${LAYOUT.checking}</span>`);
-    expect(read("app/[lang]/wallet/[address]/report.tsx")).toContain("{checking ? LAYOUT.checking : \"\"}");
+    expect(read("app/[lang]/wallet/[address]/report.tsx")).toContain("{checking ? t(LAYOUT.checking) : \"\"}");
   });
 });
 
@@ -53,7 +53,7 @@ describe("report tabs", () => {
     expect(SECTION.limits).toBe("Limitations and missing signals");
     const report = read("app/[lang]/wallet/[address]/report.tsx");
     expect(report).toContain('["limits", LAYOUT.tabLimits]');
-    expect(report).toContain('<SectionTitle id="limits" title={SECTION.limits} />');
+    expect(report).toContain('<SectionTitle id="limits" title={t(SECTION.limits)} />');
   });
 
   it("wrap into a two-column grid on phones (every tab visible) and leave room above the note", () => {

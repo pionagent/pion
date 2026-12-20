@@ -233,8 +233,9 @@ export function linkEvidence(l: LaunchFacts): LaunchSummary["linkEvidence"] {
 
 const SHORT: Record<RuleId, string> = {
   linkedToCreatorSupply: "early buyers linked to the creator",
-  earlyBuyerSupply: "early buyers bought more than 25% of supply",
-  creatorFirstBuy: "creator's first buy above 6% of supply",
+  // From the thresholds themselves, so the short names never fall behind a base-rate update.
+  earlyBuyerSupply: `early buyers bought more than ${LAUNCH_BEHAVIOR_CONFIG.rules.earlyBuyerSupply.thresholdPct}% of supply`,
+  creatorFirstBuy: `creator's first buy above ${LAUNCH_BEHAVIOR_CONFIG.rules.creatorFirstBuy.thresholdPct}% of supply`,
 };
 
 function valueOf(id: RuleId, l: LaunchFacts): number | null {

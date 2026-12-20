@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import { localizedMetadata } from "@/lib/i18n/metadata";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { isValidAddressInput, normalizeAddress } from "@/lib/ui/format";
@@ -6,10 +6,8 @@ import Hero from "@/app/hero";
 import WalletReport, { ReportSkeleton } from "./report";
 import ScrollToReport from "./scroll-to-report";
 
-export const metadata: Metadata = {
-  title: "Wallet report",
-  description: "Wallet score, funding, launches and launch behavior for a Robinhood Chain wallet, with every limitation shown.",
-};
+export const pageMetadata = { title: "Wallet report", description: "Wallet score, funding, launches and launch behavior for a Robinhood Chain wallet, with every limitation shown." };
+export const generateMetadata = localizedMetadata(pageMetadata);
 
 // Hosted time limit in seconds. The page itself is fast; its sections call the API routes, which have their own.
 export const maxDuration = 60;

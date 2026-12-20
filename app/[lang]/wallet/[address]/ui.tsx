@@ -5,6 +5,7 @@ import { shortenAddress } from "@/lib/ui/format";
 import { NAME_TAG, STATE } from "@/lib/ui/strings";
 import { SkeletonGhost, useArrival, useArrivalGhost } from "@/app/motion/arrival";
 import { Icon, type IconName } from "@/app/explorer/icons";
+import { useT } from "@/app/lang-provider";
 
 export type Load<T> =
   | { state: "loading"; previous: T | null }
@@ -23,7 +24,7 @@ const inflight = new Map<string, Promise<Fetched>>();
 function statusMessage(status: number): string {
   if (status === 504) return STATE.timeLimit;
   if (status === 401) return STATE.signedOut;
-  return `The server answered with status ${status}.`;
+  return `The server answered with status ${status}.`; // translated where shown (ErrorBox)
 }
 
 function fetchOnce(key: string, url: string): Promise<Fetched> {
@@ -104,12 +105,13 @@ export const isRateLimited = (status: number | null | undefined) => status === 4
 
 /** A neutral note with a retry button, for the per-visitor request limit: not an error. */
 export function BusyNote({ onRetry }: { onRetry?: () => void }) {
+  const t = useT();
   return (
     <div className="busy-note" role="status">
-      <p>{STATE.rateLimited}</p>
+      <p>{t(STATE.rateLimited)}</p>
       {onRetry && (
         <button type="button" className="btn btn-quiet" onClick={onRetry}>
-          {STATE.retry}
+          {t(STATE.retry)}
         </button>
       )}
     </div>
@@ -117,21 +119,23 @@ export function BusyNote({ onRetry }: { onRetry?: () => void }) {
 }
 
 export function ErrorBox({ message, status, onRetry }: { message: string; status?: number | null; onRetry: () => void }) {
+  const t = useT();
   if (isRateLimited(status)) return <BusyNote onRetry={onRetry} />;
   return (
     <div className="error-box" role="alert">
       <p>
-        <strong>{STATE.errorPrefix}</strong> {message}
+        <strong>{t(STATE.errorPrefix)}</strong> {t(message)}
       </p>
       <button type="button" className="btn btn-quiet" onClick={onRetry}>
-        {STATE.retry}
+        {t(STATE.retry)}
       </button>
     </div>
   );
 }
 
 export function PartialBadge({ partial }: { partial: boolean }) {
-  return partial ? <span className="badge badge-partial">⚠ {STATE.partial}</span> : <span className="badge badge-complete">✓ {STATE.complete}</span>;
+  const t = useT();
+  return partial ? <span className="badge badge-partial">⚠ {t(STATE.partial)}</span> : <span className="badge badge-complete">✓ {t(STATE.complete)}</span>;
 }
 
 /**
@@ -192,6 +196,7 @@ export function Section<T>({
   const refreshing = load.state === "loading" && data !== null;
   const ref = useArrival<HTMLElement>(data !== null);
   const ghost = useArrivalGhost(data !== null);
+  const t = useT();
   return (
     <section ref={ref} className="section" id={id} aria-labelledby={`${id}-title`} aria-busy={load.state === "loading"}>
       <div className="section-head">
@@ -200,7 +205,7 @@ export function Section<T>({
           {isPartial !== null && <PartialBadge partial={isPartial} />}
           {isPartial && (
             <button type="button" className="btn btn-quiet" onClick={reload} disabled={refreshing}>
-              {refreshing ? STATE.loading : STATE.checkAgain}
+              {t(refreshing ? STATE.loading : STATE.checkAgain)}
             </button>
           )}
         </div>
@@ -209,7 +214,7 @@ export function Section<T>({
       {load.state === "error" ? (
         <ErrorBox message={load.message} status={load.status} onRetry={reload} />
       ) : data === null ? (
-        <Skeleton label={`${title}: ${STATE.loading}`} />
+        <Skeleton label={`${title}: ${t(STATE.loading)}`} />
       ) : (
         <>
           {children(data)}
@@ -221,8 +226,9 @@ export function Section<T>({
 }
 
 /** A shortened address or hash with a copy button for the full value. No explorer link: none is verified yet. */
-export function CopyValue({ value, label = "address", full = false }: { value: string; label?: string; full?: boolean }) {
+export function CopyValue({ value, label, full = false }: { value: string; label?: string; full?: boolean }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
+  const t = useT();
   async function copy() {
     try {
       await navigator.clipboard.writeText(value);
@@ -235,11 +241,11 @@ export function CopyValue({ value, label = "address", full = false }: { value: s
   return (
     <span className="addr">
       <code title={value}>{full ? value : shortenAddress(value)}</code>
-      <button type="button" className="btn btn-quiet btn-tiny" onClick={copy} aria-label={`${STATE.copy} full ${label} ${value}`}>
-        {state === "copied" ? STATE.copied : state === "failed" ? STATE.copyFailed : STATE.copy}
+      <button type="button" className="btn btn-quiet btn-tiny" onClick={copy} aria-label={`${t("Copy full {what}", { what: label ?? t("address") })} ${value}`}>
+        {t(state === "copied" ? STATE.copied : state === "failed" ? STATE.copyFailed : STATE.copy)}
       </button>
       <span className="visually-hidden" aria-live="polite">
-        {state === "copied" ? STATE.copied : state === "failed" ? STATE.copyFailed : ""}
+        {state === "copied" ? t(STATE.copied) : state === "failed" ? t(STATE.copyFailed) : ""}
       </span>
     </span>
   );
@@ -257,9 +263,10 @@ export function Fact({ label, children }: { label: string; children: ReactNode }
 /** A small name tag after an address: Pion's own name, or a contract name published on the explorer. */
 export function NameTag({ names, address }: { names?: Record<string, { name: string; source: "pion" | "explorer" }>; address: string }) {
   const n = names?.[address] ?? Object.entries(names ?? {}).find(([k]) => k.toLowerCase() === address.toLowerCase())?.[1];
+  const t = useT();
   if (!n) return null;
   return (
-    <span className={`badge name-tag name-tag-${n.source}`} title={n.source === "pion" ? NAME_TAG.pion : NAME_TAG.explorer}>
+    <span className={`badge name-tag name-tag-${n.source}`} title={t(n.source === "pion" ? NAME_TAG.pion : NAME_TAG.explorer)}>
       {n.name}
     </span>
   );

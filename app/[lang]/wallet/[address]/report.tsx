@@ -34,6 +34,7 @@ import { countKindOf, RING_LENGTH, RING_RADIUS, ringOffset } from "@/lib/motion"
 import { SkeletonGhost, useArrival, useArrivalGhost, useScoreArrival } from "@/app/motion/arrival";
 import CountUp from "@/app/motion/count-up";
 import { Icon } from "@/app/explorer/icons";
+import { useT } from "@/app/lang-provider";
 import type { BehaviorResponse, EarlyBuyersResponse, FundingResponse, Launch, LaunchesResponse, OutcomeResponse, ScoreResponse, WalletResponse } from "./api-types";
 import { CopyValue, dataOf, ErrorBox, Fact, NameTag, PartialBadge, Section, sectionIcon, SectionTitle, Skeleton, useApi, type Load } from "./ui";
 
@@ -51,6 +52,7 @@ export default function WalletReport({ address }: { address: string }) {
   const checking = [score, wallet, funding, launches, behavior].some((l) => l.state === "loading");
   // "Checking wallet…" fades out once everything is in, instead of vanishing.
   const statusGhost = useArrivalGhost(!checking);
+  const t = useT();
 
   return (
     <>
@@ -58,55 +60,55 @@ export default function WalletReport({ address }: { address: string }) {
         <span className="report-icon" aria-hidden="true">
           <Icon name="wallet" size={28} />
         </span>
-        <h2>Wallet report</h2>
+        <h2>{t("Wallet report")}</h2>
         <CopyValue value={address} full />
         <Link href="/" className="small">
-          Check another wallet
+          {t("Check another wallet")}
         </Link>
         <span className="report-status" role="status">
-          {checking ? LAYOUT.checking : ""}
+          {checking ? t(LAYOUT.checking) : ""}
         </span>
         {statusGhost && (
           <span className="report-status status-ghost" aria-hidden="true">
-            {LAYOUT.checking}
+            {t(LAYOUT.checking)}
           </span>
         )}
       </div>
       <ReportTabs />
-      <p className="neutral-note">{NEUTRAL_NOTE}</p>
+      <p className="neutral-note">{t(NEUTRAL_NOTE)}</p>
 
       <SummarySection score={score} reloadScore={reloadScore} behavior={behavior} reloadBehavior={reloadBehavior} />
 
-      <Section id="facts" title={SECTION.facts} load={wallet} reload={reloadWallet} meta={() => `Loaded in ${seconds(wallet)}.`}>
+      <Section id="facts" title={t(SECTION.facts)} load={wallet} reload={reloadWallet} meta={() => t("Loaded in {s}.", { s: seconds(wallet) })}>
         {(w) => <FactsBody w={w} score={score} />}
       </Section>
 
-      <Section id="breakdown" title={SECTION.breakdown} load={score} reload={reloadScore}>
+      <Section id="breakdown" title={t(SECTION.breakdown)} load={score} reload={reloadScore}>
         {(s) => <BreakdownBody s={s} />}
       </Section>
 
-      <Section id="funding" title={SECTION.funding} load={funding} reload={reloadFunding} meta={(f) => `${formatCountOf(f.rpcCalls, "RPC call")} · loaded in ${seconds(funding)}.`}>
+      <Section id="funding" title={t(SECTION.funding)} load={funding} reload={reloadFunding} meta={(f) => `${t(formatCountOf(f.rpcCalls, "RPC call"))} · ${t("loaded in {s}.", { s: seconds(funding) })}`}>
         {(f) => <FundingBody f={f} />}
       </Section>
 
       <Section
         id="launches"
-        title={SECTION.launches}
+        title={t(SECTION.launches)}
         load={launches}
         reload={reloadLaunches}
         partial={(l) => !l.coverage.completeForCheckedLaunchpads}
-        meta={(l) => `${formatCountOf(l.rpcCalls, "RPC call")} · loaded in ${seconds(launches)}.`}
+        meta={(l) => `${t(formatCountOf(l.rpcCalls, "RPC call"))} · ${t("loaded in {s}.", { s: seconds(launches) })}`}
       >
         {(l) => <LaunchesBody l={l} />}
       </Section>
 
       <Section
         id="behavior"
-        title={SECTION.behavior}
+        title={t(SECTION.behavior)}
         load={behavior}
         reload={reloadBehavior}
         partial={(b) => b.status === "partial"}
-        meta={(b) => `Rules version ${b.configVersion} · ${formatCountOf(b.rpcCalls, "RPC call")} · loaded in ${seconds(behavior)}.`}
+        meta={(b) => `${t("Rules version {v}", { v: b.configVersion })} · ${t(formatCountOf(b.rpcCalls, "RPC call"))} · ${t("loaded in {s}.", { s: seconds(behavior) })}`}
       >
         {(b) => <BehaviorBody b={b} />}
       </Section>
@@ -117,16 +119,17 @@ export default function WalletReport({ address }: { address: string }) {
 }
 
 export function ReportSkeleton() {
+  const t = useT();
   return (
     <>
       <div className="report-head">
-        <h2>Wallet report</h2>
+        <h2>{t("Wallet report")}</h2>
         <span className="report-status" role="status">
-          {LAYOUT.checking}
+          {t(LAYOUT.checking)}
         </span>
       </div>
       <section className="section">
-        <Skeleton lines={4} label={STATE.loading} />
+        <Skeleton lines={4} label={t(STATE.loading)} />
       </section>
     </>
   );
@@ -164,11 +167,12 @@ export function ReportTabs({ tabs = TABS }: { tabs?: [id: string, title: string]
     window.addEventListener("hashchange", fromHash);
     return () => window.removeEventListener("hashchange", fromHash);
   }, [tabs]);
+  const t = useT();
   const hidden = tabs.filter(([id]) => id !== active).map(([id]) => `#${CSS_ESCAPE(id)}`);
   return (
     <>
       {hidden.length > 0 && <style>{`${hidden.join(",")}{display:none}`}</style>}
-      <nav className="tabs report-tabs" aria-label={LAYOUT.tabsLabel}>
+      <nav className="tabs report-tabs" aria-label={t(LAYOUT.tabsLabel)}>
         {tabs.map(([id, title]) => (
           <a
             key={id}
@@ -182,7 +186,7 @@ export function ReportTabs({ tabs = TABS }: { tabs?: [id: string, title: string]
             }}
           >
             <Icon name={sectionIcon(id)} size={18} />
-            {title}
+            {t(title)}
           </a>
         ))}
       </nav>
@@ -213,49 +217,50 @@ function SummarySection({
   const scoreGhost = useArrivalGhost(s !== null);
   const behaviorGhost = useArrivalGhost(b !== null);
   const behaviorRef = useArrival<HTMLDivElement>(b !== null);
+  const t = useT();
   return (
     <section className="section section-bare" id="summary" aria-labelledby="summary-title">
       <div className="section-head">
-        <SectionTitle id="summary" title={SECTION.summary} />
+        <SectionTitle id="summary" title={t(SECTION.summary)} />
       </div>
       <div className="summary-grid">
         <div className="summary-card score-card" aria-busy={score.state === "loading"}>
           <span className="label">
-            {SUMMARY.walletScore}
+            {t(SUMMARY.walletScore)}
             {scoreGhost && <SkeletonGhost />}
           </span>
           {score.state === "error" ? (
             <ErrorBox message={score.message} status={score.status} onRetry={reloadScore} />
           ) : !s ? (
-            <Skeleton label={`${SUMMARY.walletScore}: ${STATE.loading}`} />
+            <Skeleton label={`${t(SUMMARY.walletScore)}: ${t(STATE.loading)}`} />
           ) : (
             <ScoreCardBody s={s} />
           )}
         </div>
         <div className="summary-card" ref={behaviorRef} aria-busy={behavior.state === "loading"}>
           <span className="label">
-            {SUMMARY.launchBehavior}
+            {t(SUMMARY.launchBehavior)}
             {behaviorGhost && <SkeletonGhost />}
           </span>
           {behavior.state === "error" ? (
             <ErrorBox message={behavior.message} status={behavior.status} onRetry={reloadBehavior} />
           ) : !b ? (
-            <Skeleton label={`${SUMMARY.launchBehavior}: ${STATE.loading}`} />
+            <Skeleton label={`${t(SUMMARY.launchBehavior)}: ${t(STATE.loading)}`} />
           ) : (
             <>
-              <p className="band">{b.assessment.label}</p>
+              <p className="band">{t(b.assessment.label)}</p>
               <p className="small">
-                {formatPoints(b.assessment.points)} {SUMMARY.points} · {SUMMARY.confidence}: <strong>{b.assessment.confidence}</strong>
+                {formatPoints(b.assessment.points)} {t(SUMMARY.points)} · {t(SUMMARY.confidence)}: <strong>{t(b.assessment.confidence)}</strong>
                 {b.status === "partial" && (
                   <>
                     {" "}
-                    · <span className="badge badge-partial">⚠ {STATE.partial}</span>
+                    · <span className="badge badge-partial">⚠ {t(STATE.partial)}</span>
                   </>
                 )}
               </p>
-              <p className="small">{b.assessment.bandReason}</p>
-              <p className="small muted">{b.assessment.confidenceReason}</p>
-              {b.coverage.launchTransactionsFound === 0 && <p className="small">{SUMMARY.noLaunches}</p>}
+              <p className="small">{t(b.assessment.bandReason)}</p>
+              <p className="small muted">{t(b.assessment.confidenceReason)}</p>
+              {b.coverage.launchTransactionsFound === 0 && <p className="small">{t(SUMMARY.noLaunches)}</p>}
             </>
           )}
         </div>
@@ -264,7 +269,7 @@ function SummarySection({
         <span className="info-icon" aria-hidden="true">
           i
         </span>
-        {LAYOUT.infoBar}
+        {t(LAYOUT.infoBar)}
       </p>
     </section>
   );
@@ -276,36 +281,37 @@ function ScoreCardBody({ s }: { s: ScoreResponse }) {
   // When the score arrives (once the card is in view): the ring fills and the number counts, the bars grow and
   // their points count, then the pills pop in (app/motion/arrival.tsx).
   const layoutRef = useScoreArrival<HTMLDivElement>(s.totalScore ?? 0);
+  const t = useT();
   return (
     <div className="score-layout" ref={layoutRef}>
       <div className="score-main">
         <ScoreRing score={s.totalScore} />
         <div className="score-pills">
           <span className={s.band === "caution" ? "pill pill-warn" : "pill"}>
-            {SUMMARY.band}: {s.band}
+            {t(SUMMARY.band)}: {t(s.band)}
           </span>
           <span className="pill">
-            {SUMMARY.confidence}: {s.confidence}
+            {t(SUMMARY.confidence)}: {t(s.confidence)}
           </span>
           {s.flags.map((f) => (
             <span className="pill pill-warn" key={f.id}>
-              {SUMMARY.flag}: {f.label}
+              {t(SUMMARY.flag)}: {t(f.label)}
             </span>
           ))}
         </div>
-        <p className="small score-reason">{s.bandReason ?? s.summary}</p>
+        <p className="small score-reason">{t(s.bandReason ?? s.summary)}</p>
       </div>
       {scored.length > 0 && (
         <div className="score-bars">
           {scored.map((f) => (
             <div className="score-bar" key={f.id}>
               <div className="score-bar-head">
-                <span>{f.label}</span>
+                <span>{t(f.label)}</span>
                 <span className="mono">
                   <CountUp value={f.points} final={formatPoints(f.points)} kind={countKindOf(formatPoints(f.points))} /> / {formatPoints(f.maxPoints)}
                 </span>
               </div>
-              <div className="bar" role="img" aria-label={`${f.label}: ${formatPoints(f.points)} of ${formatPoints(f.maxPoints)} points`}>
+              <div className="bar" role="img" aria-label={`${t(f.label)}: ${t("{a} of {b} points", { a: formatPoints(f.points), b: formatPoints(f.maxPoints) })}`}>
                 <span style={{ width: `${Math.max(0, Math.min(100, (f.points / f.maxPoints) * 100))}%` }} />
               </div>
             </div>
@@ -318,6 +324,7 @@ function ScoreCardBody({ s }: { s: ScoreResponse }) {
 
 /** The score out of 100 as a ring. The fill animates from empty when the score arrives (not under reduced motion). */
 function ScoreRing({ score }: { score: number | null }) {
+  const t = useT();
   return (
     <div className="ring-wrap">
       <svg className="ring" viewBox="0 0 200 200" width="200" height="200" aria-hidden="true">
@@ -335,7 +342,7 @@ function ScoreRing({ score }: { score: number | null }) {
         <span className="ring-number">
           {score === null ? "—" : <CountUp value={score} final={String(score)} />}
         </span>
-        <span className="ring-of">{SUMMARY.outOf}</span>
+        <span className="ring-of">{t(SUMMARY.outOf)}</span>
       </p>
     </div>
   );
@@ -346,55 +353,56 @@ function ScoreRing({ score }: { score: number | null }) {
 function FactsBody({ w, score }: { w: WalletResponse; score: Load<ScoreResponse> }) {
   const s = dataOf(score);
   const activeRange = w.activeDaysMin !== null && w.activeDaysMax !== null && w.activeDaysMin !== w.activeDaysMax;
+  const t = useT();
   return (
     <dl className="facts">
-      <Fact label={FACTS.age}>
-        {formatAgeDays(w.ageDays)}
-        {w.ageDays !== null && <span className="muted"> {FACTS.sinceFirstSent}</span>}
+      <Fact label={t(FACTS.age)}>
+        {t(formatAgeDays(w.ageDays))}
+        {w.ageDays !== null && <span className="muted"> {t(FACTS.sinceFirstSent)}</span>}
       </Fact>
-      <Fact label={FACTS.firstSent}>{formatDateTime(w.firstSentAt)}</Fact>
-      <Fact label={FACTS.transactions}>
-        {formatCount(w.transactionCount)} <span className="muted">{FACTS.allTime}</span>
+      <Fact label={t(FACTS.firstSent)}>{t(formatDateTime(w.firstSentAt))}</Fact>
+      <Fact label={t(FACTS.transactions)}>
+        {formatCount(w.transactionCount)} <span className="muted">{t(FACTS.allTime)}</span>
       </Fact>
-      <Fact label={FACTS.activeDays}>
+      <Fact label={t(FACTS.activeDays)}>
         {activeRange ? `${w.activeDaysMin}-${w.activeDaysMax}` : formatCount(w.activeDays)}
         {w.daysSinceFirstSent !== null && (
           <span className="muted">
             {" "}
-            of the {formatCountOf(w.daysSinceFirstSent, "UTC calendar day", "UTC calendar days")} since the first sent transaction
+            {t("of the {days} since the first sent transaction", { days: t(formatCountOf(w.daysSinceFirstSent, "UTC calendar day", "UTC calendar days")) })}
           </span>
         )}
         {w.daysSinceFirstSent !== null && w.ageDays !== null && (
           <p className="small muted" style={{ marginTop: 4 }}>
-            {FACTS.calendarNote}
+            {t(FACTS.calendarNote)}
           </p>
         )}
       </Fact>
-      <Fact label={FACTS.balance}>{formatAmount(w.nativeBalance, "ETH")}</Fact>
-      <Fact label={FACTS.addressType}>{w.isContract ? FACTS.contract : FACTS.wallet}</Fact>
-      <Fact label={FACTS.contractsCreated}>
+      <Fact label={t(FACTS.balance)}>{t(formatAmount(w.nativeBalance, "ETH"))}</Fact>
+      <Fact label={t(FACTS.addressType)}>{t(w.isContract ? FACTS.contract : FACTS.wallet)}</Fact>
+      <Fact label={t(FACTS.contractsCreated)}>
         {formatCount(w.contractsCreatedCount)}
         {formatWindowDays(w.dataWindowStart, w.dataWindowEnd) && (
           <>
             {" "}
-            {FACTS.inTheLast} {formatWindowDays(w.dataWindowStart, w.dataWindowEnd)}
+            {t(FACTS.inTheLast)} {t(formatWindowDays(w.dataWindowStart, w.dataWindowEnd) ?? "")}
           </>
         )}
-        {w.dataWindowStart && <span className="muted"> (since {formatDateTime(w.dataWindowStart)})</span>}
-        {!w.contractsCreatedComplete && <span className="badge badge-partial" style={{ marginLeft: 8 }}>⚠ {STATE.partial}</span>}
+        {w.dataWindowStart && <span className="muted"> {t("(since {date})", { date: t(formatDateTime(w.dataWindowStart)) })}</span>}
+        {!w.contractsCreatedComplete && <span className="badge badge-partial" style={{ marginLeft: 8 }}>⚠ {t(STATE.partial)}</span>}
       </Fact>
-      <Fact label={FACTS.flags}>
+      <Fact label={t(FACTS.flags)}>
         {score.state === "error" ? (
-          <span className="muted">{FACTS.flagsFromScore} {STATE.errorPrefix} {score.message}</span>
+          <span className="muted">{t(FACTS.flagsFromScore)} {t(STATE.errorPrefix)} {t(score.message)}</span>
         ) : !s ? (
-          <span className="muted">{STATE.loading}</span>
+          <span className="muted">{t(STATE.loading)}</span>
         ) : s.flags.length === 0 ? (
-          FACTS.noFlags
+          t(FACTS.noFlags)
         ) : (
           <ul className="list">
             {s.flags.map((f) => (
               <li key={f.id}>
-                <strong>{f.label}</strong>: {f.reason}
+                <strong>{t(f.label)}</strong>: {t(f.reason)}
               </li>
             ))}
           </ul>
@@ -407,23 +415,24 @@ function FactsBody({ w, score }: { w: WalletResponse; score: Load<ScoreResponse>
 /* ---------------- Score breakdown ---------------- */
 
 function BreakdownBody({ s }: { s: ScoreResponse }) {
+  const t = useT();
   return (
     <>
-      <p className="small">{s.summary}</p>
+      <p className="small">{t(s.summary)}</p>
       <div style={{ marginTop: 8 }}>
         {s.factors.map((f) => (
           <div className="factor" key={f.id}>
             <div className="factor-head">
-              <span>{f.label}</span>
-              <span>{f.maxPoints > 0 ? `${formatPoints(f.points)} / ${formatPoints(f.maxPoints)}` : BREAKDOWN.informational}</span>
+              <span>{t(f.label)}</span>
+              <span>{f.maxPoints > 0 ? `${formatPoints(f.points)} / ${formatPoints(f.maxPoints)}` : t(BREAKDOWN.informational)}</span>
             </div>
             {f.maxPoints > 0 && (
-              <div className="bar" role="img" aria-label={`${formatPoints(f.points)} of ${formatPoints(f.maxPoints)} points`}>
+              <div className="bar" role="img" aria-label={t("{a} of {b} points", { a: formatPoints(f.points), b: formatPoints(f.maxPoints) })}>
                 <span style={{ width: `${Math.max(0, Math.min(100, (f.points / f.maxPoints) * 100))}%` }} />
               </div>
             )}
-            <p className="small">{f.reason}</p>
-            <p className="small muted">Confidence: {f.confidence}</p>
+            <p className="small">{t(f.reason)}</p>
+            <p className="small muted">{t(SUMMARY.confidence)}: {t(f.confidence)}</p>
           </div>
         ))}
       </div>
@@ -434,53 +443,54 @@ function BreakdownBody({ s }: { s: ScoreResponse }) {
 /* ---------------- Funding ---------------- */
 
 function FundingBody({ f }: { f: FundingResponse }) {
-  if (f.status !== "found" || !f.funding) return <p>{FUNDING.noIncoming}</p>;
+  const t = useT();
+  if (f.status !== "found" || !f.funding) return <p>{t(FUNDING.noIncoming)}</p>;
   const x = f.funding;
   return (
     <>
       <dl className="facts">
-        <Fact label={FUNDING.firstFunder}>
+        <Fact label={t(FUNDING.firstFunder)}>
           <CopyValue value={x.funder} /> <NameTag names={f.names} address={x.funder} />
         </Fact>
-        <Fact label={FUNDING.amount}>{formatAmount(x.amountNative, "ETH")}</Fact>
-        <Fact label={FUNDING.time}>{formatDateTime(x.time)}</Fact>
-        <Fact label={FUNDING.funderType}>
-          {x.funderType === "contract" ? FUNDING.funderContract : FUNDING.funderEoa}
-          {x.funderEip7702Delegated && ` (${FUNDING.delegated})`}
+        <Fact label={t(FUNDING.amount)}>{t(formatAmount(x.amountNative, "ETH"))}</Fact>
+        <Fact label={t(FUNDING.time)}>{t(formatDateTime(x.time))}</Fact>
+        <Fact label={t(FUNDING.funderType)}>
+          {t(x.funderType === "contract" ? FUNDING.funderContract : FUNDING.funderEoa)}
+          {x.funderEip7702Delegated && ` (${t(FUNDING.delegated)})`}
         </Fact>
-        <Fact label={FUNDING.fanOut}>
-          {formatCountOf(x.funderFanOut.distinctRecipients, "address", "addresses")}
-          {x.funderFanOut.isLowerBound ? " or more" : ""}
+        <Fact label={t(FUNDING.fanOut)}>
+          {t(formatCountOf(x.funderFanOut.distinctRecipients, "address", "addresses"))}
+          {x.funderFanOut.isLowerBound ? ` ${t("or more")}` : ""}
           <span className="muted">
             {" "}
             {x.funderFanOut.isLowerBound
-              ? `(${FUNDING.fanOutWindow} ${formatCountOf(x.funderFanOut.transfersScanned, "outgoing ETH transfer")})`
-              : `(${FUNDING.fanOutAll}: ${formatCountOf(x.funderFanOut.transfersScanned, "outgoing ETH transfer")})`}
+              ? `(${t(FUNDING.fanOutWindow)} ${t(formatCountOf(x.funderFanOut.transfersScanned, "outgoing ETH transfer"))})`
+              : `(${t(FUNDING.fanOutAll)}: ${t(formatCountOf(x.funderFanOut.transfersScanned, "outgoing ETH transfer"))})`}
           </span>
           <p className="small" style={{ marginTop: 4 }}>
-            {x.funderFanOut.high ? `⚠ ${FUNDING.highVolume}` : FUNDING.notHighVolume}
+            {x.funderFanOut.high ? `⚠ ${t(FUNDING.highVolume)}` : t(FUNDING.notHighVolume)}
           </p>
         </Fact>
         {x.parentChain && (
-          <Fact label={FUNDING.parentChain}>
-            {x.parentChain.description}
-            {x.parentChain.sameAddressAsRecipient ? " (from this wallet's own address on the parent chain)" : ""}
+          <Fact label={t(FUNDING.parentChain)}>
+            {t(x.parentChain.description)}
+            {x.parentChain.sameAddressAsRecipient ? ` ${t("(from this wallet's own address on the parent chain)")}` : ""}
           </Fact>
         )}
         {f.firstLargerFunding && (
-          <Fact label={FUNDING.firstLarger}>
-            {formatAmount(f.firstLargerFunding.amountNative, "ETH")} from <CopyValue value={f.firstLargerFunding.funder} /> <NameTag names={f.names} address={f.firstLargerFunding.funder} /> on {formatDateTime(f.firstLargerFunding.time)}
+          <Fact label={t(FUNDING.firstLarger)}>
+            {t(formatAmount(f.firstLargerFunding.amountNative, "ETH"))} {t("from")} <CopyValue value={f.firstLargerFunding.funder} /> <NameTag names={f.names} address={f.firstLargerFunding.funder} /> {t("on")} {t(formatDateTime(f.firstLargerFunding.time))}
           </Fact>
         )}
         {f.funderFirstFunding && (
-          <Fact label={FUNDING.oneHopBack}>
-            <CopyValue value={f.funderFirstFunding.from} /> <NameTag names={f.names} address={f.funderFirstFunding.from} /> ({formatAmount(f.funderFirstFunding.amountNative, "ETH")}, {formatDateTime(f.funderFirstFunding.time)})
+          <Fact label={t(FUNDING.oneHopBack)}>
+            <CopyValue value={f.funderFirstFunding.from} /> <NameTag names={f.names} address={f.funderFirstFunding.from} /> ({t(formatAmount(f.funderFirstFunding.amountNative, "ETH"))}, {t(formatDateTime(f.funderFirstFunding.time))})
           </Fact>
         )}
       </dl>
       {f.names && Object.keys(f.names).length > 0 && (
         <p className="muted small" style={{ marginTop: 10 }}>
-          {NAME_TAG.note}
+          {t(NAME_TAG.note)}
         </p>
       )}
     </>
@@ -492,22 +502,23 @@ function FundingBody({ f }: { f: FundingResponse }) {
 function LaunchesBody({ l }: { l: LaunchesResponse }) {
   const [shown, setShown] = useState(LAUNCH_PAGE);
   const c = l.coverage;
+  const t = useT();
   return (
     <>
       <p>
-        <strong>{LAUNCHES.coverage}:</strong> {formatCountOf(c.launchTransactionsFound, LAUNCHES.foundOne, LAUNCHES.found)} · {formatCount(c.launchesDetailed)} {LAUNCHES.detailed}
-        {c.launchesPending > 0 && ` · ${formatCount(c.launchesPending)} ${LAUNCHES.pending}`} ·{" "}
-        {c.completeForCheckedLaunchpads ? "complete for the checked launchpads" : "partial"}
+        <strong>{t(LAUNCHES.coverage)}:</strong> {formatCount(c.launchTransactionsFound)} {t(c.launchTransactionsFound === 1 ? LAUNCHES.foundOne : LAUNCHES.found)} · {formatCount(c.launchesDetailed)} {t(LAUNCHES.detailed)}
+        {c.launchesPending > 0 && ` · ${formatCount(c.launchesPending)} ${t(LAUNCHES.pending)}`} ·{" "}
+        {t(c.completeForCheckedLaunchpads ? "complete for the checked launchpads" : "partial")}
       </p>
       <p className="small muted">
-        {LAUNCHES.checkedPads}: {l.launchpadsChecked.join(", ")} · {LAUNCHES.notCheckedPads}: {l.launchpadsNotChecked.join(", ")}
+        {t(LAUNCHES.checkedPads)}: {l.launchpadsChecked.join(", ")} · {t(LAUNCHES.notCheckedPads)}: {l.launchpadsNotChecked.map((x) => t(x)).join(", ")}
       </p>
       {l.launches.length === 0 ? (
-        <p style={{ marginTop: 12 }}>{LAUNCHES.none}</p>
+        <p style={{ marginTop: 12 }}>{t(LAUNCHES.none)}</p>
       ) : (
         <>
           <p className="small muted" style={{ marginTop: 8 }}>
-            {LAUNCHES.curveNote}
+            {t(LAUNCHES.curveNote)}
           </p>
           {l.launches.slice(0, shown).map((x) => (
             <LaunchItem key={x.txHash} x={x} />
@@ -515,7 +526,7 @@ function LaunchesBody({ l }: { l: LaunchesResponse }) {
           {shown < l.launches.length && (
             <p style={{ marginTop: 12 }}>
               <button type="button" className="btn btn-quiet" onClick={() => setShown((n) => n + LAUNCH_PAGE)}>
-                {LAUNCHES.showMore} ({formatCount(l.launches.length - shown)} left)
+                {t(LAUNCHES.showMore)} ({t("{n} left", { n: formatCount(l.launches.length - shown) })})
               </button>
             </p>
           )}
@@ -527,33 +538,34 @@ function LaunchesBody({ l }: { l: LaunchesResponse }) {
 
 function LaunchItem({ x }: { x: Launch }) {
   const [open, setOpen] = useState(false);
-  const title = x.name || x.symbol ? `${x.name ?? "Unnamed token"}${x.symbol ? ` (${x.symbol})` : ""}` : "Token without a name";
+  const t = useT();
+  const title = x.name || x.symbol ? `${x.name ?? t("Unnamed token")}${x.symbol ? ` (${x.symbol})` : ""}` : t("Token without a name");
   return (
     <details className="launch" onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}>
       <summary>
         <span className="launch-title">{title}</span>
         <span className="launch-meta">
           <span>
-            {LAUNCHES.launchedAt}: <strong>{formatDateTime(x.launchedAt)}</strong>
+            {t(LAUNCHES.launchedAt)}: <strong>{t(formatDateTime(x.launchedAt))}</strong>
           </span>
           <span>
-            {LAUNCHES.creatorFirstBuy}:{" "}
-            <strong>{x.creatorFirstBuy ? formatShareOfSupply(x.creatorFirstBuy.shareOfSupplyPct, x.creatorFirstBuy.tokens) : LAUNCHES.noFirstBuy}</strong>
+            {t(LAUNCHES.creatorFirstBuy)}:{" "}
+            <strong>{x.creatorFirstBuy ? formatShareOfSupply(x.creatorFirstBuy.shareOfSupplyPct, x.creatorFirstBuy.tokens) : t(LAUNCHES.noFirstBuy)}</strong>
           </span>
           {x.curveState && (
             <span>
-              {LAUNCHES.curve}:{" "}
+              {t(LAUNCHES.curve)}:{" "}
               <strong>
                 {x.curveState.graduated
-                  ? LAUNCHES.graduated
-                  : `${formatAmount(x.curveState.raised, x.curveState.quoteSymbol)} of ${formatAmount(x.curveState.threshold, x.curveState.quoteSymbol)}${
+                  ? t(LAUNCHES.graduated)
+                  : `${t("{a} of {b}", { a: formatAmount(x.curveState.raised, x.curveState.quoteSymbol), b: formatAmount(x.curveState.threshold, x.curveState.quoteSymbol) })}${
                       x.curveState.progressPct !== null ? ` (${formatPct(x.curveState.progressPct)})` : ""
                     }`}
               </strong>
             </span>
           )}
           <span>
-            {LAUNCHES.path}: <strong>{DISCOVERY_PATH[x.discovery.path] ?? x.discovery.description}</strong>
+            {t(LAUNCHES.path)}: <strong>{t(DISCOVERY_PATH[x.discovery.path] ?? x.discovery.description)}</strong>
           </span>
         </span>
       </summary>
@@ -566,53 +578,60 @@ function LaunchDetails({ x }: { x: Launch }) {
   const [eb, reloadEb] = useApi<EarlyBuyersResponse>(`/api/early-buyers/${x.token}`);
   const e = dataOf(eb);
   const h = x.holders;
+  const t = useT();
   return (
     <div className="launch-body">
       <dl className="facts">
-        <Fact label="Token">
-          <CopyValue value={x.token} label="token address" />{" "}
+        <Fact label={t("Token")}>
+          <CopyValue value={x.token} label={t("token address")} />{" "}
           <Link href={`/token/${x.token}`} className="small">
-            Token report
+            {t("Token report")}
           </Link>
         </Fact>
-        <Fact label="Launch transaction">
-          <CopyValue value={x.txHash} label="transaction hash" />
+        <Fact label={t("Launch transaction")}>
+          <CopyValue value={x.txHash} label={t("transaction hash")} />
         </Fact>
         {x.creatorFirstBuy && (
-          <Fact label={LAUNCHES.creatorFirstBuy}>
-            {formatAmount(x.creatorFirstBuy.tokens)} tokens ({formatShareOfSupply(x.creatorFirstBuy.shareOfSupplyPct, x.creatorFirstBuy.tokens)} of supply) for{" "}
-            {formatAmount(x.creatorFirstBuy.quoteSpent, x.creatorFirstBuy.quoteSymbol)}
+          <Fact label={t(LAUNCHES.creatorFirstBuy)}>
+            {t("{tokens} tokens ({share} of supply) for {spent}", {
+              tokens: formatAmount(x.creatorFirstBuy.tokens),
+              share: formatShareOfSupply(x.creatorFirstBuy.shareOfSupplyPct, x.creatorFirstBuy.tokens),
+              spent: formatAmount(x.creatorFirstBuy.quoteSpent, x.creatorFirstBuy.quoteSymbol),
+            })}
           </Fact>
         )}
         {x.discovery.otherAddressFirstBuy && (
-          <Fact label="Other address in the launch">
-            <CopyValue value={x.discovery.otherAddressFirstBuy.address} /> received {formatPct(x.discovery.otherAddressFirstBuy.shareOfSupplyPct)} of supply
+          <Fact label={t("Other address in the launch")}>
+            <CopyValue value={x.discovery.otherAddressFirstBuy.address} /> {t("received {share} of supply", { share: formatPct(x.discovery.otherAddressFirstBuy.shareOfSupplyPct) })}
           </Fact>
         )}
         {x.creatorAfterLaunch && (
-          <Fact label={LAUNCHES.creatorSold}>
-            {formatPct(x.creatorAfterLaunch.soldShareOfFirstBuyPct)} {LAUNCHES.ofFirstBuy} in {formatCount(x.creatorAfterLaunch.sellCount)} sell
-            {x.creatorAfterLaunch.sellCount === 1 ? "" : "s"}; now holds {formatPct(x.creatorAfterLaunch.currentShareOfSupplyPct)} of supply
+          <Fact label={t(LAUNCHES.creatorSold)}>
+            {t(x.creatorAfterLaunch.sellCount === 1 ? "{pct} of the first buy in {n} sell; now holds {now} of supply" : "{pct} of the first buy in {n} sells; now holds {now} of supply", {
+              pct: formatPct(x.creatorAfterLaunch.soldShareOfFirstBuyPct),
+              n: formatCount(x.creatorAfterLaunch.sellCount),
+              now: formatPct(x.creatorAfterLaunch.currentShareOfSupplyPct),
+            })}
           </Fact>
         )}
-        <Fact label={LAUNCHES.holders}>
+        <Fact label={t(LAUNCHES.holders)}>
           {h.status === "computed" ? (
             <>
-              {formatCountOf(h.holderCount, "holder")} · {LAUNCHES.top10} {formatPct(h.top10SharePct)} · {LAUNCHES.pool} {formatPct(h.poolSharePct)}
+              {t(formatCountOf(h.holderCount, "holder"))} · {t(LAUNCHES.top10)} {formatPct(h.top10SharePct)} · {t(LAUNCHES.pool)} {formatPct(h.poolSharePct)}
             </>
           ) : (
-            <span className="muted">{h.reason}</span>
+            <span className="muted">{t(h.reason)}</span>
           )}
         </Fact>
       </dl>
 
       <h3>
-        {LAUNCHES.earlyBuyers} {e && <PartialBadge partial={e.status === "partial"} />}
+        {t(LAUNCHES.earlyBuyers)} {e && <PartialBadge partial={e.status === "partial"} />}
       </h3>
       {eb.state === "error" ? (
         <ErrorBox message={eb.message} status={eb.status} onRetry={reloadEb} />
       ) : !e ? (
-        <Skeleton label={LAUNCHES.earlyBuyersLoading} />
+        <Skeleton label={t(LAUNCHES.earlyBuyersLoading)} />
       ) : (
         <EarlyBuyers e={e} reload={reloadEb} refreshing={eb.state === "loading"} />
       )}
@@ -626,17 +645,18 @@ function LaunchDetails({ x }: { x: Launch }) {
 function Outcome({ token, ready }: { token: string; ready: boolean }) {
   const [load, reload] = useApi<OutcomeResponse>(ready ? `/api/outcome/${token}` : null);
   const o = dataOf(load);
+  const t = useT();
   return (
     <>
       <h3>
-        {OUTCOME.title} {o && <PartialBadge partial={o.status === "partial"} />}
+        {t(OUTCOME.title)} {o && <PartialBadge partial={o.status === "partial"} />}
       </h3>
       {!ready ? (
-        <p className="small muted">{OUTCOME.waiting}</p>
+        <p className="small muted">{t(OUTCOME.waiting)}</p>
       ) : load.state === "error" ? (
         <ErrorBox message={load.message} status={load.status} onRetry={reload} />
       ) : !o ? (
-        <Skeleton label={OUTCOME.loading} />
+        <Skeleton label={t(OUTCOME.loading)} />
       ) : (
         <OutcomeBody o={o} reload={reload} refreshing={load.state === "loading"} />
       )}
@@ -647,108 +667,114 @@ function Outcome({ token, ready }: { token: string; ready: boolean }) {
 function OutcomeBody({ o, reload, refreshing }: { o: OutcomeResponse; reload: () => void; refreshing: boolean }) {
   const p = o.price;
   const eb = o.earlyBuyers;
+  const t = useT();
   return (
     <>
-      <p className="small muted">{OUTCOME.samplesNote}</p>
+      <p className="small muted">{t(OUTCOME.samplesNote)}</p>
       <dl className="facts">
-        <Fact label={OUTCOME.peak}>
+        <Fact label={t(OUTCOME.peak)}>
           {formatMultiple(p.peakMultiple)}
           {p.minutesFromLaunchToPeak !== null && (
-            <span className="muted"> {p.minutesFromLaunchToPeak < 1 ? "within the first minute" : `${formatCountOf(Math.round(p.minutesFromLaunchToPeak), "minute")} after launch`}</span>
+            <span className="muted"> {p.minutesFromLaunchToPeak < 1 ? t("within the first minute") : t("{time} after launch", { time: t(formatCountOf(Math.round(p.minutesFromLaunchToPeak), "minute")) })}</span>
           )}
         </Fact>
-        <Fact label={OUTCOME.now}>
+        <Fact label={t(OUTCOME.now)}>
           {formatMultiple(p.nowMultiple)}
-          {p.changeFromPeakPct !== null && p.changeFromPeakPct < 0 && <span className="muted"> ({formatPct(-p.changeFromPeakPct)} below the highest price)</span>}
+          {p.changeFromPeakPct !== null && p.changeFromPeakPct < 0 && <span className="muted"> {t("({pct} below the highest price)", { pct: formatPct(-p.changeFromPeakPct) })}</span>}
           <p className="small muted" style={{ marginTop: 4 }}>
-            {o.graduated ? OUTCOME.graduatedNote : OUTCOME.floorNote}
+            {t(o.graduated ? OUTCOME.graduatedNote : OUTCOME.floorNote)}
           </p>
         </Fact>
-        <Fact label={OUTCOME.samples}>
-          {p.horizons.map((h) => `${h.label}: ${h.status === "sampled" ? formatMultiple(h.multiple) : "not reached yet"}`).join(" · ")}
+        <Fact label={t(OUTCOME.samples)}>
+          {p.horizons.map((h) => `${t(h.label)}: ${h.status === "sampled" ? formatMultiple(h.multiple) : t("not reached yet")}`).join(" · ")}
         </Fact>
-        <Fact label={OUTCOME.bought}>
-          {formatPct(o.supply.boughtAtPeakPctOfSupply)} of supply at the highest point, {formatPct(o.supply.boughtNowPctOfSupply)} now
-          {o.supply.stillHeldPctOfPeak !== null && <span className="muted"> ({formatPct(o.supply.stillHeldPctOfPeak)} of the highest amount still held)</span>}
+        <Fact label={t(OUTCOME.bought)}>
+          {t("{a} of supply at the highest point, {b} now", { a: formatPct(o.supply.boughtAtPeakPctOfSupply), b: formatPct(o.supply.boughtNowPctOfSupply) })}
+          {o.supply.stillHeldPctOfPeak !== null && <span className="muted"> {t("({pct} of the highest amount still held)", { pct: formatPct(o.supply.stillHeldPctOfPeak) })}</span>}
         </Fact>
-        <Fact label={OUTCOME.creatorSold}>
-          {formatPct(o.creator.soldPctOfSupply)} of supply
-          {(o.creator.movedPctOfSupply ?? 0) > 0 && <span className="muted"> · moved to other addresses: {formatPct(o.creator.movedPctOfSupply)}</span>}
+        <Fact label={t(OUTCOME.creatorSold)}>
+          {t("{pct} of supply", { pct: formatPct(o.creator.soldPctOfSupply) })}
+          {(o.creator.movedPctOfSupply ?? 0) > 0 && <span className="muted"> · {t("moved to other addresses")}: {formatPct(o.creator.movedPctOfSupply)}</span>}
         </Fact>
-        <Fact label={OUTCOME.earlyBuyersSold}>
+        <Fact label={t(OUTCOME.earlyBuyersSold)}>
           {eb.status === "computed" ? (
             <>
-              {formatPct(eb.soldPctOfSupply)} of supply by {formatCountOf(eb.buyers, "early buyer")} other than the creator
-              {(eb.movedPctOfSupply ?? 0) > 0 && <span className="muted"> · moved to other addresses: {formatPct(eb.movedPctOfSupply)}</span>}
+              {t("{pct} of supply by {buyers} other than the creator", { pct: formatPct(eb.soldPctOfSupply), buyers: t(formatCountOf(eb.buyers, "early buyer")) })}
+              {(eb.movedPctOfSupply ?? 0) > 0 && <span className="muted"> · {t("moved to other addresses")}: {formatPct(eb.movedPctOfSupply)}</span>}
             </>
           ) : (
-            <span className="muted">{eb.reason}</span>
+            <span className="muted">{t(eb.reason)}</span>
           )}
         </Fact>
-        <Fact label={OUTCOME.check}>
+        <Fact label={t(OUTCOME.check)}>
           <span className={p.check.status === "differs" ? "" : "muted"}>
             {p.check.status === "differs" ? "⚠ " : ""}
-            {p.check.note}
+            {t(p.check.note)}
           </span>
         </Fact>
       </dl>
       {o.status === "partial" && (
         <button type="button" className="btn btn-quiet btn-tiny" onClick={reload} disabled={refreshing}>
-          {STATE.checkAgain}
+          {t(STATE.checkAgain)}
         </button>
       )}
       <h4 className="small" style={{ marginTop: 8 }}>
-        {OUTCOME.limitations}
+        {t(OUTCOME.limitations)}
       </h4>
       <ul className="list small">
         {o.limitations.map((l) => (
-          <li key={l}>{l}</li>
+          <li key={l}>{t(l)}</li>
         ))}
       </ul>
       <p className="small muted">
-        {o.cached ? "Continued from the cache" : "Computed now"} · {formatCountOf(o.rpcCalls, "RPC call")}
+        {t(o.cached ? "Continued from the cache" : "Computed now")} · {t(formatCountOf(o.rpcCalls, "RPC call"))}
       </p>
     </>
   );
 }
 
-function linkText(l: EarlyBuyersResponse["buyers"][number]["links"]): string {
+function linkText(l: EarlyBuyersResponse["buyers"][number]["links"], t: (s: string, v?: Record<string, string | number>) => string): string {
   const out: string[] = [];
   if (l.fundedByCreator) out.push("funded by creator");
   if (l.sharesFunderWithCreator) out.push("shares creator's funder");
   if (l.signedByCreator) out.push("buy signed by creator");
   if (l.fundedByOtherEarlyBuyer) out.push("funded by another early buyer");
-  if (l.fundedOtherEarlyBuyers > 0) out.push(`funded ${l.fundedOtherEarlyBuyers} other early buyer${l.fundedOtherEarlyBuyers === 1 ? "" : "s"}`);
+  if (l.fundedOtherEarlyBuyers > 0) out.push(l.fundedOtherEarlyBuyers === 1 ? "funded 1 other early buyer" : `funded ${l.fundedOtherEarlyBuyers} other early buyers`);
   if (l.sharesFunderWithOtherBuyers) out.push("shares a funder with other buyers");
-  return out.join(", ");
+  return out.map((x) => t(x)).join(", ");
 }
 
 function EarlyBuyers({ e, reload, refreshing }: { e: EarlyBuyersResponse; reload: () => void; refreshing: boolean }) {
+  const t = useT();
   return (
     <>
       <p className="small">
-        {formatCountOf(e.counts.earlyBuyers, "early buyer")} ({formatCount(e.counts.otherBuyers)} besides the creator) bought {formatPct(e.sharesOfSupplyPct.allEarlyBuyers)} of supply ·
-        linked to the creator: {formatCount(e.counts.linkedToCreator)} ({formatPct(e.sharesOfSupplyPct.linkedToCreator)}) · launch or next block:{" "}
+        {t("{buyers} ({others} besides the creator) bought {pct} of supply", {
+          buyers: t(formatCountOf(e.counts.earlyBuyers, "early buyer")),
+          others: formatCount(e.counts.otherBuyers),
+          pct: formatPct(e.sharesOfSupplyPct.allEarlyBuyers),
+        })}{" "}
+        · {t("linked to the creator")}: {formatCount(e.counts.linkedToCreator)} ({formatPct(e.sharesOfSupplyPct.linkedToCreator)}) · {t("launch or next block")}:{" "}
         {formatCount(e.counts.boughtInLaunchBlock + e.counts.boughtInNextBlock)} ({formatPct(e.sharesOfSupplyPct.launchOrNextBlockBuyers)})
       </p>
       {e.status === "partial" && (
         <p>
           <button type="button" className="btn btn-quiet" onClick={reload} disabled={refreshing}>
-            {refreshing ? STATE.loading : STATE.checkAgain}
+            {t(refreshing ? STATE.loading : STATE.checkAgain)}
           </button>
         </p>
       )}
-      <p className="scroll-hint small">{LAUNCHES.scrollHint}</p>
+      <p className="scroll-hint small">{t(LAUNCHES.scrollHint)}</p>
       <div className="table-wrap">
         <table>
-          <caption className="visually-hidden">{LAUNCHES.earlyBuyers}</caption>
+          <caption className="visually-hidden">{t(LAUNCHES.earlyBuyers)}</caption>
           <thead>
             <tr>
               <th scope="col">#</th>
-              <th scope="col">{LAUNCHES.buyer}</th>
-              <th scope="col">{LAUNCHES.share}</th>
-              <th scope="col">{LAUNCHES.timing}</th>
-              <th scope="col">{LAUNCHES.links}</th>
+              <th scope="col">{t(LAUNCHES.buyer)}</th>
+              <th scope="col">{t(LAUNCHES.share)}</th>
+              <th scope="col">{t(LAUNCHES.timing)}</th>
+              <th scope="col">{t(LAUNCHES.links)}</th>
             </tr>
           </thead>
           <tbody>
@@ -757,14 +783,14 @@ function EarlyBuyers({ e, reload, refreshing }: { e: EarlyBuyersResponse; reload
                 <td>{b.rank}</td>
                 <td>
                   <CopyValue value={b.wallet} />
-                  {b.isCreator && <span className="badge badge-muted" style={{ marginLeft: 6 }}>{LAUNCHES.creatorMark}</span>}
+                  {b.isCreator && <span className="badge badge-muted" style={{ marginLeft: 6 }}>{t(LAUNCHES.creatorMark)}</span>}
                 </td>
                 <td>{formatPct(b.firstBuy.shareOfSupplyPct)}</td>
                 <td>
-                  {b.firstBuy.blocksAfterLaunch === 0 ? "launch block" : `${formatCount(b.firstBuy.blocksAfterLaunch)} blocks after`}
+                  {b.firstBuy.blocksAfterLaunch === 0 ? t("launch block") : t(b.firstBuy.blocksAfterLaunch === 1 ? "{n} block after" : "{n} blocks after", { n: formatCount(b.firstBuy.blocksAfterLaunch) })}
                   {b.firstBuy.secondsAfterLaunch !== null && <span className="muted"> ({formatCount(b.firstBuy.secondsAfterLaunch)} s)</span>}
                 </td>
-                <td>{b.isCreator ? "" : linkText(b.links) || LAUNCHES.noLinks}</td>
+                <td>{b.isCreator ? "" : linkText(b.links, t) || t(LAUNCHES.noLinks)}</td>
               </tr>
             ))}
           </tbody>
@@ -773,18 +799,18 @@ function EarlyBuyers({ e, reload, refreshing }: { e: EarlyBuyersResponse; reload
       {e.observations.length > 0 && (
         <ul className="list small">
           {e.observations.map((o) => (
-            <li key={o}>{o}</li>
+            <li key={o}>{t(o)}</li>
           ))}
         </ul>
       )}
-      <h3>{LIMITS.limitations}</h3>
+      <h3>{t(LIMITS.limitations)}</h3>
       <ul className="list small">
         {e.limitations.map((x) => (
-          <li key={x}>{x}</li>
+          <li key={x}>{t(x)}</li>
         ))}
       </ul>
       <p className="muted small">
-        {e.cached ? "From the cache" : "Computed now"} · {formatCountOf(e.rpcCalls, "RPC call")}
+        {t(e.cached ? "From the cache" : "Computed now")} · {t(formatCountOf(e.rpcCalls, "RPC call"))}
       </p>
     </>
   );
@@ -796,115 +822,120 @@ function BehaviorBody({ b }: { b: BehaviorResponse }) {
   const ruleLabel = new Map(b.rules.map((r) => [r.id, r.label]));
   const evidence = b.launches.filter((l) => l.linkEvidence.length > 0);
   const c = b.coverage;
+  const t = useT();
   return (
     <>
-      <p className="band">{b.assessment.label}</p>
+      <p className="band">{t(b.assessment.label)}</p>
       <p className="small">
-        {formatPoints(b.assessment.points)} {b.assessment.points === 1 ? "point" : "points"} · confidence {b.assessment.confidence}
+        {formatPoints(b.assessment.points)} {t(b.assessment.points === 1 ? "point" : "points")} · {t(SUMMARY.confidence)}: {t(b.assessment.confidence)}
       </p>
       <p className="small" style={{ marginTop: 6 }}>
-        <strong>{BEHAVIOR.coverage}:</strong> {formatCountOf(c.launchesSelected, "most recent launch", "most recent launches")} checked, {formatCount(c.launchesMeasured)} measured, out of{" "}
-        {formatCount(c.launchTransactionsFound)} found in total
-        {c.launchesNotComputedYet > 0 && ` · ${formatCount(c.launchesNotComputedYet)} not computed yet`}
-        {c.launchesTooRecent > 0 && ` · ${formatCount(c.launchesTooRecent)} younger than one hour`}
-        {!c.discoveryComplete && " · discovery incomplete"}
+        <strong>{t(BEHAVIOR.coverage)}:</strong>{" "}
+        {t("{selected} checked, {measured} measured, out of {found} found in total", {
+          selected: t(formatCountOf(c.launchesSelected, "most recent launch", "most recent launches")),
+          measured: formatCount(c.launchesMeasured),
+          found: formatCount(c.launchTransactionsFound),
+        })}
+        {c.launchesNotComputedYet > 0 && ` · ${t("{n} not computed yet", { n: formatCount(c.launchesNotComputedYet) })}`}
+        {c.launchesTooRecent > 0 && ` · ${t("{n} younger than one hour", { n: formatCount(c.launchesTooRecent) })}`}
+        {!c.discoveryComplete && ` · ${t("discovery incomplete")}`}
       </p>
       <p className="small" style={{ marginTop: 6 }}>
-        <strong>{BEHAVIOR.routine}:</strong> {b.routine.description}
-        {b.routine.note && ` ${b.routine.note}`}
+        <strong>{t(BEHAVIOR.routine)}:</strong> {t(b.routine.description)}
+        {b.routine.note && ` ${t(b.routine.note)}`}
       </p>
 
-      <h3>{BEHAVIOR.groups}</h3>
+      <h3>{t(BEHAVIOR.groups)}</h3>
       {b.groups.map((g) => (
         <div className="rule" key={g.id}>
           <div className="rule-head">
-            <span>{g.label}</span>
+            <span>{t(g.label)}</span>
             <span>
-              {formatPoints(g.points)} {BEHAVIOR.groupPoints.toLowerCase()} ({BEHAVIOR.cap} {formatPoints(g.cap)})
+              {formatPoints(g.points)} {t("group points")} ({t(BEHAVIOR.cap)} {formatPoints(g.cap)})
             </span>
           </div>
-          <p className="small">Rules: {g.rules.map((r) => ruleLabel.get(r) ?? r).join("; ")}</p>
-          <p className="small">{g.explanation}</p>
+          <p className="small">{t(BEHAVIOR.rules)}: {g.rules.map((r) => t(ruleLabel.get(r) ?? r)).join("; ")}</p>
+          <p className="small">{t(g.explanation)}</p>
           <p className="small muted">
-            {g.reason} {g.scheme}
+            {t(g.reason)} {t(g.scheme)}
           </p>
         </div>
       ))}
 
-      <h3>{BEHAVIOR.rules}</h3>
+      <h3>{t(BEHAVIOR.rules)}</h3>
       {b.rules.map((r) => (
         <div className="rule" key={r.id}>
           <div className="rule-head">
-            <span>{r.label}</span>
+            <span>{t(r.label)}</span>
             <span>
-              {r.repeats ? `✓ ${BEHAVIOR.repeats}` : BEHAVIOR.doesNotRepeat} · {formatPoints(r.points)} {BEHAVIOR.pointsAlone.toLowerCase()}
+              {r.repeats ? `✓ ${t(BEHAVIOR.repeats)}` : t(BEHAVIOR.doesNotRepeat)} · {formatPoints(r.points)} {t("points on its own")}
             </span>
           </div>
           <p className="small">
-            {BEHAVIOR.threshold}: {r.threshold} · {BEHAVIOR.seenIn} {r.launchesWithPattern} of {r.launchesChecked} checked launches · {BEHAVIOR.baseRate}: about{" "}
-            {r.baseRate.launchesWithPatternPct}%
-            {r.launchesCloseToThreshold > 0 && ` · ${r.launchesCloseToThreshold} ${BEHAVIOR.close}`}
+            {t(BEHAVIOR.threshold)}: {t(r.threshold)} · {t("Seen in {a} of {b} checked launches", { a: r.launchesWithPattern, b: r.launchesChecked })} · {t(BEHAVIOR.baseRate)}:{" "}
+            {t("about {pct}%", { pct: r.baseRate.launchesWithPatternPct })}
+            {r.launchesCloseToThreshold > 0 && ` · ${r.launchesCloseToThreshold} ${t(BEHAVIOR.close)}`}
           </p>
-          <p className="small">{r.explanation}</p>
+          <p className="small">{t(r.explanation)}</p>
           <p className="small muted">
-            Base rate: {r.baseRate.detail} Source: {r.baseRate.source}.
+            {t("Base rate")}: {t(r.baseRate.detail)} {t("Source")}: {t(r.baseRate.source)}.
           </p>
         </div>
       ))}
 
-      <h3>{BEHAVIOR.facts}</h3>
+      <h3>{t(BEHAVIOR.facts)}</h3>
       {b.facts.map((f) => (
         <div className="rule" key={f.id}>
           <div className="rule-head">
-            <span>{f.label}</span>
-            <span>0 points</span>
+            <span>{t(f.label)}</span>
+            <span>{t("0 points")}</span>
           </div>
-          <p className="small">{f.note}</p>
-          <p className="small muted">Base rate: {f.baseRate}</p>
+          <p className="small">{t(f.note)}</p>
+          <p className="small muted">{t("Base rate")}: {t(f.baseRate)}</p>
           {f.values.length > 0 && (
-            <p className="small">Values: {f.values.map((v) => formatPct(v.value)).join(", ")}</p>
+            <p className="small">{t("Values")}: {f.values.map((v) => formatPct(v.value)).join(", ")}</p>
           )}
         </div>
       ))}
 
-      <h3>{BEHAVIOR.evidence}</h3>
+      <h3>{t(BEHAVIOR.evidence)}</h3>
       {evidence.length === 0 ? (
-        <p className="small">{BEHAVIOR.noEvidence}</p>
+        <p className="small">{t(BEHAVIOR.noEvidence)}</p>
       ) : (
         <ul className="list small">
           {evidence.map((l) => (
             <li key={l.txHash}>
-              Launch {formatDateTime(l.launchedAt)} (<CopyValue value={l.token} label="token address" />):{" "}
-              {l.linkEvidence.map((x) => `${x.type}: ${x.buyers} buyer${x.buyers === 1 ? "" : "s"}`).join(", ")}
+              {t("Launch {date}", { date: t(formatDateTime(l.launchedAt)) })} (<CopyValue value={l.token} label={t("token address")} />):{" "}
+              {l.linkEvidence.map((x) => `${t(x.type)}: ${t(formatCountOf(x.buyers, "buyer"))}`).join(", ")}
             </li>
           ))}
         </ul>
       )}
 
-      <h3>{BEHAVIOR.perLaunch}</h3>
-      <p className="scroll-hint small">{LAUNCHES.scrollHint}</p>
+      <h3>{t(BEHAVIOR.perLaunch)}</h3>
+      <p className="scroll-hint small">{t(LAUNCHES.scrollHint)}</p>
       <div className="table-wrap">
         <table>
           <thead>
             <tr>
-              <th scope="col">Launched</th>
-              <th scope="col">Status</th>
-              <th scope="col">Patterns</th>
+              <th scope="col">{t("Launched")}</th>
+              <th scope="col">{t("Status")}</th>
+              <th scope="col">{t("Patterns")}</th>
             </tr>
           </thead>
           <tbody>
             {b.launches.map((l) => (
               <tr key={l.txHash}>
-                <td>{formatDateTime(l.launchedAt)}</td>
+                <td>{t(formatDateTime(l.launchedAt))}</td>
                 <td>
-                  {l.status}
-                  {l.note && <span className="muted"> · {l.note}</span>}
+                  {t(l.status)}
+                  {l.note && <span className="muted"> · {t(l.note)}</span>}
                 </td>
                 <td>
                   {l.patterns.length === 0
-                    ? "none"
+                    ? t("none")
                     : l.patterns
-                        .map((p) => `${ruleLabel.get(p.rule) ?? p.rule} (${formatPct(p.value)}${p.closeToThreshold ? `, ${BEHAVIOR.close}` : ""})`)
+                        .map((p) => `${t(ruleLabel.get(p.rule) ?? p.rule)} (${formatPct(p.value)}${p.closeToThreshold ? `, ${t(BEHAVIOR.close)}` : ""})`)
                         .join("; ")}
                 </td>
               </tr>
@@ -937,65 +968,66 @@ function LimitsSection({
   // (on screen, parts of it were already shown, so it is left alone).
   const allIn = [score, wallet, funding, launches, behavior].every((l) => l.state !== "loading");
   const ref = useArrival<HTMLElement>(allIn, { whenInView: false });
+  const t = useT();
   const blocks: { title: string; load: Load<unknown>; items: string[] | null }[] = [
-    { title: SECTION.summary + " and " + SECTION.breakdown.toLowerCase(), load: score, items: s?.limitations ?? null },
-    { title: SECTION.facts, load: wallet, items: dataOf(wallet)?.limitations ?? null },
-    { title: SECTION.funding, load: funding, items: dataOf(funding)?.limitations ?? null },
-    { title: SECTION.launches, load: launches, items: dataOf(launches)?.limitations ?? null },
-    { title: SECTION.behavior, load: behavior, items: b?.limitations ?? null },
+    { title: t("Summary and score breakdown"), load: score, items: s?.limitations ?? null },
+    { title: t(SECTION.facts), load: wallet, items: dataOf(wallet)?.limitations ?? null },
+    { title: t(SECTION.funding), load: funding, items: dataOf(funding)?.limitations ?? null },
+    { title: t(SECTION.launches), load: launches, items: dataOf(launches)?.limitations ?? null },
+    { title: t(SECTION.behavior), load: behavior, items: b?.limitations ?? null },
   ];
   return (
     <section ref={ref} className="section limits" id="limits" aria-labelledby="limits-title">
       <div className="section-head">
-        <SectionTitle id="limits" title={SECTION.limits} />
+        <SectionTitle id="limits" title={t(SECTION.limits)} />
       </div>
-      <p className="small">{LIMITS.intro}</p>
+      <p className="small">{t(LIMITS.intro)}</p>
 
-      <h3>{LIMITS.missing}</h3>
+      <h3>{t(LIMITS.missing)}</h3>
       <p className="small" style={{ fontWeight: 600 }}>
-        {SUMMARY.walletScore}
+        {t(SUMMARY.walletScore)}
       </p>
       {s ? (
         <ul>
           {s.missingSignals.map((m) => (
-            <li key={m}>{m}</li>
+            <li key={m}>{t(m)}</li>
           ))}
         </ul>
       ) : (
-        <p className="small muted">{score.state === "error" ? `${STATE.errorPrefix} ${score.message}` : LIMITS.pending}</p>
+        <p className="small muted">{score.state === "error" ? `${t(STATE.errorPrefix)} ${t(score.message)}` : t(LIMITS.pending)}</p>
       )}
       <p className="small" style={{ fontWeight: 600, marginTop: 8 }}>
-        {SUMMARY.launchBehavior}
+        {t(SUMMARY.launchBehavior)}
       </p>
       {b ? (
         <ul>
           {b.missingSignals.map((m) => (
             <li key={m.signal}>
-              <strong>{m.signal}</strong>: {m.reason}
+              <strong>{t(m.signal)}</strong>: {t(m.reason)}
             </li>
           ))}
         </ul>
       ) : (
-        <p className="small muted">{behavior.state === "error" ? `${STATE.errorPrefix} ${behavior.message}` : LIMITS.pending}</p>
+        <p className="small muted">{behavior.state === "error" ? `${t(STATE.errorPrefix)} ${t(behavior.message)}` : t(LIMITS.pending)}</p>
       )}
 
       {blocks.map((blk) => (
         <div key={blk.title}>
           <h3>
-            {LIMITS.limitations}: {blk.title}
+            {t(LIMITS.limitations)}: {blk.title}
           </h3>
           {blk.items ? (
             blk.items.length === 0 ? (
-              <p className="small muted">{STATE.empty}</p>
+              <p className="small muted">{t(STATE.empty)}</p>
             ) : (
               <ul>
                 {blk.items.map((x) => (
-                  <li key={x}>{x}</li>
+                  <li key={x}>{t(x)}</li>
                 ))}
               </ul>
             )
           ) : (
-            <p className="small muted">{blk.load.state === "error" ? `${STATE.errorPrefix} ${(blk.load as { message: string }).message}` : LIMITS.pending}</p>
+            <p className="small muted">{blk.load.state === "error" ? `${t(STATE.errorPrefix)} ${t((blk.load as { message: string }).message)}` : t(LIMITS.pending)}</p>
           )}
         </div>
       ))}

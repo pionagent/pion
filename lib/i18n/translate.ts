@@ -1,15 +1,23 @@
 import { type Lang } from "./config";
+import ES_API from "./es.api.json";
 import ES from "./es.json";
+import ZH_API from "./zh.api.json";
 import ZH from "./zh.json";
 
 // Translation by phrase: the English text is the key. A phrase with no translation is shown in English, so a
 // missing entry never breaks a page. Placeholders like {n} are filled in after translating.
+//
+// Two tables per language: <lang>.json holds the pages' own text (filled in with vars by the caller), and
+// <lang>.api.json holds the sentences the API sends already filled in (reasons, limitations, explanations).
+// Only the API table's {placeholder} phrases are matched against filled-in text, so a short page template such
+// as "{a} of {b}" never swallows an API sentence it was not written for.
 
 export type Phrases = Readonly<Record<string, string>>;
 export type Vars = Readonly<Record<string, string | number>>;
 export type T = (english: string, vars?: Vars) => string;
 
-const TABLES: Record<Lang, Phrases | null> = { en: null, zh: ZH, es: ES };
+const TABLES: Record<Lang, Phrases | null> = { en: null, zh: { ...ZH_API, ...ZH }, es: { ...ES_API, ...ES } };
+const API_TABLES: Record<Lang, Phrases> = { en: {}, zh: ZH_API, es: ES_API };
 
 function fill(text: string, vars?: Vars): string {
   if (!vars) return text;
@@ -18,13 +26,14 @@ function fill(text: string, vars?: Vars): string {
 
 /** Phrases with {placeholders}, as regular expressions, for text that arrives already filled in (from the API). */
 type Pattern = { re: RegExp; names: string[]; text: string };
+const NUMBER_NAME = /^(n|pct)\d?$/;
 const PATTERNS = new Map<Lang, Pattern[]>();
 
-function patternsOf(lang: Lang, table: Phrases): Pattern[] {
+function patternsOf(lang: Lang): Pattern[] {
   let list = PATTERNS.get(lang);
   if (list) return list;
   list = [];
-  for (const [key, text] of Object.entries(table)) {
+  for (const [key, text] of Object.entries(API_TABLES[lang])) {
     if (!/\{\w+\}/.test(key)) continue;
     const names: string[] = [];
     const src = key
@@ -33,7 +42,8 @@ function patternsOf(lang: Lang, table: Phrases): Pattern[] {
         const m = /^\{(\w+)\}$/.exec(part);
         if (!m) return part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         names.push(m[1]);
-        return "(.+?)";
+        // Number placeholders ({n}, {n2}, {pct}...) only match a number, so they cannot swallow words.
+        return NUMBER_NAME.test(m[1]) ? "([-+<>~]?[\\d.,]+%?)" : "(.+?)";
       })
       .join("");
     list.push({ re: new RegExp(`^${src}$`, "s"), names, text });
@@ -48,12 +58,24 @@ function patternsOf(lang: Lang, table: Phrases): Pattern[] {
 function phrase(lang: Lang, table: Phrases, english: string, depth: number): string | null {
   if (Object.prototype.hasOwnProperty.call(table, english)) return table[english];
   if (depth > 4) return null;
-  for (const p of patternsOf(lang, table)) {
+  for (const p of patternsOf(lang)) {
     const m = p.re.exec(english);
     if (!m) continue;
     const found: Record<string, string> = {};
-    p.names.forEach((n, i) => (found[n] = phrase(lang, table, m[i + 1], depth + 1) ?? m[i + 1]));
+    p.names.forEach((n, i) => (found[n] = phrase(lang, table, m[i + 1], depth + 1) ?? listOf(lang, table, m[i + 1], depth + 1) ?? m[i + 1]));
     return fill(p.text, found);
+  }
+  return null;
+}
+
+/** A filled-in list ("a; b" or "a, b"): each item translated on its own, or null when no item is known. */
+function listOf(lang: Lang, table: Phrases, text: string, depth: number): string | null {
+  for (const sep of ["; ", ", "]) {
+    if (!text.includes(sep)) continue;
+    const items = text.split(sep).map((x) => phrase(lang, table, x, depth));
+    if (items.every((x) => x === null)) continue;
+    const joiner = lang === "zh" ? (sep === "; " ? "；" : "、") : sep;
+    return items.map((x, i) => x ?? text.split(sep)[i]).join(joiner);
   }
   return null;
 }

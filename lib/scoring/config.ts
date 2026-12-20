@@ -224,7 +224,7 @@ export const LAUNCH_BEHAVIOR_CONFIG = {
 
   /**
    * Soft thresholds. A value above a percent threshold but within this margin of it (10% of the threshold: for
-   * 25% of supply, above 25% up to 27.5%) is "close to the threshold" and earns closeCredit of a full hit.
+   * 40% of supply, above 40% up to 44%) is "close to the threshold" and earns closeCredit of a full hit.
    * No margin for a 0% threshold or for counts (a buy signed by the creator is either there or not).
    */
   soft: {
