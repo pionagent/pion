@@ -18,9 +18,12 @@ const walk = (dir: string): string[] =>
   });
 
 describe("social links", () => {
-  it("ships only the Telegram channel link (the shipped state)", () => {
-    expect(SOCIAL_LINKS).toEqual({ x: "", telegram: "https://t.me/pionalerts", github: "" });
-    expect(socialItems().map((i) => [i.id, i.url])).toEqual([["telegram", "https://t.me/pionalerts"]]);
+  it("ships the Telegram channel and the GitHub repository links (the shipped state)", () => {
+    expect(SOCIAL_LINKS).toEqual({ x: "", telegram: "https://t.me/pionalerts", github: "https://github.com/pionagent/pion" });
+    expect(socialItems().map((i) => [i.id, i.url])).toEqual([
+      ["telegram", "https://t.me/pionalerts"],
+      ["github", "https://github.com/pionagent/pion"],
+    ]);
   });
 
   it("renders nothing while every link is empty", () => {

@@ -1,27 +1,55 @@
 # Pion
 
-Pion checks a wallet on **Robinhood Chain** (an Arbitrum Orbit chain, chain ID `4663`) and shows a readable
-report: a wallet score, where the wallet's first ETH came from, the tokens it launched on Pons, and how
-those launches compare with ordinary launches.
+**Check a wallet before you buy.** Pion reads a creator's track record on **Robinhood Chain** (chain ID `4663`)
+and explains it in plain words: a wallet score, where the wallet's first ETH came from, the tokens it
+launched on Pons, and how those launches compare with ordinary launches.
 
-- **Read-only.** Pion only reads public chain data. It never holds funds, never uses private keys and never
-  sends transactions.
-- **Rule-based, no AI calls.** Every number and sentence comes from fixed rules over chain data. The rules
-  and thresholds are in `lib/scoring/config.ts`; the base-rate survey behind the launch thresholds is
-  summarized in `docs/base-rates.md`.
+**Live site:** [pionagent.xyz](https://www.pionagent.xyz) · **Alerts:** [@pionalerts](https://t.me/pionalerts) on Telegram
+
+## What you get
+
+- **Wallet report.** A score out of 100 (wallet age, active days, ETH balance) with the reason behind every
+  point, the wallet's first funder one step back, its Pons launches and their early buyers.
+- **Launch behavior.** Whether patterns that are rare among ordinary launches (supply bought by early buyers
+  linked to the creator, a large creator first buy, a large early-buyer share) repeat across the creator's
+  launches.
+- **Token report.** Basic facts, transfer activity and the largest holders of a token launched on Pons,
+  rebuilt from its transfers and checked against the token contract. No price and no rating.
+- **Home explorer.** Network status, the latest Pons launches and the wallets checked most recently.
+- **Three languages.** English, 简体中文 and Español, chosen in Settings. English is the reference version.
+
+## Principles
+
+- **Read-only.** Pion only reads public chain data. It never asks for a wallet connection or private keys,
+  never holds funds and never sends transactions.
+- **Rules, not AI.** Every number and sentence comes from fixed, published rules over chain data. The
+  thresholds are in `lib/scoring/config.ts`; the survey of 100 Pons launches behind them is summarized in
+  `docs/base-rates.md`.
 - **Neutral wording.** "Unusual" means rare compared with ordinary launches. It is not a judgment of intent
   and not financial advice.
-- **Honest about gaps.** Each result lists its limitations and missing signals, and a result that could not
-  be finished in one request is marked "Partial result".
+- **Honest about gaps.** Every result lists its confidence, its limitations and the signals it could not
+  check. A result that could not finish in one request is marked "Partial result".
+- **Tested in public.** The forward test records assessments before outcomes are known and measures them
+  later against metrics fixed in advance (`docs/forward-test.md`).
 
-Only the Pons launchpad is checked so far; the report says which launchpads are not.
+Only the Pons launchpad is checked so far; reports say which launchpads are not.
 
-## Requirements
+## Built with
+
+Next.js 16 and React 19 (TypeScript), [viem](https://viem.sh) for chain reads, Alchemy's transfer index,
+the Robinhood Chain Blockscout explorer, Upstash Redis for shared counters, and Vitest for tests. Hosted on
+Vercel.
+
+---
+
+## Run it yourself
+
+### Requirements
 
 - Node.js 20 or newer
 - A Robinhood Chain RPC URL (for example from Alchemy)
 
-## Setup
+### Setup
 
 1. Install dependencies:
 
@@ -44,7 +72,7 @@ Only the Pons launchpad is checked so far; the report says which launchpads are 
 
    `.env.local` and `.cache/` are git-ignored. No keys, tokens or RPC URLs are stored in this repository.
 
-## Run
+### Run
 
 On Windows (PowerShell or Command Prompt):
 
@@ -64,7 +92,7 @@ If you change `.env.local`, stop the server (Ctrl+C) and start it again.
 `PION_SESSION_SECRET` every page shows the sign-in page with a "not configured" note and every API route
 answers 401. Set both to try the gate locally. A session lasts 7 days; **Sign out** in the header ends it.
 
-## Test
+### Test
 
 ```
 npm.cmd test
@@ -151,8 +179,8 @@ Pion does not create the scheduled task. To register it yourself:
    - **At log on**, for your user;
    - **Daily**, starting today at **12:00**, recurring every 1 day.
 4. **Actions:** add **Start a program**. In **Program/script**, enter the full path to the script, for
-   example `C:\Users\LENOVO\token-page\scripts\forward-daily.cmd`. In **Start in**, enter the project
-   folder, for example `C:\Users\LENOVO\token-page`.
+   example `C:\path\to\pion\scripts\forward-daily.cmd`. In **Start in**, enter the project
+   folder, for example `C:\path\to\pion`.
 5. **Settings:** tick **Run task as soon as possible after a scheduled start is missed**.
 6. **Conditions:** optional: "Start the task only if the computer is on AC power". Untick it if the task
    should also run on battery.
@@ -163,9 +191,9 @@ at least one step failed, and the log shows which one.
 
 ## Deploy to Vercel
 
-Pion can be hosted on Vercel as a private site behind one shared password. Checklist:
+Pion can be hosted on Vercel, either as a private site behind one shared password or as a public site (see
+"Make the site public" below). Checklist:
 
-- [ ] Keep the GitHub repository **private**.
 - [ ] Import the repository in Vercel (framework: Next.js; the default build and output settings are right).
 - [ ] In the Vercel dashboard, under Settings → Environment Variables, set:
 
@@ -229,6 +257,7 @@ session when the access gate is on (see Run).
 | `/api/early-buyers/[token]` | Early buyers of one launched token |
 | `/api/outcome/[token]` | What happened to a launched token afterwards: true price peak, fall from peak, sampled horizons, supply bought and still held, creator and early-buyer sells |
 | `/api/creator-behavior/[address]` | Launch-behavior assessment for a creator wallet |
+| `/api/token/[address]` | Token report: facts, transfer activity and holders of a token launched on Pons |
 
 Sign-in routes (`POST`, used by the sign-in page and the **Sign out** button): `/api/login` checks the
 password and sets the session cookie; `/api/logout` clears it.
@@ -236,7 +265,8 @@ password and sets the session cookie; `/api/logout` clears it.
 ## Project structure
 
 ```
-app/            Pages (home, wallet report, method, sign-in) and API routes
+app/            Pages and API routes; pages live under app/[lang] (en, zh, es)
+app/page-content/  Text of the information pages, one folder per translation
 proxy.ts        Access gate: runs before every page and API route
 lib/auth/       Gate rules, signed session cookies, sign-in throttle
 lib/chain.ts    Robinhood Chain chain definition and read-only client
@@ -246,6 +276,7 @@ lib/forward/    Forward test: selection, metrics, files and report (local only, 
 lib/bot/        Telegram bot (local polling or the webhook route)
 lib/alerts/     Telegram alert channel (the alert-run route)
 lib/ui/         Formatting helpers and all page texts
+lib/i18n/       Languages: phrase tables for Chinese and Spanish, keyed by the English text
 docs/           Base-rate survey summary and forward-test results
 scripts/        Survey and test helper scripts
 ```

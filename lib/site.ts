@@ -7,7 +7,7 @@
 export const SOCIAL_LINKS: { x: string; telegram: string; github: string } = {
   x: "",
   telegram: "https://t.me/pionalerts",
-  github: "",
+  github: "https://github.com/pionagent/pion",
 };
 
 export type SocialId = keyof typeof SOCIAL_LINKS;
