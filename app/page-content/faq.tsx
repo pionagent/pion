@@ -155,20 +155,27 @@ const GROUPS: { title: string; items: { q: string; a: ReactNode }[] }[] = [
 
 export const FAQ_QUESTION_COUNT = GROUPS.reduce((n, g) => n + g.items.length, 0);
 
+/** The question groups as native accordions; shared by the translated FAQ pages. */
+export function FaqGroups({ groups }: { groups: readonly { title: string; items: readonly { q: string; a: ReactNode }[] }[] }) {
+  return groups.map((g) => (
+    <section className="panel page-section faq-group" key={g.title}>
+      <h2>{g.title}</h2>
+      {g.items.map((item) => (
+        <details className="faq-item" key={item.q}>
+          <summary>{item.q}</summary>
+          <div className="faq-answer">
+            <p>{item.a}</p>
+          </div>
+        </details>
+      ))}
+    </section>
+  ));
+}
+
 export default function FaqContent() {
   return (
     <StaticPage label="FAQ" title="Frequently asked questions" intro="Short answers. The Docs and the Method page have the details.">
-      {GROUPS.map((g) => (
-        <section className="panel page-section faq-group" key={g.title}>
-          <h2>{g.title}</h2>
-          {g.items.map((item) => (
-            <details className="faq-item" key={item.q}>
-              <summary>{item.q}</summary>
-              <div className="faq-answer">{typeof item.a === "string" ? <p>{item.a}</p> : <p>{item.a}</p>}</div>
-            </details>
-          ))}
-        </section>
-      ))}
+      <FaqGroups groups={GROUPS} />
     </StaticPage>
   );
 }

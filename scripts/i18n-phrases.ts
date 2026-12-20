@@ -26,6 +26,10 @@ export function literalPhrases(): Set<string> {
   for (const f of [...walk("app"), ...walk("lib")]) {
     const src = readFileSync(f, "utf8");
     for (const m of src.matchAll(/\bt\(\s*"((?:[^"\\]|\\.)*)"/g)) out.add(JSON.parse(`"${m[1]}"`));
+    for (const m of src.matchAll(/pageMetadata = \{ title: "((?:[^"\\]|\\.)*)", description: "((?:[^"\\]|\\.)*)" \}/g)) {
+      out.add(JSON.parse(`"${m[1]}"`));
+      out.add(JSON.parse(`"${m[2]}"`));
+    }
     for (const m of src.matchAll(/\bt\(\s*[^"(),]+\?\s*"((?:[^"\\]|\\.)*)"\s*:\s*"((?:[^"\\]|\\.)*)"/g)) {
       out.add(JSON.parse(`"${m[1]}"`));
       out.add(JSON.parse(`"${m[2]}"`));

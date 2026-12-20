@@ -370,5 +370,20 @@
   "{pct} of the first buy in {n} sells; now holds {now} of supply": "{pct} de la primera compra en {n} ventas; ahora tiene el {now} del suministro",
   "{selected} checked, {measured} measured, out of {found} found in total": "{selected} revisados, {measured} medidos, de {found} encontrados en total",
   "{time} after launch": "{time} tras el lanzamiento",
-  "{tokens} tokens ({share} of supply) for {spent}": "{tokens} tokens ({share} del suministro) por {spent}"
+  "{tokens} tokens ({share} of supply) for {spent}": "{tokens} tokens ({share} del suministro) por {spent}",
+  "A practical guide to checking a wallet and reading its report.": "Una guía práctica para revisar una billetera y leer su informe.",
+  "Basic facts, transfer activity and holders of a token launched on Pons, with every limitation shown. No price, not an assessment.": "Datos básicos, actividad de transferencias y holders de un token lanzado en Pons, con todas sus limitaciones. Sin precio y sin valoración.",
+  "Check a token launched on Pons: basic facts, transfer activity and holders. No price, not an assessment.": "Revisa un token lanzado en Pons: datos básicos, actividad de transferencias y holders. Sin precio y sin valoración.",
+  "Collapse all": "Contraer todo",
+  "Contents": "Contenido",
+  "Expand all": "Expandir todo",
+  "How Pion reads Robinhood Chain data, what the wallet score and the launch-behavior labels mean, and what they cannot show.": "Cómo lee Pion los datos de Robinhood Chain, qué significan la puntuación de la billetera y las etiquetas de comportamiento de lanzamiento, y qué no pueden mostrar.",
+  "Short answers to common questions about Pion.": "Respuestas breves a preguntas frecuentes sobre Pion.",
+  "Wallet score, funding, launches and launch behavior for a Robinhood Chain wallet, with every limitation shown.": "Puntuación, financiación, lanzamientos y comportamiento de lanzamiento de una billetera de Robinhood Chain, con todas sus limitaciones.",
+  "What Pion is, how it works, its principles and its limits.": "Qué es Pion, cómo funciona, sus principios y sus límites.",
+  "What Pion is, what it does and what it never does.": "Qué es Pion, qué hace y qué nunca hace.",
+  "A plain-language summary of what this site stores and sends.": "Un resumen en palabras sencillas de lo que este sitio guarda y envía.",
+  "How Pion tests its launch-behavior rules against outcomes that were not known when the rules were applied.": "Cómo pone a prueba Pion sus reglas de comportamiento de lanzamiento con resultados que no se conocían cuando se aplicaron.",
+  "How to read Pion's reports, and what they are not.": "Cómo leer los informes de Pion y qué no son.",
+  "The terms of use for Pion, in plain language.": "Los términos de uso de Pion, en palabras sencillas."
 }

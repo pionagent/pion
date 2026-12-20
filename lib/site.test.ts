@@ -1,11 +1,15 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
-import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { CONTACT_EMAIL, isCurrentPath, LAST_UPDATED, LINK_GROUPS, pageForHash, SOCIAL_LINKS, socialItems } from "@/lib/site";
 
 const read = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8");
+/** Renders a page under app/[lang] in one language (pages are async server components that read params). */
+async function renderPage(route: string, lang = "en"): Promise<string> {
+  const mod = await import(`@/app/[lang]/${route}/page`);
+  return renderToStaticMarkup(await mod.default({ params: Promise.resolve({ lang }) }));
+}
 /** Every file under a folder, as repo-relative paths. */
 const walk = (dir: string): string[] =>
   readdirSync(path.join(process.cwd(), dir)).flatMap((n) => {
@@ -86,8 +90,8 @@ describe("information pages", () => {
     expect(read("app/[lang]/layout.tsx")).toContain("template: `%s · ${SITE.name}`");
     for (const p of PAGES) {
       const mod = await import(`@/app/[lang]/${p.route}/page`);
-      expect(mod.metadata.title, p.route).toBe(p.title);
-      const html = renderToStaticMarkup(createElement(mod.default));
+      expect((mod.pageMetadata ?? mod.metadata).title, p.route).toBe(p.title);
+      const html = await renderPage(p.route);
       expect(html.match(/<h1[ >]/g), p.route).toHaveLength(1);
       expect(html, p.route).toContain(`<h1>${p.h1}</h1>`);
       expect(html, p.route).toContain('class="eyebrow"');
@@ -95,19 +99,50 @@ describe("information pages", () => {
     }
   }, 30_000);
 
+  it("About, Docs, FAQ, Litepaper and Method render in Chinese and Spanish with one H1 and the same sections", async () => {
+    const H1 = {
+      zh: { about: "关于 Pion", docs: "如何使用 Pion", faq: "常见问题", litepaper: "Pion 简要白皮书", method: "Pion 如何工作" },
+      es: { about: "Acerca de Pion", docs: "Cómo usar Pion", faq: "Preguntas frecuentes", litepaper: "Litepaper de Pion", method: "Cómo funciona Pion" },
+    } as const;
+    const ids = (html: string) => [...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]).filter((id) => !id.endsWith("-title"));
+    for (const lang of ["zh", "es"] as const) {
+      for (const [route, h1] of Object.entries(H1[lang])) {
+        const html = await renderPage(route, lang);
+        expect(html.match(/<h1[ >]/g), `${lang} ${route}`).toHaveLength(1);
+        expect(html, `${lang} ${route}`).toContain(`<h1>${h1}</h1>`);
+        // Same anchors as English, so links such as /docs#docs-token work in every language.
+        expect(ids(html), `${lang} ${route}`).toEqual(ids(await renderPage(route)));
+        const faqItems = (x: string) => x.match(/<details class="faq-item"/g)?.length;
+        if (route === "faq") expect(faqItems(html), lang).toBe(faqItems(await renderPage("faq")));
+      }
+    }
+  }, 30_000);
+
+  it("Terms, Privacy and Disclaimer in Chinese and Spanish say that the English version applies", async () => {
+    const NOTE = { zh: "以英文版本为准", es: "prevalece la versión en inglés" };
+    for (const lang of ["zh", "es"] as const) {
+      for (const route of ["terms", "privacy", "disclaimer"]) {
+        const html = await renderPage(route, lang);
+        expect(html, `${lang} ${route}`).toContain(NOTE[lang]);
+        expect(html.match(/<h1[ >]/g), `${lang} ${route}`).toHaveLength(1);
+      }
+    }
+    expect(await renderPage("privacy")).not.toContain("translation-note");
+  });
+
   it("Privacy and Terms keep their last-updated line; FAQ keeps native accordions", async () => {
     for (const r of ["privacy", "terms"]) {
-      const html = renderToStaticMarkup(createElement((await import(`@/app/[lang]/${r}/page`)).default));
+      const html = await renderPage(r);
       expect(html, r).toContain(`Last updated: ${LAST_UPDATED}`);
     }
-    const faq = renderToStaticMarkup(createElement((await import("@/app/[lang]/faq/page")).default));
+    const faq = await renderPage("faq");
     expect(faq.match(/<details class="faq-item"/g)?.length).toBeGreaterThanOrEqual(10);
     expect(faq).toContain("<summary>");
   });
 
   it("Docs: a table of contents and collapsible sub-sections, the first one open", async () => {
     const { DOCS_TOC } = await import("@/app/page-content/docs");
-    const html = renderToStaticMarkup(createElement((await import("@/app/[lang]/docs/page")).default));
+    const html = await renderPage("docs");
     expect(html).toContain('class="toc"');
     for (const t of DOCS_TOC) expect(html, t.id).toContain(`href="#${t.id}"`);
     const details = [...html.matchAll(/<details class="panel page-section sub-section collapsible" id="([^"]+)"( open="")?/g)];
@@ -135,7 +170,7 @@ describe("information pages", () => {
   });
 
   it("the Litepaper uses the same table of contents", () => {
-    const text = read("app/[lang]/litepaper/page.tsx");
+    const text = read("app/page-content/litepaper.tsx");
     expect(text).toContain("<Toc items={SECTIONS}");
   });
 });
@@ -173,7 +208,7 @@ describe("redirects", () => {
   it("next.config.ts has no redirects for the five routes, which are real pages now", () => {
     const config = read("next.config.ts");
     expect(config).not.toMatch(/redirects|SECTION_REDIRECTS|destination/);
-    for (const r of ["about", "docs", "faq", "privacy", "terms"]) expect(read(`app/[lang]/${r}/page.tsx`)).toContain("export default function");
+    for (const r of ["about", "docs", "faq", "privacy", "terms"]) expect(read(`app/[lang]/${r}/page.tsx`)).toMatch(/export default (async )?function/);
   });
 });
 
@@ -199,25 +234,25 @@ describe("new text", () => {
 describe("static pages", () => {
   it("each page has its title, a label and sections", () => {
     for (const [file, title] of [
-      ["app/[lang]/disclaimer/page.tsx", "Disclaimer"],
-      ["app/[lang]/forward-test/page.tsx", "Forward test"],
+      ["app/page-content/disclaimer.tsx", "Disclaimer"],
+      ["app/page-content/forward-test.tsx", "Forward test"],
     ]) {
       const text = read(file);
-      expect(text, file).toContain(`title: "${title}"`);
+      expect(text, file).toMatch(new RegExp(`title(: |=)"${title}"`));
       expect(text, file).toContain("<StaticPage");
       expect(text, file).toContain("<PageSection");
     }
   });
 
   it("the litepaper is its own page with an H1 and a title", () => {
-    const text = read("app/[lang]/litepaper/page.tsx");
-    expect(text).toContain(`title: "Litepaper"`);
+    expect(read("app/[lang]/litepaper/page.tsx")).toContain(`title: "Litepaper"`);
+    const text = read("app/page-content/litepaper.tsx");
     expect(text.match(/<h1>/g)).toHaveLength(1);
     expect(text).toContain("<Toc items={SECTIONS}");
   });
 
-  it("the forward-test page shows no numbers and reads no data", () => {
-    const text = read("app/[lang]/forward-test/page.tsx");
+  it.each(["app/page-content/forward-test.tsx", "app/page-content/zh/forward-test.tsx", "app/page-content/es/forward-test.tsx"])("the forward-test page shows no numbers and reads no data (%s)", (file) => {
+    const text = read(file);
     // Visible text only: no imports and no tag names (h2 is not a number).
     const body = text
       .split("\n")
@@ -226,7 +261,7 @@ describe("static pages", () => {
       .replace(/<\/?[a-zA-Z][a-zA-Z0-9]*/g, "<");
     expect(body).not.toMatch(/\d/);
     expect(text).not.toMatch(/node:fs|readFile|docs\/|\.cache|fetch\(/);
-    expect(text).toContain("Results will be published here once outcomes have been measured.");
+    if (!file.includes("/zh/") && !file.includes("/es/")) expect(text).toContain("Results will be published here once outcomes have been measured.");
   });
 
   it("the copyright year is computed, not written in", () => {

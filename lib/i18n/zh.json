@@ -370,5 +370,20 @@
   "{pct} of the first buy in {n} sells; now holds {now} of supply": "通过 {n} 次卖出卖掉首次买入的 {pct}；现在持有供应量的 {now}",
   "{selected} checked, {measured} measured, out of {found} found in total": "共找到 {found} 个，检查了 {selected} 个，测量了 {measured} 个",
   "{time} after launch": "发行后 {time}",
-  "{tokens} tokens ({share} of supply) for {spent}": "花费 {spent} 买入 {tokens} 枚代币（占供应量的 {share}）"
+  "{tokens} tokens ({share} of supply) for {spent}": "花费 {spent} 买入 {tokens} 枚代币（占供应量的 {share}）",
+  "A practical guide to checking a wallet and reading its report.": "查询钱包和阅读报告的实用指南。",
+  "Basic facts, transfer activity and holders of a token launched on Pons, with every limitation shown. No price, not an assessment.": "在 Pons 上发行的代币的基本信息、转账活动和持有者，并列出所有局限。不显示价格，也不是评估。",
+  "Check a token launched on Pons: basic facts, transfer activity and holders. No price, not an assessment.": "查询在 Pons 上发行的代币：基本信息、转账活动和持有者。不显示价格，也不是评估。",
+  "Collapse all": "全部收起",
+  "Contents": "目录",
+  "Expand all": "全部展开",
+  "How Pion reads Robinhood Chain data, what the wallet score and the launch-behavior labels mean, and what they cannot show.": "Pion 如何读取 Robinhood Chain 数据，钱包评分和发行行为标签是什么意思，以及它们无法显示什么。",
+  "Short answers to common questions about Pion.": "关于 Pion 常见问题的简短回答。",
+  "Wallet score, funding, launches and launch behavior for a Robinhood Chain wallet, with every limitation shown.": "Robinhood Chain 钱包的评分、资金来源、发行和发行行为，并列出所有局限。",
+  "What Pion is, how it works, its principles and its limits.": "Pion 是什么、如何工作、它的原则和局限。",
+  "What Pion is, what it does and what it never does.": "Pion 是什么、它做什么，以及它从不做什么。",
+  "A plain-language summary of what this site stores and sends.": "用简单语言说明本网站保存和发送哪些数据。",
+  "How Pion tests its launch-behavior rules against outcomes that were not known when the rules were applied.": "Pion 如何用应用规则时尚不知道的结果来检验其发行行为规则。",
+  "How to read Pion's reports, and what they are not.": "如何阅读 Pion 的报告，以及它们不是什么。",
+  "The terms of use for Pion, in plain language.": "Pion 的使用条款，用简单的语言写成。"
 }

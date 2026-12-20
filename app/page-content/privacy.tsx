@@ -2,6 +2,7 @@ import { BLOCK_MS, MAX_FAILURES } from "@/lib/auth/throttle";
 import { SESSION_COOKIE, SESSION_TTL_SECONDS } from "@/lib/auth/session";
 import { ENTRY_LIFETIME_MS } from "@/lib/rate-limit";
 import { SECURITY_HEADERS } from "@/lib/security-headers";
+import { LANG_COOKIE } from "@/lib/i18n/config";
 import { CONTACT_EMAIL, LAST_UPDATED } from "@/lib/site";
 import { THEME_STORAGE_KEY } from "@/lib/theme";
 import { StaticPage } from "../static-page";
@@ -69,6 +70,13 @@ export default function PrivacyContent() {
             Saved in your browser&apos;s local storage when you switch between day and night mode, as &ldquo;day&rdquo; or &ldquo;night&rdquo;. It never
             leaves your browser.
           </li>
+          <li>
+            <strong>
+              Language choice <code>{LANG_COOKIE}</code>.
+            </strong>{" "}
+            Set when you choose a language in Settings, as &ldquo;en&rdquo;, &ldquo;zh&rdquo; or &ldquo;es&rdquo;, and kept for one year. It is sent to
+            this site only so that pages come back in that language, and holds nothing else.
+          </li>
         </ul>
       </SubSection>
 
@@ -135,7 +143,7 @@ export default function PrivacyContent() {
 
       <SubSection title="Your choices">
         <ul>
-          <li>Choose Sign out, or clear this site&apos;s cookies in your browser, to remove the session cookie.</li>
+          <li>Choose Sign out to remove the session cookie, or clear this site&apos;s cookies in your browser to remove it and the language choice.</li>
           <li>Clear this site&apos;s data in your browser to remove the saved theme.</li>
           <li>Only submit addresses you are comfortable having looked up through the providers above.</li>
         </ul>

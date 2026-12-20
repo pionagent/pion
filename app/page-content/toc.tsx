@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useT } from "@/app/lang-provider";
 
 // Table of contents for the Docs and Litepaper pages: plain anchor links (they work without JavaScript), a sticky
 // column on wide screens and a simple list at the top on phones (CSS). With JavaScript, the section in view is
@@ -14,6 +15,7 @@ function openTarget(id: string) {
 }
 
 export default function Toc({ items, label, extra }: { items: readonly TocItem[]; label: string; extra?: ReactNode }) {
+  const t = useT();
   const [active, setActive] = useState<string | null>(null);
 
   useEffect(() => {
@@ -43,7 +45,7 @@ export default function Toc({ items, label, extra }: { items: readonly TocItem[]
 
   return (
     <nav className="toc" aria-label={label}>
-      <p className="toc-label">Contents</p>
+      <p className="toc-label">{t("Contents")}</p>
       <ol>
         {items.map((i) => (
           <li key={i.id}>
@@ -74,6 +76,7 @@ const allOpen = () => {
 };
 
 export function ExpandAll() {
+  const t = useT();
   // "toggle" does not bubble, so listen in the capture phase.
   const subscribe = useCallback((onChange: () => void) => {
     document.addEventListener("toggle", onChange, true);
@@ -87,7 +90,7 @@ export function ExpandAll() {
       className="btn btn-quiet expand-all"
       onClick={() => document.querySelectorAll<HTMLDetailsElement>(SELECTOR).forEach((d) => (d.open = !open))}
     >
-      {open ? "Collapse all" : "Expand all"}
+      {t(open ? "Collapse all" : "Expand all")}
     </button>
   );
 }
