@@ -132,14 +132,14 @@ describe("wiring", () => {
       .map((l) => l.href)
       .filter((h) => h.includes("#"));
     expect(new Set(hashLinks)).toEqual(new Set([`/#${LAUNCHES_ID}`]));
-    const page = read("app/page.tsx");
+    const page = read("app/[lang]/page.tsx");
     // A stable wrapper outside Suspense, so the target exists while the list loads or when it is unavailable.
     expect(page).toMatch(/<div id=\{LAUNCHES_ID\} className="launches-anchor">\s*<Suspense fallback=\{<LatestLaunchesView/);
     expect(read("app/explorer/home-explorer.tsx")).not.toContain('id="launches"');
   });
 
   it("the hash scroller is mounted once for every page and only reacts to clicks and fresh loads", () => {
-    expect(read("app/layout.tsx")).toContain("<HashScroll />");
+    expect(read("app/[lang]/layout.tsx")).toContain("<HashScroll />");
     const src = read("app/explorer/hash-scroll.tsx");
     expect(src).toContain('document.addEventListener("click", onClick, true)');
     expect(src).toContain('nav.type === "navigate"');

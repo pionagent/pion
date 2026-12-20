@@ -3,6 +3,7 @@
 import { useSyncExternalStore } from "react";
 import { THEME_STORAGE_KEY } from "@/lib/theme";
 import { LAYOUT } from "@/lib/ui/strings";
+import { useT } from "./lang-provider";
 
 // Day/night switch. The theme lives on <html data-theme="day"> (night is the default, with no attribute) and is
 // remembered in localStorage. THEME_INIT_SCRIPT (lib/theme.ts) in the layout applies the saved choice before the first paint,
@@ -39,17 +40,18 @@ export function useTheme(): Theme {
 export default function ThemeToggle() {
   const theme = useTheme();
   const toDay = theme === "night";
+  const t = useT();
   return (
     <button
       type="button"
       className="theme-toggle"
       onClick={() => applyTheme(toDay ? "day" : "night")}
-      aria-label={toDay ? LAYOUT.theme.toDayLabel : LAYOUT.theme.toNightLabel}
+      aria-label={t(toDay ? LAYOUT.theme.toDayLabel : LAYOUT.theme.toNightLabel)}
     >
       <span className="theme-icon" aria-hidden="true">
         {toDay ? "☀" : "☾"}
       </span>
-      {toDay ? LAYOUT.theme.toDay : LAYOUT.theme.toNight}
+      {t(toDay ? LAYOUT.theme.toDay : LAYOUT.theme.toNight)}
     </button>
   );
 }

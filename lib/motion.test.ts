@@ -226,7 +226,7 @@ describe("shrinking header", () => {
   });
 
   it("the layout wraps the status bar and header, and keeps the logo exactly as it was", () => {
-    const layout = read("app/layout.tsx");
+    const layout = read("app/[lang]/layout.tsx");
     expect(layout).toMatch(/<div className="top-chrome">\s*\{[^}]*\}\s*<Suspense fallback=\{<StatusBarView/);
     expect(layout).toContain("<Reveal />");
     expect(layout).toContain("<ScrollEffects />");

@@ -236,8 +236,8 @@ describe("wiring and wording", () => {
   });
 
   it("the UI shows a neutral note on 429: report sections, token report and the search box", () => {
-    expect(read("app/wallet/[address]/ui.tsx")).toContain("if (isRateLimited(status)) return <BusyNote onRetry={onRetry} />;");
-    expect(read("app/token/[address]/token-report.tsx")).toContain("<BusyNote onRetry={reload} />");
+    expect(read("app/[lang]/wallet/[address]/ui.tsx")).toContain("if (isRateLimited(status)) return <BusyNote onRetry={onRetry} />;");
+    expect(read("app/[lang]/token/[address]/token-report.tsx")).toContain("<BusyNote onRetry={reload} />");
     expect(read("app/address-form.tsx")).toContain("setError(STATE.rateLimited)");
     expect(read("app/globals.css")).toContain(".busy-note {");
   });

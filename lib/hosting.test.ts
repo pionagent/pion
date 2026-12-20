@@ -100,7 +100,7 @@ describe("hosted time limit", () => {
       expect(text, r).toMatch(/^export const maxDuration = 60;$/m);
       expect(text, r).toContain("withDeadline(");
     }
-    expect(readFileSync(path.join(root, "app/wallet/[address]/page.tsx"), "utf8")).toMatch(/^export const maxDuration = 60;$/m);
+    expect(readFileSync(path.join(root, "app/[lang]/wallet/[address]/page.tsx"), "utf8")).toMatch(/^export const maxDuration = 60;$/m);
   });
 
   it("the time-limit and sign-in messages use no forbidden word", async () => {

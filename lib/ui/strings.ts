@@ -152,6 +152,7 @@ export const LAYOUT = {
     rights: "Pion. All rights reserved.",
   },
   /** Shown on the button: the theme it switches to. */
+  settings: { open: "Settings", title: "Settings", theme: "Theme", night: "Night", day: "Day", language: "Language", close: "Close settings" },
   theme: { toDay: "Day mode", toNight: "Night mode", toDayLabel: "Switch to day mode", toNightLabel: "Switch to night mode" },
   infoBar: "A comprehensive view of this wallet on Robinhood Chain, powered by on-chain data from Pons.",
   tabsLabel: "Report sections",

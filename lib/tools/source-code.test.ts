@@ -80,7 +80,7 @@ describe("source code status from the Robinhood Chain explorer", () => {
     const words = Object.values(TOKEN.sourceCode).join(" ");
     expect(words).not.toMatch(/scam|rug|fraud|risky|danger|unsafe|warning/i);
     expect(TOKEN.sourceCode.notPublishedNote).toMatch(/launchpad tokens/);
-    const report = readFileSync("app/token/[address]/token-report.tsx", "utf8");
+    const report = readFileSync("app/[lang]/token/[address]/token-report.tsx", "utf8");
     expect(report).toContain("<SourceCodeFact");
     expect(report).toContain('rel="noopener noreferrer"');
   });

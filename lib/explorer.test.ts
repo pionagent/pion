@@ -176,7 +176,7 @@ describe("latest launches", () => {
 
 describe("explorer source checks", () => {
   const explorer = readdirSync(path.join(process.cwd(), "app/explorer")).map((f) => `app/explorer/${f}`);
-  const newText = [...explorer, "lib/tools/network-stats.ts", "lib/tools/recent-launches.ts", "lib/tools/shared-cache.ts", "lib/ui/explorer-format.ts", "app/page.tsx", "app/page-content/privacy.tsx"];
+  const newText = [...explorer, "lib/tools/network-stats.ts", "lib/tools/recent-launches.ts", "lib/tools/shared-cache.ts", "lib/ui/explorer-format.ts", "app/[lang]/page.tsx", "app/page-content/privacy.tsx"];
 
   it("new text uses neutral wording", () => {
     for (const f of newText) expect(read(f), f).not.toMatch(/\b(scam|rug|fraud|risky)/i);
@@ -188,7 +188,7 @@ describe("explorer source checks", () => {
   });
 
   it("page components only read the chain through the cached functions", () => {
-    const pageFiles = [...explorer, "app/page.tsx", "app/layout.tsx", "app/hero.tsx", "app/address-form.tsx"];
+    const pageFiles = [...explorer, "app/[lang]/page.tsx", "app/[lang]/layout.tsx", "app/hero.tsx", "app/address-form.tsx"];
     for (const f of pageFiles) {
       const src = read(f);
       expect(src, f).not.toMatch(/getPublicClient|loadNetworkStats|loadRecentLaunches|launch-discovery|alchemy_|from "viem"/);
@@ -222,7 +222,7 @@ describe("explorer source checks", () => {
   });
 
   it("the chessboard background is unchanged in the layout", () => {
-    expect(read("app/layout.tsx")).toContain(`<div className="bg-layer" aria-hidden="true">
+    expect(read("app/[lang]/layout.tsx")).toContain(`<div className="bg-layer" aria-hidden="true">
           <div className="bg-stage">
             <div className="board" />`);
   });

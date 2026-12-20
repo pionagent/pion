@@ -163,7 +163,7 @@ describe("bar and text fields", () => {
 });
 
 describe("mobile header and layout", () => {
-  it("the hamburger menu is gone; the header keeps the logo and the theme toggle", () => {
+  it("the hamburger menu is gone; the header keeps the logo, the theme toggle and the settings gear", () => {
     const header = read("app/site-header.tsx");
     for (const gone of ["menu-button", "menu-panel", "menu-lines", "site-menu", "LINK_GROUPS", "usePathname"]) expect(header, gone).not.toContain(gone);
     const css = read("app/globals.css");
@@ -171,14 +171,17 @@ describe("mobile header and layout", () => {
     const html = renderToStaticMarkup(createElement(SiteHeader, { brand: createElement("a", { className: "brand", href: "/" }, "Pion") }));
     expect(html).toContain('class="brand"');
     expect(html).toContain('class="theme-toggle"');
-    expect(html).not.toContain("aria-expanded");
+    // The only expandable control left in the header is the settings gear, which starts closed.
+    expect(html).toContain('aria-label="Settings"');
+    expect(html.match(/aria-expanded/g)?.length).toBe(1);
+    expect(html).toContain('aria-expanded="false"');
   });
 
   it("keeps the logo, the chessboard and the footer; the bar sits outside the page and only below 1024px", () => {
-    const layout = read("app/layout.tsx");
+    const layout = read("app/[lang]/layout.tsx");
     expect(layout).toContain(`<Image src="/pion-logo.svg" alt="" width={22} height={32} unoptimized />`);
     expect(layout).toContain('<div className="board" />');
-    expect(layout).toContain("<SiteFooter brand={brand} />");
+    expect(layout).toContain("<SiteFooter brand={brand} lang={lang} />");
     expect(layout).toMatch(/<\/div>\s*\{\/\*[^*]*\*\/\}\s*<Suspense fallback=\{<BottomBarView/);
     expect(existsSync(path.join(process.cwd(), "public/pion-logo.svg"))).toBe(true);
     const css = read("app/globals.css");

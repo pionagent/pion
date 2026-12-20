@@ -5,6 +5,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { isValidAddressInput, normalizeAddress } from "@/lib/ui/format";
 import { reportPath } from "@/lib/tools/token-check-parse";
 import { HOME, STATE } from "@/lib/ui/strings";
+import { useT } from "./lang-provider";
 import { Icon } from "./explorer/icons";
 
 /** True when a key press happens while the user is typing somewhere (then "/" is just a character). */
@@ -19,6 +20,7 @@ function isTyping(target: EventTarget | null): boolean {
 // field focuses the input. A report link with an invalid address redirects here with ?invalid=1, and the
 // message explains why.
 export default function AddressForm() {
+  const t = useT();
   const router = useRouter();
   const params = useSearchParams();
   const fromUrl = params.get("invalid") === "1";
@@ -71,7 +73,7 @@ export default function AddressForm() {
 
   return (
     <form className="address-form" onSubmit={onSubmit} noValidate>
-      <label htmlFor={inputId}>{HOME.inputLabel}</label>
+      <label htmlFor={inputId}>{t(HOME.inputLabel)}</label>
       <div className="input-row search-bar">
         <Icon name="search" size={20} className="search-icon" />
         <input
@@ -83,22 +85,22 @@ export default function AddressForm() {
           autoComplete="off"
           autoCapitalize="off"
           spellCheck={false}
-          placeholder={HOME.inputPlaceholder}
+          placeholder={t(HOME.inputPlaceholder)}
           value={value}
           onChange={(e) => setValue(e.target.value)}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? messageId : undefined}
           aria-keyshortcuts="/"
         />
-        <kbd className="key-hint" aria-hidden="true" title="Press / to search">
+        <kbd className="key-hint" aria-hidden="true" title={t("Press / to search")}>
           /
         </kbd>
         <button type="submit" className="btn">
-          {resolving ? HOME.resolving : HOME.submit}
+          {t(resolving ? HOME.resolving : HOME.submit)}
         </button>
       </div>
       <p id={messageId} className="form-message" role="alert" aria-live="polite">
-        {error ?? ""}
+        {error ? t(error) : ""}
       </p>
     </form>
   );

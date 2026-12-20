@@ -41,7 +41,7 @@ describe("address names (public-tag style)", () => {
     const words = Object.values(NAME_TAG).join(" ");
     expect(words).not.toMatch(/scam|rug|fraud|risky|danger|unsafe/i);
     expect(NAME_TAG.note).toMatch(/without a name is ordinary/);
-    expect(readFileSync("app/wallet/[address]/report.tsx", "utf8")).toContain("<NameTag names={f.names} address={x.funder} />");
-    expect(readFileSync("app/token/[address]/token-report.tsx", "utf8")).toContain("<NameTag names={d.names} address={x.address} />");
+    expect(readFileSync("app/[lang]/wallet/[address]/report.tsx", "utf8")).toContain("<NameTag names={f.names} address={x.funder} />");
+    expect(readFileSync("app/[lang]/token/[address]/token-report.tsx", "utf8")).toContain("<NameTag names={d.names} address={x.address} />");
   });
 });

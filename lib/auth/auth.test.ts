@@ -80,8 +80,8 @@ describe("public site (PION_PUBLIC)", () => {
       else process.env.PION_PUBLIC = before;
     }
     expect(read("lib/security-headers.ts")).toContain('...(isPublicSite() ? [] : [{ key: "X-Robots-Tag", value: "noindex, nofollow" }])');
-    expect(read("app/layout.tsx")).toContain("robots: isPublicSite() ?");
-    expect(read("app/layout.tsx")).toContain("const showSignOut = !isPublicSite() &&");
+    expect(read("app/[lang]/layout.tsx")).toContain("robots: isPublicSite() ?");
+    expect(read("app/[lang]/layout.tsx")).toContain("const showSignOut = !isPublicSite() &&");
   });
 });
 
@@ -250,7 +250,7 @@ describe("proxy and login route", () => {
     const api = await run("/api/score/0xab");
     expect(api.status).toBe(401);
     expect((await api.json()).ok).toBe(false);
-    expect((await run("/login")).headers.get("x-middleware-next")).toBe("1");
+    expect(new URL((await run("/login")).headers.get("x-middleware-rewrite")!).pathname).toBe("/en/login");
     const res = await login(PASSWORD, freshIp());
     expect(new URL(res.headers.get("location")!).searchParams.get("error")).toBe("config");
     expect(res.headers.get("set-cookie")).toBeNull();
@@ -259,9 +259,11 @@ describe("proxy and login route", () => {
   it("lets everything through in local development without a password", async () => {
     vi.stubEnv("NODE_ENV", "development");
     vi.stubEnv("PION_ACCESS_PASSWORD", "");
-    for (const p of ["/", "/wallet/0xab", "/api/score/0xab"]) {
-      expect((await run(p)).headers.get("x-middleware-next"), p).toBe("1");
+    // Pages are let through as a rewrite to their language copy (/en/...); API routes pass straight on.
+    for (const p of ["/", "/wallet/0xab"]) {
+      expect(new URL((await run(p)).headers.get("x-middleware-rewrite")!).pathname, p).toBe(p === "/" ? "/en" : `/en${p}`);
     }
+    expect((await run("/api/score/0xab")).headers.get("x-middleware-next")).toBe("1");
   });
 
   it("blocks without a cookie, allows with the cookie the login route sets", async () => {
@@ -324,7 +326,7 @@ describe("wording of the new pages and routes", () => {
       "lib/auth/throttle.ts",
       "lib/api/deadline.ts",
       "lib/security-headers.ts",
-      "app/login/page.tsx",
+      "app/[lang]/login/page.tsx",
       "app/api/login/route.ts",
       "app/api/logout/route.ts",
       "app/robots.ts",

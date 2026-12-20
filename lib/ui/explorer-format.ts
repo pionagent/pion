@@ -79,11 +79,21 @@ export function peakHour(buckets: readonly number[]): { index: number; count: nu
 }
 
 /** One-sentence text version of the hourly chart, for screen readers and as a caption. */
-export function describeHourly(buckets: readonly number[]): string {
+export function describeHourly(buckets: readonly number[], t: (english: string, vars?: Record<string, string | number>) => string = fillEnglish): string {
   const total = buckets.reduce((a, b) => a + b, 0);
-  if (total === 0) return `No launches found in the last ${buckets.length} hours.`;
+  if (total === 0) return t("No launches found in the last {h} hours.", { h: buckets.length });
   const peak = peakHour(buckets)!;
   const hoursAgo = buckets.length - 1 - peak.index;
-  const when = hoursAgo === 0 ? "the last hour" : `${hoursAgo} to ${hoursAgo + 1} hours ago`;
-  return `${total.toLocaleString("en-US")} ${total === 1 ? "launch" : "launches"} in the last ${buckets.length} hours. Busiest hour: ${when}, with ${peak.count.toLocaleString("en-US")}.`;
+  const when = hoursAgo === 0 ? t("the last hour") : t("{a} to {b} hours ago", { a: hoursAgo, b: hoursAgo + 1 });
+  return t(total === 1 ? "{n} launch in the last {h} hours. Busiest hour: {when}, with {peak}." : "{n} launches in the last {h} hours. Busiest hour: {when}, with {peak}.", {
+    n: total.toLocaleString("en-US"),
+    h: buckets.length,
+    when,
+    peak: peak.count.toLocaleString("en-US"),
+  });
+}
+
+/** English with {placeholders} filled in: the default for functions that can also take a translator. */
+function fillEnglish(text: string, vars?: Record<string, string | number>): string {
+  return vars ? text.replace(/\{(\w+)\}/g, (w, k: string) => (k in vars ? String(vars[k]) : w)) : text;
 }

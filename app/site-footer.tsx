@@ -2,6 +2,8 @@ import { cacheLife } from "next/cache";
 import { Suspense, type ReactNode } from "react";
 import { socialItems, type SocialId } from "@/lib/site";
 import { LAYOUT } from "@/lib/ui/strings";
+import type { Lang } from "@/lib/i18n/config";
+import { makeT } from "@/lib/i18n/translate";
 import FooterLinks, { FooterLinksView } from "./footer-links";
 
 // The site footer: brand and tagline, optional social icons (from lib/site.ts), two link columns, then the
@@ -24,7 +26,8 @@ const ICONS: Record<SocialId, ReactNode> = {
   ),
 };
 
-export default function SiteFooter({ brand }: { brand: ReactNode }) {
+export default function SiteFooter({ brand, lang }: { brand: ReactNode; lang: Lang }) {
+  const t = makeT(lang);
   const social = socialItems();
   return (
     <footer className="site-footer">
@@ -32,12 +35,12 @@ export default function SiteFooter({ brand }: { brand: ReactNode }) {
         <div className="footer-top">
           <div className="footer-brand">
             {brand}
-            <p className="footer-tagline">{LAYOUT.footer.tagline}</p>
+            <p className="footer-tagline">{t(LAYOUT.footer.tagline)}</p>
             {social.length > 0 && (
-              <ul className="footer-social" aria-label={LAYOUT.footer.socialLabel}>
+              <ul className="footer-social" aria-label={t(LAYOUT.footer.socialLabel)}>
                 {social.map((s) => (
                   <li key={s.id}>
-                    <a href={s.url} target="_blank" rel="noopener noreferrer" aria-label={s.label}>
+                    <a href={s.url} target="_blank" rel="noopener noreferrer" aria-label={t(s.label)}>
                       <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
                         {ICONS[s.id]}
                       </svg>
@@ -52,9 +55,9 @@ export default function SiteFooter({ brand }: { brand: ReactNode }) {
           </Suspense>
         </div>
         <div className="footer-bottom">
-          <p>{LAYOUT.footer.note}</p>
+          <p>{t(LAYOUT.footer.note)}</p>
           <p>
-            © <CurrentYear /> {LAYOUT.footer.rights}
+            © <CurrentYear /> {t(LAYOUT.footer.rights)}
           </p>
         </div>
       </div>

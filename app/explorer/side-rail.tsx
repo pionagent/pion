@@ -7,6 +7,8 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type Ke
 import { activeRailItem, groupHref, isRailLinkCurrent, RAIL_GROUPS, RAIL_HOME, type HomeSection, type RailGroup, type RailGroupId } from "@/lib/rail";
 import { LAYOUT, LOGIN, SITE } from "@/lib/ui/strings";
 import { applyTheme, useTheme } from "../theme-toggle";
+import SettingsMenu from "../settings-menu";
+import { useT } from "../lang-provider";
 import { LOCATION_EVENT, readHomeSection, subscribeHomeSection } from "./home-section";
 import { Icon, type IconName } from "./icons";
 
@@ -58,6 +60,7 @@ export function FlyoutContent({
   open: boolean;
   onFollow?: (href: string) => void;
 }) {
+  const t = useT();
   const row = (href: string, label: string, mono = false) => {
     const current = isRailLinkCurrent(href, pathname, hash, section);
     return (
@@ -69,18 +72,18 @@ export function FlyoutContent({
           tabIndex={open ? undefined : -1}
           onClick={() => onFollow?.(href)}
         >
-          {label}
+          {t(label)}
         </Link>
       </li>
     );
   };
   return (
-    <nav aria-label={group.title} data-group={group.id}>
-      <p className="flyout-label">{group.title}</p>
+    <nav aria-label={t(group.title)} data-group={group.id}>
+      <p className="flyout-label">{t(group.title)}</p>
       <ul className="flyout-links">{group.links.map((l) => row(l.href, l.label))}</ul>
       {group.sub && (
         <>
-          <p className="flyout-sublabel">{group.sub.title}</p>
+          <p className="flyout-sublabel">{t(group.sub.title)}</p>
           <ul className="flyout-links">{group.sub.links.map((l) => row(l.href, l.label, true))}</ul>
         </>
       )}
@@ -93,6 +96,7 @@ export default function SideRail({ showSignOut }: { showSignOut: boolean }) {
 }
 
 export function SideRailView({ showSignOut, pathname }: { showSignOut: boolean; pathname: string }) {
+  const t = useT();
   const hash = useSyncExternalStore(subscribeHash, readHash, () => "");
   const section = useSyncExternalStore(subscribeHomeSection, readHomeSection, () => null);
   // The open group, tied to the page it was opened for, so a route change closes it without an effect.
@@ -203,8 +207,8 @@ export function SideRailView({ showSignOut, pathname }: { showSignOut: boolean; 
         if (!rootRef.current?.contains(e.relatedTarget as Node | null)) hide();
       }}
     >
-      <aside className="rail" aria-label="Site">
-        <Link href="/" className="rail-logo" aria-label="Pion home" onPointerEnter={onPlainEnter}>
+      <aside className="rail" aria-label={t("Site")}>
+        <Link href="/" className="rail-logo" aria-label={t("Pion home")} onPointerEnter={onPlainEnter}>
           <Image src="/pion-logo.svg" alt="" width={22} height={32} unoptimized />
           <span className="rail-logo-name">{SITE.name}</span>
         </Link>
@@ -213,7 +217,7 @@ export function SideRailView({ showSignOut, pathname }: { showSignOut: boolean; 
           ref={buttonRef}
           type="button"
           className="rail-item rail-menu"
-          aria-label={openGroup ? LAYOUT.menu.close : LAYOUT.menu.open}
+          aria-label={t(openGroup ? LAYOUT.menu.close : LAYOUT.menu.open)}
           aria-expanded={Boolean(openGroup)}
           aria-controls={FLYOUT_ID}
           onPointerEnter={onPlainEnter}
@@ -224,15 +228,15 @@ export function SideRailView({ showSignOut, pathname }: { showSignOut: boolean; 
         >
           <span className="rail-chevron" aria-hidden="true" />
           <span className="rail-tip" aria-hidden="true">
-            {openGroup ? LAYOUT.menu.close : LAYOUT.menu.open}
+            {t(openGroup ? LAYOUT.menu.close : LAYOUT.menu.open)}
           </span>
         </button>
 
-        <nav className="rail-nav" aria-label={LAYOUT.nav.label}>
+        <nav className="rail-nav" aria-label={t(LAYOUT.nav.label)}>
           <Link
             href={RAIL_HOME.href}
             className={active === "home" ? "rail-item current" : "rail-item"}
-            aria-label={RAIL_HOME.label}
+            aria-label={t(RAIL_HOME.label)}
             aria-current={active === "home" ? "page" : undefined}
             data-home=""
             onPointerEnter={onPlainEnter}
@@ -244,7 +248,7 @@ export function SideRailView({ showSignOut, pathname }: { showSignOut: boolean; 
           >
             <Icon name="home" />
             <span className="rail-tip" aria-hidden="true">
-              {RAIL_HOME.label}
+              {t(RAIL_HOME.label)}
             </span>
           </Link>
           {RAIL_GROUPS.map((g) => {
@@ -255,7 +259,7 @@ export function SideRailView({ showSignOut, pathname }: { showSignOut: boolean; 
                 key={g.id}
                 href={href}
                 className={[isActive ? "current" : "", openGroup === g.id ? "showing" : "", "rail-item"].filter(Boolean).join(" ")}
-                aria-label={g.title}
+                aria-label={t(g.title)}
                 aria-current={isActive ? "true" : undefined}
                 data-group={g.id}
                 onPointerEnter={onIconEnter(g.id)}
@@ -271,7 +275,7 @@ export function SideRailView({ showSignOut, pathname }: { showSignOut: boolean; 
               >
                 <Icon name={GROUP_ICONS[g.id]} />
                 <span className="rail-tip" aria-hidden="true">
-                  {g.title}
+                  {t(g.title)}
                 </span>
               </Link>
             );
@@ -282,21 +286,22 @@ export function SideRailView({ showSignOut, pathname }: { showSignOut: boolean; 
           <button
             type="button"
             className="rail-item"
-            aria-label={toDay ? LAYOUT.theme.toDayLabel : LAYOUT.theme.toNightLabel}
+            aria-label={t(toDay ? LAYOUT.theme.toDayLabel : LAYOUT.theme.toNightLabel)}
             onPointerEnter={onPlainEnter}
             onClick={() => applyTheme(toDay ? "day" : "night")}
           >
             <Icon name={toDay ? "sun" : "moon"} />
             <span className="rail-tip" aria-hidden="true">
-              {toDay ? LAYOUT.theme.toDay : LAYOUT.theme.toNight}
+              {t(toDay ? LAYOUT.theme.toDay : LAYOUT.theme.toNight)}
             </span>
           </button>
+          <SettingsMenu place="rail" buttonClassName="rail-item" tip />
           {showSignOut && (
             <form method="post" action="/api/logout" className="rail-form">
-              <button type="submit" className="rail-item" aria-label={LOGIN.signOut} onPointerEnter={onPlainEnter}>
+              <button type="submit" className="rail-item" aria-label={t(LOGIN.signOut)} onPointerEnter={onPlainEnter}>
                 <Icon name="exit" />
                 <span className="rail-tip" aria-hidden="true">
-                  {LOGIN.signOut}
+                  {t(LOGIN.signOut)}
                 </span>
               </button>
             </form>

@@ -34,7 +34,7 @@ describe("social links", () => {
     const footer = read("app/site-footer.tsx");
     expect(footer).toContain('target="_blank"');
     expect(footer).toContain('rel="noopener noreferrer"');
-    expect(footer).toContain("aria-label={s.label}");
+    expect(footer).toContain("aria-label={t(s.label)}");
     expect(footer).toContain("social.length > 0 &&");
   });
 });
@@ -83,9 +83,9 @@ describe("information pages", () => {
   ];
 
   it("each route renders its H1 and has its title (shown as \"X · Pion\")", async () => {
-    expect(read("app/layout.tsx")).toContain("template: `%s · ${SITE.name}`");
+    expect(read("app/[lang]/layout.tsx")).toContain("template: `%s · ${SITE.name}`");
     for (const p of PAGES) {
-      const mod = await import(`@/app/${p.route}/page`);
+      const mod = await import(`@/app/[lang]/${p.route}/page`);
       expect(mod.metadata.title, p.route).toBe(p.title);
       const html = renderToStaticMarkup(createElement(mod.default));
       expect(html.match(/<h1[ >]/g), p.route).toHaveLength(1);
@@ -97,17 +97,17 @@ describe("information pages", () => {
 
   it("Privacy and Terms keep their last-updated line; FAQ keeps native accordions", async () => {
     for (const r of ["privacy", "terms"]) {
-      const html = renderToStaticMarkup(createElement((await import(`@/app/${r}/page`)).default));
+      const html = renderToStaticMarkup(createElement((await import(`@/app/[lang]/${r}/page`)).default));
       expect(html, r).toContain(`Last updated: ${LAST_UPDATED}`);
     }
-    const faq = renderToStaticMarkup(createElement((await import("@/app/faq/page")).default));
+    const faq = renderToStaticMarkup(createElement((await import("@/app/[lang]/faq/page")).default));
     expect(faq.match(/<details class="faq-item"/g)?.length).toBeGreaterThanOrEqual(10);
     expect(faq).toContain("<summary>");
   });
 
   it("Docs: a table of contents and collapsible sub-sections, the first one open", async () => {
     const { DOCS_TOC } = await import("@/app/page-content/docs");
-    const html = renderToStaticMarkup(createElement((await import("@/app/docs/page")).default));
+    const html = renderToStaticMarkup(createElement((await import("@/app/[lang]/docs/page")).default));
     expect(html).toContain('class="toc"');
     for (const t of DOCS_TOC) expect(html, t.id).toContain(`href="#${t.id}"`);
     const details = [...html.matchAll(/<details class="panel page-section sub-section collapsible" id="([^"]+)"( open="")?/g)];
@@ -135,22 +135,22 @@ describe("information pages", () => {
   });
 
   it("the Litepaper uses the same table of contents", () => {
-    const text = read("app/litepaper/page.tsx");
+    const text = read("app/[lang]/litepaper/page.tsx");
     expect(text).toContain("<Toc items={SECTIONS}");
   });
 });
 
 describe("home page", () => {
   it("no longer holds the five sections or the section bar", () => {
-    const page = read("app/page.tsx");
+    const page = read("app/[lang]/page.tsx");
     expect(page).not.toMatch(/page-content|SectionNav|AboutContent|DocsContent|FaqContent|PrivacyContent|TermsContent/);
-    expect(page).toContain("<LatestLaunches />");
-    expect(page).toContain("<StatCards />");
+    expect(page).toContain("<LatestLaunches lang={lang} />");
+    expect(page).toContain("<StatCards lang={lang} />");
     expect(() => readFileSync(path.join(process.cwd(), "app/page-content/section-nav.tsx"))).toThrow();
   });
 
   it("has no inline link row above the footer; the footer columns hold every information page", () => {
-    const page = read("app/page.tsx");
+    const page = read("app/[lang]/page.tsx");
     expect(page).not.toMatch(/page-links|PAGE_LINKS/);
     expect(read("app/globals.css")).not.toContain(".page-links");
     const footerHrefs = LINK_GROUPS.flatMap((g) => g.links.map((l) => l.href));
@@ -164,7 +164,7 @@ describe("home page", () => {
     expect(pageForHash("#privacy")).toBe("/privacy");
     expect(pageForHash("#terms")).toBe("/terms");
     for (const h of ["", "#", "#launches", "#docs-factors", "#toString", "#constructor"]) expect(pageForHash(h), h).toBeNull();
-    expect(read("app/page.tsx")).toContain("<HashForward />");
+    expect(read("app/[lang]/page.tsx")).toContain("<HashForward />");
     expect(read("app/hash-forward.tsx")).toContain("router.replace(page)");
   });
 });
@@ -173,7 +173,7 @@ describe("redirects", () => {
   it("next.config.ts has no redirects for the five routes, which are real pages now", () => {
     const config = read("next.config.ts");
     expect(config).not.toMatch(/redirects|SECTION_REDIRECTS|destination/);
-    for (const r of ["about", "docs", "faq", "privacy", "terms"]) expect(read(`app/${r}/page.tsx`)).toContain("export default function");
+    for (const r of ["about", "docs", "faq", "privacy", "terms"]) expect(read(`app/[lang]/${r}/page.tsx`)).toContain("export default function");
   });
 });
 
@@ -181,9 +181,9 @@ describe("new text", () => {
   it("uses neutral wording and never implies a token or accounts beyond saying there are none", () => {
     const sources = [
       ...walk("app/page-content"),
-      ...["about", "docs", "faq", "privacy", "terms"].map((r) => `app/${r}/page.tsx`),
-      "app/litepaper/page.tsx",
-      "app/page.tsx",
+      ...["about", "docs", "faq", "privacy", "terms"].map((r) => `app/[lang]/${r}/page.tsx`),
+      "app/[lang]/litepaper/page.tsx",
+      "app/[lang]/page.tsx",
       "app/hash-forward.tsx",
       "app/footer-links.tsx",
       "lib/site.ts",
@@ -199,8 +199,8 @@ describe("new text", () => {
 describe("static pages", () => {
   it("each page has its title, a label and sections", () => {
     for (const [file, title] of [
-      ["app/disclaimer/page.tsx", "Disclaimer"],
-      ["app/forward-test/page.tsx", "Forward test"],
+      ["app/[lang]/disclaimer/page.tsx", "Disclaimer"],
+      ["app/[lang]/forward-test/page.tsx", "Forward test"],
     ]) {
       const text = read(file);
       expect(text, file).toContain(`title: "${title}"`);
@@ -210,14 +210,14 @@ describe("static pages", () => {
   });
 
   it("the litepaper is its own page with an H1 and a title", () => {
-    const text = read("app/litepaper/page.tsx");
+    const text = read("app/[lang]/litepaper/page.tsx");
     expect(text).toContain(`title: "Litepaper"`);
     expect(text.match(/<h1>/g)).toHaveLength(1);
     expect(text).toContain("<Toc items={SECTIONS}");
   });
 
   it("the forward-test page shows no numbers and reads no data", () => {
-    const text = read("app/forward-test/page.tsx");
+    const text = read("app/[lang]/forward-test/page.tsx");
     // Visible text only: no imports and no tag names (h2 is not a number).
     const body = text
       .split("\n")

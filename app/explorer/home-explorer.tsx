@@ -9,6 +9,8 @@ import {
   relativeTime,
   shortAddress,
 } from "@/lib/ui/explorer-format";
+import type { Lang } from "@/lib/i18n/config";
+import { makeT, NUMBER_LOCALE, tAgo, type T } from "@/lib/i18n/translate";
 import CopyButton from "./copy-button";
 import { Icon } from "./icons";
 
@@ -29,37 +31,41 @@ export function avatarStyle(address: string): { background: string } {
 
 // ---- Stat cards and chart ----------------------------------------------------------------------------------
 
-export async function StatCards() {
+export async function StatCards({ lang }: { lang: Lang }) {
   await connection();
   const launches = await getRecentLaunches();
-  return <StatCardsView launches={launches} nowMs={requestTimeMs()} />;
+  return <StatCardsView launches={launches} nowMs={requestTimeMs()} lang={lang} />;
 }
 
 export function StatCardsView({
   launches,
   nowMs,
+  lang = "en",
 }: {
   /** Not shown any more (the status bar has block, block time and gas); kept so callers need not change. */
   stats?: CacheRead<NetworkStats> | null;
   launches: CacheRead<RecentLaunches> | null;
   nowMs: number;
+  lang?: Lang;
 }) {
+  const t = makeT(lang);
+  const loc = NUMBER_LOCALE[lang];
   const l = launches?.value ?? null;
   const buckets = l ? hourlyBuckets(l.timesMs, nowMs, WINDOW_HOURS) : null;
   const count = buckets ? buckets.reduce((a, b) => a + b, 0) : null;
-  const countText = count === null ? DASH : `${count.toLocaleString("en-US")}${l?.capped ? "+" : ""}`;
+  const countText = count === null ? DASH : `${count.toLocaleString(loc)}${l?.capped ? "+" : ""}`;
   const grad = l?.graduatedCount;
-  const gradText = typeof grad === "number" ? grad.toLocaleString("en-US") : DASH;
+  const gradText = typeof grad === "number" ? grad.toLocaleString(loc) : DASH;
 
   // Block, block time and gas are in the status bar on every page, so the home page shows only the launches.
   return (
-    <section className="home-stats" aria-label="Launch activity">
+    <section className="home-stats" aria-label={t("Launch activity")}>
       <div className="panel mini-stat">
         <span className="icon-box" aria-hidden="true">
           <Icon name="rocket" size={20} />
         </span>
         <div>
-          <p className="stat-label">Launches {WINDOW_HOURS}h</p>
+          <p className="stat-label">{t("Launches {h}h", { h: WINDOW_HOURS })}</p>
           <p className={countText === DASH ? "stat-value muted" : "stat-value"}>{countText}</p>
         </div>
       </div>
@@ -68,11 +74,11 @@ export function StatCardsView({
           <Icon name="cap" size={20} />
         </span>
         <div>
-          <p className="stat-label">Graduated {WINDOW_HOURS}h</p>
+          <p className="stat-label">{t("Graduated {h}h", { h: WINDOW_HOURS })}</p>
           <p className={gradText === DASH ? "stat-value muted" : "stat-value"}>{gradText}</p>
         </div>
       </div>
-      <LaunchChart buckets={buckets} capped={Boolean(l?.capped)} loading={launches === null} />
+      <LaunchChart buckets={buckets} capped={Boolean(l?.capped)} loading={launches === null} t={t} />
     </section>
   );
 }
@@ -82,14 +88,14 @@ const CHART_H = 110;
 const BAR_GAP = 5;
 
 /** Bar chart of launches per hour, oldest on the left, the current hour brightest. Inline SVG; the caption carries the same facts. */
-function LaunchChart({ buckets, capped, loading }: { buckets: number[] | null; capped: boolean; loading: boolean }) {
-  const title = `Launches per hour, last ${WINDOW_HOURS} hours`;
+function LaunchChart({ buckets, capped, loading, t }: { buckets: number[] | null; capped: boolean; loading: boolean; t: T }) {
+  const title = t("Launches per hour, last {h} hours", { h: WINDOW_HOURS });
   const head = (
     <p className="stat-label">
       <span className="icon-box small" aria-hidden="true">
         <Icon name="bars" size={16} />
       </span>
-      Launches per hour
+      {t("Launches per hour")}
     </p>
   );
   if (!buckets) {
@@ -97,13 +103,13 @@ function LaunchChart({ buckets, capped, loading }: { buckets: number[] | null; c
       <figure className="chart-card panel">
         {head}
         <figcaption className="visually-hidden">{title}</figcaption>
-        <div className="chart-empty muted">{loading ? "Loading launch data…" : "Launch data unavailable right now."}</div>
+        <div className="chart-empty muted">{t(loading ? "Loading launch data…" : "Launch data unavailable right now.")}</div>
       </figure>
     );
   }
   const max = Math.max(1, ...buckets);
   const w = CHART_W / buckets.length;
-  const summary = describeHourly(buckets) + (capped ? " Older launches in the window were not counted." : "");
+  const summary = describeHourly(buckets, t) + (capped ? " " + t("Older launches in the window were not counted.") : "");
   return (
     <figure className="chart-card panel">
       {head}
@@ -125,8 +131,8 @@ function LaunchChart({ buckets, capped, loading }: { buckets: number[] | null; c
         })}
       </svg>
       <div className="chart-axis muted" aria-hidden="true">
-        <span>{WINDOW_HOURS} h ago</span>
-        <span>now</span>
+        <span>{t("{n} h ago", { n: WINDOW_HOURS })}</span>
+        <span>{t("now")}</span>
       </div>
       <figcaption className="visually-hidden">{summary}</figcaption>
     </figure>
@@ -135,24 +141,25 @@ function LaunchChart({ buckets, capped, loading }: { buckets: number[] | null; c
 
 // ---- Latest launches ---------------------------------------------------------------------------------------
 
-export async function LatestLaunches() {
+export async function LatestLaunches({ lang }: { lang: Lang }) {
   await connection();
   const launches = await getRecentLaunches();
-  return <LatestLaunchesView launches={launches} nowMs={requestTimeMs()} />;
+  return <LatestLaunchesView launches={launches} nowMs={requestTimeMs()} lang={lang} />;
 }
 
-export function LatestLaunchesView({ launches, nowMs }: { launches: CacheRead<RecentLaunches> | null; nowMs: number }) {
+export function LatestLaunchesView({ launches, nowMs, lang = "en" }: { launches: CacheRead<RecentLaunches> | null; nowMs: number; lang?: Lang }) {
+  const t = makeT(lang);
   const l = launches?.value ?? null;
   const rows = l ? l.launches.filter((x) => nowMs - x.launchedAtMs < WINDOW_HOURS * 3_600_000) : [];
   const anyInWindow = l ? l.timesMs.some((t) => nowMs - t < WINDOW_HOURS * 3_600_000) : false;
 
   let body;
   if (launches === null) {
-    body = <p className="muted launches-state">Loading the latest launches…</p>;
+    body = <p className="muted launches-state">{t("Loading the latest launches…")}</p>;
   } else if (!l || (rows.length === 0 && anyInWindow)) {
-    body = <p className="muted launches-state">Launch data unavailable right now.</p>;
+    body = <p className="muted launches-state">{t("Launch data unavailable right now.")}</p>;
   } else if (rows.length === 0) {
-    body = <p className="muted launches-state">No launches found in the last {WINDOW_HOURS} hours.</p>;
+    body = <p className="muted launches-state">{t("No launches found in the last {h} hours.", { h: WINDOW_HOURS })}</p>;
   } else {
     const graduated = new Set(l.graduatedTokens ?? []);
     body = (
@@ -160,12 +167,12 @@ export function LatestLaunchesView({ launches, nowMs }: { launches: CacheRead<Re
         {rows.map((r) => {
           const n = l.names?.[r.token.toLowerCase()];
           const isNew = nowMs - r.launchedAtMs < 3_600_000;
-          const tag = graduated.has(r.token.toLowerCase()) ? { cls: "tag-teal", text: "Graduated" } : isNew ? { cls: "tag-violet", text: "New" } : null;
+          const tag = graduated.has(r.token.toLowerCase()) ? { cls: "tag-teal", text: t("Graduated") } : isNew ? { cls: "tag-violet", text: t("New") } : null;
           return (
             <li key={r.txHash} className="launch-row">
               <span className="avatar" style={avatarStyle(r.token)} aria-hidden="true" />
               <div className="launch-main">
-                <Link href={`/token/${r.token}`} className="launch-name" title={r.token} aria-label={`Token report for ${r.token}`}>
+                <Link href={`/token/${r.token}`} className="launch-name" title={r.token} aria-label={t("Token report for {address}", { address: r.token })}>
                   {n ? (
                     <>
                       {n.name || n.symbol}
@@ -176,19 +183,19 @@ export function LatestLaunchesView({ launches, nowMs }: { launches: CacheRead<Re
                   )}
                 </Link>
                 <p className="launch-sub mono">
-                  by{" "}
+                  {t("by")}{" "}
                   <span className="addr" title={r.creator}>
                     {shortAddress(r.creator)}
                   </span>
-                  <CopyButton value={r.creator} label="Copy creator address" /> ·{" "}
+                  <CopyButton value={r.creator} label={t("Copy creator address")} /> ·{" "}
                   <time dateTime={new Date(r.launchedAtMs).toISOString()} title={new Date(r.launchedAtMs).toUTCString()}>
-                    {relativeTime(r.launchedAtMs, nowMs)}
+                    {tAgo(t, relativeTime(r.launchedAtMs, nowMs))}
                   </time>
                 </p>
               </div>
               {tag && <span className={`tag ${tag.cls}`}>{tag.text}</span>}
               <Link href={`/wallet/${r.creator}`} className="btn btn-quiet launch-check">
-                Check creator
+                {t("Check creator")}
               </Link>
             </li>
           );
@@ -204,12 +211,12 @@ export function LatestLaunchesView({ launches, nowMs }: { launches: CacheRead<Re
           <span className="icon-box small" aria-hidden="true">
             <Icon name="rocket" size={16} />
           </span>
-          Latest launches on Pons
+          {t("Latest launches on Pons")}
         </h2>
       </div>
       {body}
       <p className="muted small launches-note">
-        Showing the latest launches found on Pons. Listing a launch is not an assessment of it. See the <Link href="/disclaimer">Disclaimer</Link>.
+        {t("Showing the latest launches found on Pons. Listing a launch is not an assessment of it. See the")} <Link href="/disclaimer">{t("Disclaimer")}</Link>.
       </p>
     </section>
   );

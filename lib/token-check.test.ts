@@ -4,7 +4,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getAddress, type Address } from "viem";
 import { describe, expect, it } from "vitest";
-import { TokenReportSkeleton } from "@/app/token/[address]/token-report";
+import { TokenReportSkeleton } from "@/app/[lang]/token/[address]/token-report";
 import { CU_PER_METHOD } from "@/lib/forward/rpc-meter";
 import { activeBarItem, activeRailItem, RAIL_GROUPS } from "@/lib/rail";
 import { LINK_GROUPS, NAV } from "@/lib/site";
@@ -30,7 +30,7 @@ import {
 import { HOME, LAYOUT, TOKEN, TOKEN_HERO } from "@/lib/ui/strings";
 import { holdersHeadline } from "@/lib/ui/token-headline";
 import { formatShare } from "@/lib/ui/format";
-import { shareOfSupplyText } from "@/app/token/[address]/token-report";
+import { shareOfSupplyText } from "@/app/[lang]/token/[address]/token-report";
 
 const read = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8");
 const addr = (n: number): Address => getAddress(`0x${n.toString(16).padStart(40, "0")}`);
@@ -254,17 +254,17 @@ describe("pages, links and navigation", () => {
 
   it("the launch list and the wallet report link tokens to their token page", () => {
     expect(read("app/explorer/home-explorer.tsx")).toContain("href={`/token/${r.token}`}");
-    expect(read("app/wallet/[address]/report.tsx")).toContain("href={`/token/${x.token}`}");
-    expect(read("app/page.tsx")).toContain("href={`/${e.kind}/${e.address}`}");
+    expect(read("app/[lang]/wallet/[address]/report.tsx")).toContain("href={`/token/${x.token}`}");
+    expect(read("app/[lang]/page.tsx")).toContain("href={`/${e.kind}/${e.address}`}");
     expect(HOME.examples.filter((e) => e.kind === "token")).toHaveLength(1);
   });
 
   it("the token page scrolls to the report, shows a loading state and reuses the tab bar", () => {
-    const page = read("app/token/[address]/page.tsx");
+    const page = read("app/[lang]/token/[address]/page.tsx");
     expect(page).toMatch(/<ScrollToReport \/>\s*<Suspense fallback=\{<TokenReportSkeleton \/>\}>/);
     const html = renderToStaticMarkup(createElement(TokenReportSkeleton));
     expect(html).toContain(`<span class="report-status" role="status">${LAYOUT.checkingToken}</span>`);
-    const report = read("app/token/[address]/token-report.tsx");
+    const report = read("app/[lang]/token/[address]/token-report.tsx");
     expect(report).toContain("<ReportTabs tabs={TABS} />");
     expect(report).toContain("load.status === 404");
     expect(read("lib/tools/token-check.ts")).toContain('"This address is not a token launched on Pons."');
@@ -290,12 +290,12 @@ describe("wording", () => {
       read("lib/tools/token-check-parse.ts"),
       read("lib/tools/address-kind.ts"),
       read("lib/tools/token-budget.ts"),
-      read("app/token/[address]/token-report.tsx"),
-      read("app/token/page.tsx"),
+      read("app/[lang]/token/[address]/token-report.tsx"),
+      read("app/[lang]/token/page.tsx"),
     ];
     for (const t of texts) expect(t.match(FORBIDDEN)?.[0]).toBeUndefined();
     // No price or USD figure on the token page.
-    expect(read("app/token/[address]/token-report.tsx")).not.toMatch(/formatPrice|USD|priceNow|getSlot0/);
+    expect(read("app/[lang]/token/[address]/token-report.tsx")).not.toMatch(/formatPrice|USD|priceNow|getSlot0/);
   });
 });
 
@@ -394,8 +394,8 @@ describe("holders headline", () => {
 
   it("the note under the tab bar gets the same 24px room on the wallet and token reports", () => {
     expect(read("app/globals.css")).toMatch(/\.tabs \+ \.neutral-note \{\s*margin-top: 24px;/);
-    expect(read("app/token/[address]/token-report.tsx")).toMatch(/<ReportTabs tabs=\{TABS\} \/>\s*<p className="neutral-note">/);
-    expect(read("app/wallet/[address]/report.tsx")).toMatch(/<ReportTabs \/>\s*<p className="neutral-note">/);
+    expect(read("app/[lang]/token/[address]/token-report.tsx")).toMatch(/<ReportTabs tabs=\{TABS\} \/>\s*<p className="neutral-note">/);
+    expect(read("app/[lang]/wallet/[address]/report.tsx")).toMatch(/<ReportTabs \/>\s*<p className="neutral-note">/);
   });
 
   it("shares: half down to 2 decimals, never 100% below the whole, <0.01% for tiny non-zero, 0% only for zero", () => {
@@ -452,14 +452,14 @@ describe("holders headline", () => {
   });
 
   it("the token page formats every share with the shared formatter", () => {
-    const page = read("app/token/[address]/token-report.tsx");
+    const page = read("app/[lang]/token/[address]/token-report.tsx");
     expect(page).not.toContain("formatPct");
     expect(read("lib/ui/token-headline.ts")).not.toMatch(/formatPct|toFixed/);
   });
 
   it("the API returns this headline and the page shows it without building its own", () => {
     expect(read("lib/tools/token-check.ts")).toContain("const headline = holdersHeadline(");
-    const page = read("app/token/[address]/token-report.tsx");
+    const page = read("app/[lang]/token/[address]/token-report.tsx");
     expect(page).toContain("const hl = h.headline;");
     expect(page).not.toContain("holders hold");
   });
