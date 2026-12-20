@@ -189,6 +189,7 @@ export function LatestLaunchesView({ launches, nowMs, lang = "en" }: { launches:
                   </span>
                   <CopyButton value={r.creator} label={t("Copy creator address")} /> ·{" "}
                   <time dateTime={new Date(r.launchedAtMs).toISOString()} title={new Date(r.launchedAtMs).toUTCString()}>
+                    <Icon name="clock" size={13} className="time-icon" />
                     {tAgo(t, relativeTime(r.launchedAtMs, nowMs))}
                   </time>
                 </p>

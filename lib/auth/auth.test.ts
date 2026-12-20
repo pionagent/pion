@@ -88,7 +88,7 @@ describe("public site (PION_PUBLIC)", () => {
 describe("access decisions", () => {
   const pages = ["/", "/wallet/0xab2f7579a94275e6d6904c6db83aecc1fa4e4557", "/method", "/anything"];
   const apis = ["/api/score/0x1", "/api/wallet/0x1", "/api/health", "/api/outcome/0x1", "/api"];
-  const open = ["/login", "/api/login", "/api/logout", "/robots.txt", "/icon.svg", "/pion-logo.svg", "/_next/static/chunks/a.js"];
+  const open = ["/login", "/api/login", "/api/logout", "/robots.txt", "/icon.svg", "/pion-logo.svg", "/pion-logo-day.svg", "/_next/static/chunks/a.js"];
 
   it("allows everything when the gate is open (local development)", () => {
     for (const p of [...pages, ...apis]) expect(decideAccess(p, { kind: "open" }, false)).toEqual({ action: "allow" });

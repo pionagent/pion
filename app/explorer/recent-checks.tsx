@@ -55,7 +55,10 @@ export function RecentChecksView({ checks, nowMs, lang = "en" }: { checks: Recen
                     </span>
                   )}
                 </span>
-                <span className="check-time muted">{tAgo(t, relativeTime(c.atMs, nowMs))}</span>
+                <span className="check-time muted">
+                  <Icon name="clock" size={13} className="time-icon" />
+                  {tAgo(t, relativeTime(c.atMs, nowMs))}
+                </span>
               </Link>
             </li>
           ))}

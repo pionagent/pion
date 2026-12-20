@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import type { Lang } from "@/lib/i18n/config";
-import { makeT } from "@/lib/i18n/translate";
+import { makeT, type T } from "@/lib/i18n/translate";
 import { CHAIN_ID } from "@/lib/chain";
 import { getNetworkStats, type NetworkStats } from "@/lib/tools/network-stats";
 import { Icon } from "./icons";
@@ -33,19 +33,18 @@ export function StatusBarView({ state, lang = "en" }: { state: State; lang?: Lan
         </span>
         {state.kind === "unavailable" && <span className="status-item muted">{t("Network data unavailable")}</span>}
         {state.kind === "ok" && (
-          <>
-            <span className="status-item">{t("Block #{n}", { n: formatBlockNumber(state.stats.latestBlock) })}</span>
-            {state.stats.avgBlockTimeS !== null && (
-              <span className="status-item status-extra">{t("Avg block time {s} s", { s: formatSeconds(state.stats.avgBlockTimeS) })}</span>
-            )}
-            {typeof state.stats.ethUsd === "number" && (
-              <span className="status-item">
-                <Icon name="eth" size={14} />
-                ETH <b>${state.stats.ethUsd.toLocaleString("en-US", { maximumFractionDigits: 0 })}</b>
+          // Phones: the figures run slowly to the left in a loop (the second copy closes the gap), while the dot and
+          // the network name stay put. Wider screens show the first copy as plain items (CSS).
+          <div className="status-ticker">
+            <div className="status-track">
+              <StatusFigures stats={state.stats} t={t} />
+              <span className="status-item status-ticker-only">{t("chain {id}", { id: CHAIN_ID })}</span>
+              <span className="status-copy" aria-hidden="true">
+                <StatusFigures stats={state.stats} t={t} />
+                <span className="status-item">{t("chain {id}", { id: CHAIN_ID })}</span>
               </span>
-            )}
-            <span className="status-item status-extra"><Icon name="gas" size={14} />{t("Gas {g} gwei", { g: formatGwei(BigInt(state.stats.gasPriceWei)) })}</span>
-          </>
+            </div>
+          </div>
         )}
         <span className="status-theme">
           <ThemeToggle />
@@ -56,5 +55,24 @@ export function StatusBarView({ state, lang = "en" }: { state: State; lang?: Lan
         </a>
       </div>
     </div>
+  );
+}
+
+function StatusFigures({ stats, t }: { stats: NetworkStats; t: T }) {
+  return (
+    <>
+      <span className="status-item">{t("Block #{n}", { n: formatBlockNumber(stats.latestBlock) })}</span>
+      {stats.avgBlockTimeS !== null && <span className="status-item status-extra">{t("Avg block time {s} s", { s: formatSeconds(stats.avgBlockTimeS) })}</span>}
+      {typeof stats.ethUsd === "number" && (
+        <span className="status-item">
+          <Icon name="eth" size={14} />
+          ETH <b>${stats.ethUsd.toLocaleString("en-US", { maximumFractionDigits: 0 })}</b>
+        </span>
+      )}
+      <span className="status-item status-extra">
+        <Icon name="gas" size={14} />
+        {t("Gas {g} gwei", { g: formatGwei(BigInt(stats.gasPriceWei)) })}
+      </span>
+    </>
   );
 }

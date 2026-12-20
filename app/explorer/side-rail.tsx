@@ -210,6 +210,7 @@ export function SideRailView({ showSignOut, pathname }: { showSignOut: boolean; 
       <aside className="rail" aria-label={t("Site")}>
         <Link href="/" className="rail-logo" aria-label={t("Pion home")} onPointerEnter={onPlainEnter}>
           <Image src="/pion-logo.svg" alt="" width={22} height={32} unoptimized />
+          <Image src="/pion-logo-day.svg" alt="" width={22} height={32} unoptimized />
           <span className="rail-logo-name">{SITE.name}</span>
         </Link>
 

@@ -64,6 +64,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
   const brand = (
     <Link href="/" className="brand" aria-label="Pion home">
       <Image src="/pion-logo.svg" alt="" width={22} height={32} unoptimized />
+      <Image src="/pion-logo-day.svg" alt="" width={22} height={32} unoptimized />
       <span>{SITE.name}</span>
     </Link>
   );

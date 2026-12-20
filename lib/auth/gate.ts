@@ -45,6 +45,7 @@ export function isPublicPath(pathname: string): boolean {
     pathname === "/favicon.ico" ||
     pathname === "/icon.svg" ||
     pathname === "/pion-logo.svg" ||
+    pathname === "/pion-logo-day.svg" ||
     pathname.startsWith("/_next/static/") ||
     pathname.startsWith("/_next/image")
   );

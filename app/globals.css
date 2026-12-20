@@ -3966,3 +3966,94 @@ html[lang^="zh"] h1,
 html[lang^="zh"] h2 {
   word-break: keep-all;
 }
+
+/* Day and night versions of the Pion mark: the cream mark is too light on the cream day background, so day mode
+   shows the dark one. Both images are in the page; only the one for the current theme is shown. */
+img[src="/pion-logo-day.svg"] {
+  display: none;
+}
+
+:root[data-theme="day"] img[src="/pion-logo-day.svg"] {
+  display: inline;
+}
+
+:root[data-theme="day"] img[src="/pion-logo.svg"] {
+  display: none;
+}
+
+/* A small clock in front of relative times ("10 min ago"). */
+.time-icon {
+  display: inline-block;
+  vertical-align: -2px;
+  margin-right: 4px;
+  color: var(--acc);
+}
+
+/* Status bar figures. Wide screens: plain items in the row (the ticker wrappers take no space, the copy is
+   hidden). Phones and tablets: the dot and the network name stay put and the figures run to the left in a loop;
+   the track holds the figures twice, so moving it by half its width brings it back to the start without a jump. */
+.status-ticker,
+.status-track {
+  display: contents;
+}
+
+.status-copy,
+.status-ticker-only {
+  display: none;
+}
+
+@media (max-width: 1023px) {
+  .status-bar-inner > .status-item:first-child {
+    flex-shrink: 0;
+  }
+
+  .status-ticker {
+    display: block;
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 20px), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 20px), transparent);
+  }
+
+  .status-track {
+    display: flex;
+    width: max-content;
+    animation: status-ticker 26s linear infinite;
+  }
+
+  .status-copy {
+    display: contents;
+  }
+
+  .status-track .status-item {
+    display: inline-flex;
+    margin-right: 22px;
+  }
+
+  .status-track .status-item:first-child {
+    margin-left: 6px;
+  }
+
+  .status-copy .status-item:first-child {
+    margin-left: 6px;
+  }
+
+  /* Touching the bar pauses it, so a figure can be read. */
+  .status-ticker:active .status-track,
+  .status-ticker:hover .status-track {
+    animation-play-state: paused;
+  }
+}
+
+@media (max-width: 1023px) and (prefers-reduced-motion: reduce) {
+  .status-track {
+    animation: none;
+  }
+}
+
+@keyframes status-ticker {
+  to {
+    transform: translate3d(-50%, 0, 0);
+  }
+}
