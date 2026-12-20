@@ -6,7 +6,8 @@ import { LAYOUT, STATE, TOKEN } from "@/lib/ui/strings";
 import type { HoldersHeadline } from "@/lib/ui/token-headline";
 import { SkeletonGhost, useArrival, useArrivalGhost } from "../../motion/arrival";
 import { ReportTabs } from "../../wallet/[address]/report";
-import { BusyNote, CopyValue, dataOf, Fact, isRateLimited, NameTag, PartialBadge, Section, Skeleton, useApi, type Load } from "../../wallet/[address]/ui";
+import { BusyNote, CopyValue, dataOf, Fact, isRateLimited, NameTag, PartialBadge, Section, SectionTitle, Skeleton, useApi, type Load } from "../../wallet/[address]/ui";
+import { Icon } from "../../explorer/icons";
 
 // The token report: one API route (/api/token/:address) feeds every section, because one transfer read gives
 // the basic facts, the activity and the holders. Facts only: no price and no assessment.
@@ -64,8 +65,11 @@ export default function TokenReport({ address }: { address: string }) {
   const statusGhost = useArrivalGhost(load.state !== "loading");
   const head = (
     <div className="report-head">
+      <span className="report-icon" aria-hidden="true">
+        <Icon name="coin" size={28} />
+      </span>
       <h2>{TOKEN.reportTitle}</h2>
-      <CopyValue value={address} label="token address" />
+      <CopyValue value={address} label="token address" full />
       <Link href="/" className="small">
         {TOKEN.checkAnother}
       </Link>
@@ -389,7 +393,7 @@ function LimitsSection({ load }: { load: Load<TokenCheckResponse> }) {
   return (
     <section ref={ref} className="section limits" id="token-limits" aria-labelledby="token-limits-title">
       <div className="section-head">
-        <h2 id="token-limits-title">{TOKEN.sections.limits}</h2>
+        <SectionTitle id="token-limits" title={TOKEN.sections.limits} />
         <div className="actions">{d && <PartialBadge partial={d.status === "partial"} />}</div>
         {ghost && <SkeletonGhost lines={2} />}
       </div>

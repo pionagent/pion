@@ -18,7 +18,20 @@ export type IconName =
   | "clock"
   | "gas"
   | "copy"
-  | "check";
+  | "check"
+  | "wallet"
+  | "list"
+  | "bars"
+  | "coin"
+  | "pulse"
+  | "alert"
+  | "globe"
+  | "eth"
+  | "cap"
+  | "shield"
+  | "users"
+  | "swap"
+  | "send";
 
 const PATHS: Record<IconName, ReactNode> = {
   home: (
@@ -112,6 +125,71 @@ const PATHS: Record<IconName, ReactNode> = {
     </>
   ),
   check: <path d="m5 12.5 4.5 4.5L19 7.5" />,
+  wallet: (
+    <>
+      <path d="M4 7.5h16v11a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 18.5z" />
+      <path d="M4 7.5 7 4.5h10l3 3" />
+      <circle cx="16" cy="13.5" r="1.25" />
+    </>
+  ),
+  list: (
+    <>
+      <rect x="4.5" y="4.5" width="15" height="15" rx="1.5" />
+      <path d="M8 9h8M8 12.5h8M8 16h5" />
+    </>
+  ),
+  bars: <path d="M6 19.5v-8M12 19.5v-15M18 19.5v-10" />,
+  coin: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M14.5 9.5c-.5-1-1.5-1.5-2.5-1.5-1.5 0-2.5.9-2.5 2s1 1.7 2.5 2 2.5.9 2.5 2-1 2-2.5 2c-1 0-2-.5-2.5-1.5M12 6.5V8M12 16v1.5" />
+    </>
+  ),
+  pulse: <path d="M3.5 12h4l2.5 6.5 4-13 2.5 6.5h4" />,
+  alert: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M12 8v5M12 16h.01" />
+    </>
+  ),
+  globe: (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="M3.5 12h17M12 3.5c2.5 2.5 3.5 5.5 3.5 8.5s-1 6-3.5 8.5c-2.5-2.5-3.5-5.5-3.5-8.5s1-6 3.5-8.5Z" />
+    </>
+  ),
+  eth: (
+    <>
+      <path d="M12 3 18 12l-6 3.5L6 12z" />
+      <path d="m6 13.5 6 7.5 6-7.5-6 3.5z" />
+    </>
+  ),
+  cap: (
+    <>
+      <path d="M2.5 9.5 12 5l9.5 4.5L12 14z" />
+      <path d="M6.5 11.5v4.5c3 2 8 2 11 0v-4.5" />
+    </>
+  ),
+  shield: (
+    <>
+      <path d="M12 3.5 19 6v5.5c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z" />
+      <path d="m9 12 2 2 4-4" />
+    </>
+  ),
+  users: (
+    <>
+      <circle cx="9" cy="9" r="3" />
+      <path d="M3.5 19c.5-3 2.8-4.5 5.5-4.5s5 1.5 5.5 4.5" />
+      <path d="M15.5 6.5a3 3 0 0 1 0 5.5M17 14.5c2 .5 3.2 2 3.5 4.5" />
+    </>
+  ),
+  swap: (
+    <>
+      <path d="M4.5 8.5h14l-3.5-3.5" />
+      <path d="M19.5 15.5h-14l3.5 3.5" />
+    </>
+  ),
+  send: <path d="M20.5 3.5 3.5 10.5l7 3 3 7z" />,
 };
 
 export function Icon({ name, size = 22, className }: { name: IconName; size?: number; className?: string }) {

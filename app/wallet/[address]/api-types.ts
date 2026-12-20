@@ -5,7 +5,7 @@ export type Confidence = "high" | "medium" | "low" | "unknown";
 
 export type ScoreResponse = {
   address: string;
-  totalScore: number;
+  totalScore: number | null;
   band: string;
   bandReason: string | null;
   confidence: Confidence;

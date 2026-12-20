@@ -40,7 +40,7 @@ export const metadata: Metadata = {
 const showSignOut = !isPublicSite() && (process.env.NODE_ENV === "production" || Boolean(process.env.PION_ACCESS_PASSWORD?.trim()));
 
 export const viewport: Viewport = {
-  themeColor: "#0f1112",
+  themeColor: "#0e0e0e",
   colorScheme: "dark",
   // Lets the bottom bar pad itself clear of the phone gesture area (env(safe-area-inset-bottom)).
   viewportFit: "cover",

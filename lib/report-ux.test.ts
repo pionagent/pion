@@ -53,16 +53,29 @@ describe("report tabs", () => {
     expect(SECTION.limits).toBe("Limitations and missing signals");
     const report = read("app/wallet/[address]/report.tsx");
     expect(report).toContain('["limits", LAYOUT.tabLimits]');
-    expect(report).toContain("{SECTION.limits}</h2>");
+    expect(report).toContain('<SectionTitle id="limits" title={SECTION.limits} />');
   });
 
-  it("scroll sideways on phones and leave room above the note", () => {
+  it("wrap into a two-column grid on phones (every tab visible) and leave room above the note", () => {
     const css = read("app/globals.css");
-    expect(css).toMatch(/@media \(max-width: 699px\)[\s\S]*?\.tabs \{\s*flex-wrap: nowrap;\s*overflow-x: auto;/);
+    expect(css).toMatch(/@media \(max-width: 699px\) \{\s*\.report-tabs \{\s*display: grid;\s*grid-template-columns: 1fr 1fr;/);
     expect(css).toMatch(/\.tabs \+ \.neutral-note \{\s*margin-top: 24px;/);
   });
 
   it("new text uses no forbidden word", () => {
     for (const t of [LAYOUT.tabLimits, LAYOUT.checking, read("app/wallet/[address]/scroll-to-report.tsx")]) expect(t).not.toMatch(/scam|rug|fraud|risky/i);
+  });
+});
+
+describe("report tabs (cream theme)", () => {
+  it("show one section at a time: the first tab is open and the others are hidden", async () => {
+    const { createElement } = await import("react");
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { ReportTabs } = await import("@/app/wallet/[address]/report");
+    const out = renderToStaticMarkup(createElement(ReportTabs, { tabs: [["summary", "Summary"], ["facts", "Wallet facts"], ["limits", "Limitations"]] }));
+    expect(out).toContain("#facts,#limits{display:none}");
+    expect(out).not.toContain("#summary,");
+    expect(out).toMatch(/class="tab active"[^>]*aria-current="page"/);
+    expect(out).toContain("<svg");
   });
 });

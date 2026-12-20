@@ -33,8 +33,9 @@ import {
 import { countKindOf, RING_LENGTH, RING_RADIUS, ringOffset } from "@/lib/motion";
 import { SkeletonGhost, useArrival, useArrivalGhost, useScoreArrival } from "../../motion/arrival";
 import CountUp from "../../motion/count-up";
+import { Icon } from "../../explorer/icons";
 import type { BehaviorResponse, EarlyBuyersResponse, FundingResponse, Launch, LaunchesResponse, OutcomeResponse, ScoreResponse, WalletResponse } from "./api-types";
-import { CopyValue, dataOf, ErrorBox, Fact, NameTag, PartialBadge, Section, Skeleton, useApi, type Load } from "./ui";
+import { CopyValue, dataOf, ErrorBox, Fact, NameTag, PartialBadge, Section, sectionIcon, SectionTitle, Skeleton, useApi, type Load } from "./ui";
 
 const LAUNCH_PAGE = 20;
 
@@ -54,8 +55,11 @@ export default function WalletReport({ address }: { address: string }) {
   return (
     <>
       <div className="report-head">
+        <span className="report-icon" aria-hidden="true">
+          <Icon name="wallet" size={28} />
+        </span>
         <h2>Wallet report</h2>
-        <CopyValue value={address} />
+        <CopyValue value={address} full />
         <Link href="/" className="small">
           Check another wallet
         </Link>
@@ -145,39 +149,50 @@ const TABS: [id: string, title: string][] = [
 ];
 
 /**
- * The section links as a tab bar. Every section stays on the page (nothing is hidden); a tab jumps to its
- * section, and the active tab follows scrolling.
+ * The sections as tabs: one section is shown at a time (the others stay loaded, only hidden, so switching is
+ * instant). A link to #section (also from inside the report) opens that tab. On phones the tabs wrap into a
+ * two-column grid, so every tab stays visible.
  */
 export function ReportTabs({ tabs = TABS }: { tabs?: [id: string, title: string][] }) {
   const [active, setActive] = useState(tabs[0][0]);
   useEffect(() => {
-    let frame = 0;
-    const onScroll = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        let current = tabs[0][0];
-        for (const [id] of tabs) {
-          const el = document.getElementById(id);
-          if (el && el.getBoundingClientRect().top <= 160) current = id;
-        }
-        setActive(current);
-      });
+    const fromHash = () => {
+      const id = decodeURIComponent(window.location.hash.slice(1));
+      if (tabs.some(([t]) => t === id)) setActive(id);
     };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener("scroll", onScroll);
-    };
+    fromHash();
+    window.addEventListener("hashchange", fromHash);
+    return () => window.removeEventListener("hashchange", fromHash);
   }, [tabs]);
+  const hidden = tabs.filter(([id]) => id !== active).map(([id]) => `#${CSS_ESCAPE(id)}`);
   return (
-    <nav className="tabs" aria-label={LAYOUT.tabsLabel}>
-      {tabs.map(([id, title]) => (
-        <a key={id} href={`#${id}`} className={active === id ? "tab active" : "tab"} aria-current={active === id ? "location" : undefined} onClick={() => setActive(id)}>
-          {title}
-        </a>
-      ))}
-    </nav>
+    <>
+      {hidden.length > 0 && <style>{`${hidden.join(",")}{display:none}`}</style>}
+      <nav className="tabs report-tabs" aria-label={LAYOUT.tabsLabel}>
+        {tabs.map(([id, title]) => (
+          <a
+            key={id}
+            href={`#${id}`}
+            className={active === id ? "tab active" : "tab"}
+            aria-current={active === id ? "page" : undefined}
+            onClick={(e) => {
+              e.preventDefault();
+              setActive(id);
+              history.replaceState(null, "", `#${id}`);
+            }}
+          >
+            <Icon name={sectionIcon(id)} size={18} />
+            {title}
+          </a>
+        ))}
+      </nav>
+    </>
   );
+}
+
+/** Section ids are plain words and dashes; anything else is dropped so the style rule stays valid. */
+function CSS_ESCAPE(id: string): string {
+  return id.replace(/[^a-zA-Z0-9_-]/g, "");
 }
 
 /* ---------------- Summary ---------------- */
@@ -201,7 +216,7 @@ function SummarySection({
   return (
     <section className="section section-bare" id="summary" aria-labelledby="summary-title">
       <div className="section-head">
-        <h2 id="summary-title">{SECTION.summary}</h2>
+        <SectionTitle id="summary" title={SECTION.summary} />
       </div>
       <div className="summary-grid">
         <div className="summary-card score-card" aria-busy={score.state === "loading"}>
@@ -260,7 +275,7 @@ function ScoreCardBody({ s }: { s: ScoreResponse }) {
   const scored = s.factors.filter((f) => f.maxPoints > 0);
   // When the score arrives (once the card is in view): the ring fills and the number counts, the bars grow and
   // their points count, then the pills pop in (app/motion/arrival.tsx).
-  const layoutRef = useScoreArrival<HTMLDivElement>(s.totalScore);
+  const layoutRef = useScoreArrival<HTMLDivElement>(s.totalScore ?? 0);
   return (
     <div className="score-layout" ref={layoutRef}>
       <div className="score-main">
@@ -302,7 +317,7 @@ function ScoreCardBody({ s }: { s: ScoreResponse }) {
 }
 
 /** The score out of 100 as a ring. The fill animates from empty when the score arrives (not under reduced motion). */
-function ScoreRing({ score }: { score: number }) {
+function ScoreRing({ score }: { score: number | null }) {
   return (
     <div className="ring-wrap">
       <svg className="ring" viewBox="0 0 200 200" width="200" height="200" aria-hidden="true">
@@ -313,12 +328,12 @@ function ScoreRing({ score }: { score: number }) {
           cy="100"
           r={RING_RADIUS}
           transform="rotate(-90 100 100)"
-          style={{ strokeDasharray: RING_LENGTH, strokeDashoffset: ringOffset(score), ["--ring-length" as string]: RING_LENGTH }}
+          style={{ strokeDasharray: RING_LENGTH, strokeDashoffset: ringOffset(score ?? 0), ["--ring-length" as string]: RING_LENGTH }}
         />
       </svg>
       <p className="ring-center">
         <span className="ring-number">
-          <CountUp value={score} final={String(score)} />
+          {score === null ? "—" : <CountUp value={score} final={String(score)} />}
         </span>
         <span className="ring-of">{SUMMARY.outOf}</span>
       </p>
@@ -932,7 +947,7 @@ function LimitsSection({
   return (
     <section ref={ref} className="section limits" id="limits" aria-labelledby="limits-title">
       <div className="section-head">
-        <h2 id="limits-title">{SECTION.limits}</h2>
+        <SectionTitle id="limits" title={SECTION.limits} />
       </div>
       <p className="small">{LIMITS.intro}</p>
 

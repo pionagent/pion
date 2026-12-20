@@ -1,6 +1,7 @@
 import { connection } from "next/server";
 import { CHAIN_ID } from "@/lib/chain";
 import { getNetworkStats, type NetworkStats } from "@/lib/tools/network-stats";
+import { Icon } from "./icons";
 import { formatBlockNumber, formatGwei, formatSeconds } from "@/lib/ui/explorer-format";
 
 // The slim bar at the very top of every page: network name, latest block, average block time and gas price.
@@ -22,6 +23,7 @@ export function StatusBarView({ state }: { state: State }) {
       <div className="wrap status-bar-inner">
         <span className="status-item">
           <span className="dot" aria-hidden="true" />
+          <Icon name="globe" size={14} />
           <span className="status-name">Robinhood Chain</span>
           <span className="status-extra muted">chain {CHAIN_ID}</span>
         </span>
@@ -34,13 +36,15 @@ export function StatusBarView({ state }: { state: State }) {
             )}
             {typeof state.stats.ethUsd === "number" && (
               <span className="status-item">
+                <Icon name="eth" size={14} />
                 ETH <b>${state.stats.ethUsd.toLocaleString("en-US", { maximumFractionDigits: 0 })}</b>
               </span>
             )}
-            <span className="status-item status-extra">Gas {formatGwei(BigInt(state.stats.gasPriceWei))} gwei</span>
+            <span className="status-item status-extra"><Icon name="gas" size={14} />Gas {formatGwei(BigInt(state.stats.gasPriceWei))} gwei</span>
           </>
         )}
         <a className="status-item status-alerts" href="https://t.me/pionalerts" target="_blank" rel="noopener noreferrer">
+          <Icon name="send" size={14} />
           @pionalerts
         </a>
       </div>

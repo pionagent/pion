@@ -17,6 +17,7 @@ export default function Home() {
       <div className="home-top">
         <Hero card>
           <ul className="examples" aria-label={HOME.examplesTitle}>
+            <li className="examples-title muted">{HOME.examplesTitle}</li>
             {HOME.examples.map((e) => (
               <li key={e.address}>
                 <Link href={`/${e.kind}/${e.address}`} className="example-chip" title={`${e.note}: ${e.address}`}>

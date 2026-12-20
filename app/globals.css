@@ -2,33 +2,34 @@
    perspective chessboard. Phone first; wider screens get more room. Tokens live on the root element. */
 
 :root {
-  /* Night (default): solid surfaces, Pion green with a few supporting colors. */
-  --bg: #0f1112;
-  --bg2: #0f1112;
-  --side: #141618;
-  --panel: #1a1d1f;
-  --panel2: #212427;
-  --ink: #f2f4f3;
-  --muted: #8b9296;
-  --line: #2a2e31;
-  --line2: #3a3f43;
-  --acc: #4fe3a6;
-  --accsoft: rgba(79, 227, 166, 0.12);
-  --btn: #4fe3a6;
-  --btntext: #06231a;
+  /* Night (default): black and white with a cream accent, over an even dot grid. */
+  --bg: #0e0e0e;
+  --bg2: #0e0e0e;
+  --side: #121212;
+  --panel: #171717;
+  --panel2: #1f1f1f;
+  --ink: #ffffff;
+  --muted: #9a9fa2;
+  --line: #2a2a2a;
+  --line2: #3a3a3a;
+  --acc: #efe3c8;
+  --accsoft: rgba(239, 227, 200, 0.1);
+  --btn: #efe3c8;
+  --btntext: #111111;
   --warn: #f2c84b;
   --warnbg: rgba(242, 200, 75, 0.1);
   /* Text in the warning color (borders keep --warn). Same as --warn at night. */
   --warntext: #f2c84b;
-  --track: #262a2d;
-  --sq1: #0f1112;
-  --sq2: #0f1112;
+  --track: #262626;
+  --sq1: #0e0e0e;
+  --sq2: #0e0e0e;
   --error: #ff9b9b;
   --errorbg: rgba(255, 155, 155, 0.08);
-  --teal: #2fc4a0;
-  --violet: #9b8cff;
+  --teal: #7fd6b4;
+  --violet: #a99cff;
   --coral: #ff8a5c;
-  --sky: #5cb8ff;
+  --sky: #8cc8ff;
+  --dot: rgba(239, 227, 200, 0.12);
 
   /* Board geometry (smaller on phones, see the end of this file) */
   --sq: 200px;
@@ -51,32 +52,33 @@
 }
 
 :root[data-theme="day"] {
-  --bg: #f1f3f2;
-  --bg2: #f1f3f2;
-  --side: #ffffff;
-  --panel: #ffffff;
-  --panel2: #f4f6f5;
-  --ink: #111816;
-  --muted: #5a6662;
-  --line: #e0e5e3;
-  --line2: #c9d1ce;
-  --acc: #0b7a5a;
-  --accsoft: rgba(11, 122, 90, 0.08);
-  --btn: #0b7a5a;
-  --btntext: #ffffff;
+  --bg: #f6f2ea;
+  --bg2: #f6f2ea;
+  --side: #fffdf8;
+  --panel: #fffdf8;
+  --panel2: #f1ebdf;
+  --ink: #111111;
+  --muted: #5f5b53;
+  --line: #e4dccb;
+  --line2: #cfc4ad;
+  --acc: #6e5a2e;
+  --accsoft: rgba(110, 90, 46, 0.08);
+  --btn: #111111;
+  --btntext: #efe3c8;
   --warn: #9a6b00;
   --warnbg: rgba(154, 107, 0, 0.1);
   /* --warn is under 4.5:1 as text on light panels, so day text uses a darker shade of it. */
   --warntext: #805900;
-  --track: #e6eae8;
-  --sq1: #f1f3f2;
-  --sq2: #f1f3f2;
+  --track: #ebe4d5;
+  --sq1: #f6f2ea;
+  --sq2: #f6f2ea;
   --error: #b42318;
   --errorbg: rgba(180, 35, 24, 0.07);
-  --teal: #0f8f72;
-  --violet: #5b48d6;
-  --coral: #c2410c;
-  --sky: #1d6fbf;
+  --teal: #0f7a5f;
+  --violet: #5443c4;
+  --coral: #b4400f;
+  --sky: #1d63a8;
+  --dot: rgba(17, 17, 17, 0.09);
   color-scheme: light;
 }
 
@@ -3481,5 +3483,320 @@ html.chrome-pinned .top-chrome {
 
   .hero-card h1 {
     font-size: 42px;
+  }
+}
+
+
+/* ---------- Cream theme (2026-12-20) ----------
+   Black, white and cream; an even dot grid behind every page; one-color headlines; small icons in boxes;
+   report sections as tabs. */
+
+body {
+  background-color: var(--bg);
+  background-image: radial-gradient(var(--dot) 1px, transparent 1.3px);
+  background-size: 22px 22px;
+  background-attachment: fixed;
+}
+
+.hero h1 .accent {
+  color: inherit;
+}
+
+.status-item .icon {
+  color: var(--acc);
+  flex-shrink: 0;
+}
+
+.status-alerts {
+  color: var(--acc);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.icon-box {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: var(--panel2);
+  border: 1px solid var(--line2);
+  color: var(--acc);
+  flex-shrink: 0;
+}
+
+.icon-box.small {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+.mini-stat {
+  flex-direction: row;
+  align-items: center;
+  gap: 14px;
+}
+
+.mini-stat > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.home-bottom .launches-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.hero-card .examples {
+  align-items: center;
+}
+
+.examples-title {
+  font-size: 13px;
+  margin-right: 2px;
+}
+
+.chart.bars .hbar {
+  fill-opacity: 0.4;
+}
+
+.tag-teal,
+.tag-violet {
+  border: 1px solid currentColor;
+  background: transparent;
+}
+
+/* Addresses in cream */
+.addr,
+.addr code,
+.launch-sub .addr,
+.check-addr {
+  color: var(--acc);
+}
+
+/* Report pages */
+.report-head {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 16px;
+  row-gap: 6px;
+  align-items: center;
+  margin: 8px 0 18px;
+}
+
+.report-icon {
+  grid-row: span 3;
+  align-self: start;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  border-radius: 16px;
+  background: var(--panel2);
+  border: 1px solid var(--line2);
+  color: var(--acc);
+}
+
+.report-head h2 {
+  font-size: 34px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+}
+
+.report-head .addr {
+  flex-wrap: wrap;
+}
+
+.report-head .addr code {
+  font-size: 17px;
+  word-break: break-all;
+  background: none;
+  padding: 0;
+}
+
+.report-head .report-status {
+  grid-column: 2;
+}
+
+.report-tabs {
+  position: static;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 14px;
+  padding: 0;
+  border: 0;
+  background: none;
+  overflow: visible;
+}
+
+.report-tabs .tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 15px;
+  border-radius: 12px;
+  border: 1px solid transparent;
+  color: var(--muted);
+  font-weight: 600;
+  font-size: 15px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.report-tabs .tab:hover {
+  color: var(--ink);
+  filter: none;
+}
+
+.report-tabs .tab.active {
+  background: var(--panel2);
+  border-color: var(--line2);
+  color: var(--ink);
+}
+
+.report-tabs .tab .icon {
+  color: var(--acc);
+}
+
+.section {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+.section-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 22px;
+  font-weight: 750;
+}
+
+.section-icon {
+  display: inline-flex;
+  color: var(--acc);
+}
+
+/* Fact rows: label with a small info mark, value beside it (stacked on phones). */
+.facts > div {
+  display: grid;
+  grid-template-columns: minmax(180px, 300px) 1fr;
+  gap: 4px 16px;
+  align-items: baseline;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+}
+
+.facts dt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+}
+
+.facts dt::before {
+  content: "i";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 1.5px solid var(--line2);
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 700;
+  font-style: italic;
+  font-family: Georgia, serif;
+  flex-shrink: 0;
+}
+
+.facts dd {
+  color: var(--ink);
+}
+
+@media (max-width: 699px) {
+  .report-tabs {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .report-tabs .tab {
+    background: var(--panel);
+    border-color: var(--line);
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+
+  .report-tabs .tab.active {
+    background: var(--acc);
+    border-color: var(--acc);
+    color: var(--btntext);
+  }
+
+  .report-tabs .tab.active .icon {
+    color: var(--btntext);
+  }
+
+  .report-head h2 {
+    font-size: 26px;
+  }
+
+  .report-icon {
+    width: 46px;
+    height: 46px;
+  }
+
+  .report-head .addr code {
+    font-size: 14px;
+  }
+
+  .facts > div {
+    grid-template-columns: 1fr;
+  }
+}
+
+.facts > div:first-child {
+  border-top: 0;
+}
+
+.facts > div {
+  border-bottom: 0;
+}
+
+.report-tabs .tab::before,
+.report-tabs .tab::after {
+  display: none;
+}
+
+@media (max-width: 699px) {
+  .status-alerts {
+    display: none;
+  }
+
+  .mini-stat {
+    gap: 10px;
+    padding: 14px;
+  }
+
+  .mini-stat .icon-box {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  .home-stats .stat-label {
+    white-space: nowrap;
+    font-size: 12.5px;
   }
 }

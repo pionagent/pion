@@ -10,6 +10,7 @@ import {
   shortAddress,
 } from "@/lib/ui/explorer-format";
 import CopyButton from "./copy-button";
+import { Icon } from "./icons";
 
 // The home page's explorer block: four stat cards, the launches-per-hour chart and the latest launches. Every
 // figure comes from the shared caches (lib/tools/network-stats.ts, 5 minutes; lib/tools/recent-launches.ts,
@@ -54,18 +55,22 @@ export function StatCardsView({
   return (
     <section className="home-stats" aria-label="Launch activity">
       <div className="panel mini-stat">
-        <p className="stat-label">
-          <i className="dot dot-acc" aria-hidden="true" />
-          Launches {WINDOW_HOURS}h
-        </p>
-        <p className={countText === DASH ? "stat-value muted" : "stat-value"}>{countText}</p>
+        <span className="icon-box" aria-hidden="true">
+          <Icon name="rocket" size={20} />
+        </span>
+        <div>
+          <p className="stat-label">Launches {WINDOW_HOURS}h</p>
+          <p className={countText === DASH ? "stat-value muted" : "stat-value"}>{countText}</p>
+        </div>
       </div>
       <div className="panel mini-stat">
-        <p className="stat-label">
-          <i className="dot dot-teal" aria-hidden="true" />
-          Graduated {WINDOW_HOURS}h
-        </p>
-        <p className={gradText === DASH ? "stat-value muted" : "stat-value"}>{gradText}</p>
+        <span className="icon-box" aria-hidden="true">
+          <Icon name="cap" size={20} />
+        </span>
+        <div>
+          <p className="stat-label">Graduated {WINDOW_HOURS}h</p>
+          <p className={gradText === DASH ? "stat-value muted" : "stat-value"}>{gradText}</p>
+        </div>
       </div>
       <LaunchChart buckets={buckets} capped={Boolean(l?.capped)} loading={launches === null} />
     </section>
@@ -81,7 +86,9 @@ function LaunchChart({ buckets, capped, loading }: { buckets: number[] | null; c
   const title = `Launches per hour, last ${WINDOW_HOURS} hours`;
   const head = (
     <p className="stat-label">
-      <i className="dot dot-violet" aria-hidden="true" />
+      <span className="icon-box small" aria-hidden="true">
+        <Icon name="bars" size={16} />
+      </span>
       Launches per hour
     </p>
   );
@@ -193,7 +200,12 @@ export function LatestLaunchesView({ launches, nowMs }: { launches: CacheRead<Re
   return (
     <section className="panel launches" aria-labelledby="launches-title">
       <div className="launches-head">
-        <h2 id="launches-title">Latest launches on Pons</h2>
+        <h2 id="launches-title">
+          <span className="icon-box small" aria-hidden="true">
+            <Icon name="rocket" size={16} />
+          </span>
+          Latest launches on Pons
+        </h2>
       </div>
       {body}
       <p className="muted small launches-note">

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { shortenAddress } from "@/lib/ui/format";
 import { NAME_TAG, STATE } from "@/lib/ui/strings";
 import { SkeletonGhost, useArrival, useArrivalGhost } from "../../motion/arrival";
+import { Icon, type IconName } from "../../explorer/icons";
 
 export type Load<T> =
   | { state: "loading"; previous: T | null }
@@ -138,6 +139,37 @@ export function PartialBadge({ partial }: { partial: boolean }) {
  * `partial` shows a badge and a "Check again to continue" button that calls the same route again.
  * When its data first arrives, the placeholder fades out and the content comes in (app/motion/arrival.tsx).
  */
+/** Icon for each report section, by section id (wallet and token reports). */
+const SECTION_ICONS: Record<string, IconName> = {
+  summary: "list",
+  facts: "wallet",
+  breakdown: "bars",
+  funding: "coin",
+  launches: "rocket",
+  behavior: "pulse",
+  limits: "alert",
+  "token-facts": "list",
+  "token-activity": "swap",
+  "token-holders": "users",
+  "token-limits": "alert",
+};
+
+export function sectionIcon(id: string): IconName {
+  return SECTION_ICONS[id] ?? "list";
+}
+
+/** A section title with its small icon. */
+export function SectionTitle({ id, title }: { id: string; title: string }) {
+  return (
+    <h2 id={`${id}-title`}>
+      <span className="section-icon" aria-hidden="true">
+        <Icon name={sectionIcon(id)} size={18} />
+      </span>
+      {title}
+    </h2>
+  );
+}
+
 export function Section<T>({
   id,
   title,
@@ -163,7 +195,7 @@ export function Section<T>({
   return (
     <section ref={ref} className="section" id={id} aria-labelledby={`${id}-title`} aria-busy={load.state === "loading"}>
       <div className="section-head">
-        <h2 id={`${id}-title`}>{title}</h2>
+        <SectionTitle id={id} title={title} />
         <div className="actions">
           {isPartial !== null && <PartialBadge partial={isPartial} />}
           {isPartial && (
@@ -189,7 +221,7 @@ export function Section<T>({
 }
 
 /** A shortened address or hash with a copy button for the full value. No explorer link: none is verified yet. */
-export function CopyValue({ value, label = "address" }: { value: string; label?: string }) {
+export function CopyValue({ value, label = "address", full = false }: { value: string; label?: string; full?: boolean }) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
   async function copy() {
     try {
@@ -202,7 +234,7 @@ export function CopyValue({ value, label = "address" }: { value: string; label?:
   }
   return (
     <span className="addr">
-      <code title={value}>{shortenAddress(value)}</code>
+      <code title={value}>{full ? value : shortenAddress(value)}</code>
       <button type="button" className="btn btn-quiet btn-tiny" onClick={copy} aria-label={`${STATE.copy} full ${label} ${value}`}>
         {state === "copied" ? STATE.copied : state === "failed" ? STATE.copyFailed : STATE.copy}
       </button>

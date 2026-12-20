@@ -3,6 +3,7 @@ import { connection } from "next/server";
 import { readRecentChecks, type RecentCheck } from "@/lib/recent-checks";
 import { relativeTime, shortAddress } from "@/lib/ui/explorer-format";
 import { requestTimeMs } from "@/lib/tools/shared-cache";
+import { Icon } from "./icons";
 
 // The home page's "Recent checks" card: the last wallets scored on this site, each with its score and band as
 // the report gave it. Left out entirely when the database is not set up.
@@ -26,7 +27,12 @@ export function RecentChecksView({ checks, nowMs }: { checks: RecentCheck[]; now
   return (
     <section className="panel recent-checks" aria-labelledby="recent-checks-title">
       <div className="launches-head">
-        <h2 id="recent-checks-title">Recent checks</h2>
+        <h2 id="recent-checks-title">
+          <span className="icon-box small" aria-hidden="true">
+            <Icon name="shield" size={16} />
+          </span>
+          Recent checks
+        </h2>
       </div>
       {checks.length === 0 ? (
         <p className="muted launches-state">No wallets checked yet.</p>
