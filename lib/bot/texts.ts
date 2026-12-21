@@ -8,7 +8,8 @@ export const EXAMPLE_ADDRESS = "0x65467c70eb9456bb266b623839d029df89f0e7d7";
 export const BOT_TEXT = {
   help: [
     "Pion checks a wallet on Robinhood Chain and replies with a short, read-only report: wallet score, launch behavior on Pons, first funder and limitations.",
-    "Send a wallet address (0x followed by 40 hexadecimal characters), or use /check with an address, for example:",
+    "Send the address of a token launched on Pons to get its token facts instead: launch, creator, holders and source code.",
+    "Send a wallet or token address (0x followed by 40 hexadecimal characters), or use /check with an address, for example:",
     `/check ${EXAMPLE_ADDRESS}`,
     "A check can take up to a minute. Pion never asks for keys and never sends transactions.",
     NEUTRAL_NOTE,

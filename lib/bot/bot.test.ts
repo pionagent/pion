@@ -9,6 +9,9 @@ import { redactSecrets, safeErrorText } from "@/lib/bot/safe-error";
 import { createTelegramClient, TelegramError, type FetchLike, type TelegramUpdate } from "@/lib/bot/telegram";
 import { BOT_TEXT, EXAMPLE_ADDRESS } from "@/lib/bot/texts";
 import { NEUTRAL_NOTE } from "@/lib/ui/strings";
+import { formatTokenReport, TOKEN_REPORT_TEXT } from "@/lib/bot/token-report";
+import type { TokenCheck } from "@/lib/tools/token-check";
+import { tokenCheckWithin } from "@/lib/bot/webhook-bot";
 import { createHolderAccess, makeLinkCode, MemoryLinkStore, readLinkCode, type HolderAccess } from "@/lib/holder/telegram";
 
 // No test talks to the real Telegram API: a fake fetch answers like the Bot API does.
@@ -589,5 +592,71 @@ describe("PION holders in the bot", () => {
 
   it("holder texts stay neutral", () => {
     for (const x of [BOT_TEXT.holdersOnly("1,000,000"), BOT_TEXT.belowThreshold("1,000,000"), BOT_TEXT.linked("0x1...2", "Holder"), BOT_TEXT.linkedBelow("0x1...2", "1")]) expect(x).not.toMatch(FORBIDDEN);
+  });
+});
+
+describe("token reports in the bot", () => {
+  const TOKEN_ADDR = "0x2222222222222222222222222222222222222222";
+  const CREATOR = "0x4b1e000000000000000000000000000000077a00";
+  const token = (over: Partial<TokenCheck> = {}): TokenCheck =>
+    ({
+      token: TOKEN_ADDR, chainId: 4663, name: "Pion Agent", symbol: "PION", decimals: 18, totalSupply: "1000000000",
+      launch: { launchpad: "Pons", txHash: "0x" + "1".repeat(64), block: 5, launchedAt: "2026-12-21T00:28:00Z", creator: CREATOR, launcherCaller: null, minted: "1000000000" },
+      activity: { transfers: 1284, lastTransferAt: "2026-12-21T05:00:00Z", hours: [], days: [] },
+      holders: { count: 312, top: [], topNPctOutsidePool: 18.4, topNPctOfSupply: 9, poolPctOfSupply: 50, outsidePoolPctOfSupply: 50, headline: { kind: "concentration", text: "The top 10 holders outside the pool hold 18.4%.", emphasis: "18.4%", context: null }, topN: 10, outsidePool: "0", burned: "0" },
+      check: { status: "agrees", checked: 10, block: 9 },
+      sourceCode: { status: "published", contractName: null, compiler: null, explorerUrl: "https://x" },
+      names: {}, status: "complete",
+      coverage: { transfersApplied: 1284, readToChainHead: true, throughBlock: 9, throughTime: null, pagesThisRequest: 1 },
+      limitations: [], cached: false, rpcCalls: 1, cuUsed: 1, fetchedAt: "2026-12-21T05:00:00Z",
+      ...over,
+    }) as TokenCheck;
+
+  it("lists the facts with the creator check, the neutral note and the website link", () => {
+    const text = formatTokenReport(token());
+    expect(text).toContain("Pion token report for Pion Agent (PION)");
+    expect(text).toContain(`/check ${CREATOR}`);
+    expect(text).toContain("Holders: 312");
+    expect(text).toContain(`https://www.pionagent.xyz/token/${TOKEN_ADDR}`);
+    expect(text).toContain(TOKEN_REPORT_TEXT.note);
+    expect(text).not.toContain("official PION");
+    expect(text).not.toMatch(FORBIDDEN);
+    expect(text.length).toBeLessThan(4096);
+  });
+
+  it("warns about a look-alike PION once the token is launched, and marks the real one", () => {
+    const official = "0x9a3f2b71c0d84e5f6a7b8c9d0e1f2a3b4c5dc41e";
+    expect(formatTokenReport(token(), official)).toContain("Not the official PION");
+    expect(formatTokenReport(token({ token: official as never }), official)).toContain("This is the official PION token");
+    expect(formatTokenReport(token({ name: "Doge", symbol: "DOGE" }), official)).not.toContain("PION");
+    expect(formatTokenReport(token({ status: "partial" }))).toContain(TOKEN_REPORT_TEXT.partial);
+  });
+
+  it("sends the token report for a Pons token and the wallet report for everything else", async () => {
+    const tg = fakeTelegram();
+    const runCheckFn = vi.fn(async () => outcome());
+    const check = vi.fn(async (a: string) => {
+      if (a === TOKEN_ADDR) return token();
+      throw Object.assign(new Error("This address is not a token launched on Pons."), { kind: "not-pons" });
+    });
+    const handle = createHandler({
+      client: tg.client, allowed: new Set([USER]), limiter: new RateLimiter(9), checksPerMinute: 9, runCheck: runCheckFn, log: () => {}, secrets: [TOKEN],
+      token: { kind: async (a) => (a === ADDR ? "wallet" : "contract"), check, official: null },
+    });
+    await handle(message(TOKEN_ADDR));
+    expect(tg.texts().at(-1)).toContain("Pion token report for");
+    expect(runCheckFn).not.toHaveBeenCalled();
+    await handle(message("0x3333333333333333333333333333333333333333"));
+    expect(runCheckFn).toHaveBeenCalledTimes(1);
+    await handle(message(ADDR));
+    expect(check).toHaveBeenCalledTimes(2);
+    expect(runCheckFn).toHaveBeenCalledTimes(2);
+  });
+
+  it("continues a partial token read while there is time", async () => {
+    let n = 0;
+    const read = async () => token({ status: ++n < 3 ? "partial" : "complete" });
+    expect((await tokenCheckWithin(TOKEN_ADDR, 60_000, read)).status).toBe("complete");
+    expect(n).toBe(3);
   });
 });

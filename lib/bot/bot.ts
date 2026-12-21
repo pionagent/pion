@@ -7,6 +7,8 @@ import { TelegramError, type BotSender, type TelegramClient, type TelegramUpdate
 import { BOT_TEXT } from "@/lib/bot/texts";
 import { shortenAddress } from "@/lib/ui/format";
 import type { HolderAccess } from "@/lib/holder/telegram";
+import { formatTokenReport } from "@/lib/bot/token-report";
+import type { TokenCheck } from "@/lib/tools/token-check";
 
 // Update handling and the long-polling loop. createHandler builds the one handleUpdate function that both
 // runners use: the local long-polling loop below (scripts/bot.mts) and the webhook route on the hosted site
@@ -24,6 +26,17 @@ export type HandlerDeps = {
   checksPerMinute: number;
   runCheck: (address: string) => Promise<CheckOutcome>;
   log: Logger;
+  /**
+   * Token reports: an address that is a contract is first tried as a Pons token (lib/bot/token-report.ts); a
+   * contract that is not a Pons token gets the wallet report as before. Absent: wallet reports only.
+   */
+  token?: {
+    kind: (address: string) => Promise<"wallet" | "contract" | "unknown">;
+    /** Reads the token; throws { kind: "not-pons" } (TokenCheckError) for a contract that is not a Pons token. */
+    check: (address: string) => Promise<TokenCheck>;
+    /** The official PION address (null before the launch), for the look-alike warning. */
+    official: string | null;
+  };
   /** Access for PION holders linked from the website (lib/holder/telegram.ts); absent before the token launch. */
   holders?: HolderAccess | null;
   /** Secrets to strip from any error text (the bot token). */
@@ -90,15 +103,37 @@ export function createHandler(deps: HandlerDeps): UpdateHandler {
       try {
         const checking = await deps.client.sendMessage(chatId, BOT_TEXT.checking(shortenAddress(parsed.address)));
         deps.log("Check started.");
-        let text: string;
-        try {
-          const outcome = await deps.runCheck(parsed.address);
-          text = formatReport(outcome);
-          const states = [outcome.wallet, outcome.funding, outcome.launches, outcome.behavior].map((p) => p.state);
-          deps.log(`Check finished in ${(outcome.totalMs / 1000).toFixed(1)} s (${states.join(", ")}).`);
-        } catch (err) {
-          deps.log(`Check failed: ${safe(err)}`);
-          text = BOT_TEXT.failed(safe(err));
+        let text: string | null = null;
+        if (deps.token) {
+          let kind: "wallet" | "contract" | "unknown" = "unknown";
+          try {
+            kind = await deps.token.kind(parsed.address);
+          } catch {
+            kind = "unknown";
+          }
+          if (kind === "contract") {
+            try {
+              const c = await deps.token.check(parsed.address);
+              text = formatTokenReport(c, deps.token.official);
+              deps.log(`Token check finished (${c.status}).`);
+            } catch (err) {
+              if ((err as { kind?: string })?.kind !== "not-pons") {
+                deps.log(`Token check failed: ${safe(err)}`);
+                text = BOT_TEXT.failed(safe(err));
+              }
+            }
+          }
+        }
+        if (text === null) {
+          try {
+            const outcome = await deps.runCheck(parsed.address);
+            text = formatReport(outcome);
+            const states = [outcome.wallet, outcome.funding, outcome.launches, outcome.behavior].map((p) => p.state);
+            deps.log(`Check finished in ${(outcome.totalMs / 1000).toFixed(1)} s (${states.join(", ")}).`);
+          } catch (err) {
+            deps.log(`Check failed: ${safe(err)}`);
+            text = BOT_TEXT.failed(safe(err));
+          }
         }
         const [first, ...more] = splitMessage(text);
         try {
