@@ -60,7 +60,7 @@ describe("navigation", () => {
     expect(read("app/explorer/bottom-bar.tsx")).toContain("BAR_SHEETS");
     expect(read("app/explorer/side-rail.tsx")).toContain("RAIL_GROUPS.map");
     expect(read("app/footer-links.tsx")).toContain("LINK_GROUPS.map");
-    expect(read("app/site-footer.tsx")).toContain("<FooterLinks />");
+    expect(read("app/site-footer.tsx")).toContain("<FooterLinks pion={pion} />");
   });
 
   it("no link anywhere still points to an old home page anchor", () => {

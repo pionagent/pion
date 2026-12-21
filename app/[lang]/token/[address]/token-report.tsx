@@ -9,6 +9,7 @@ import { SkeletonGhost, useArrival, useArrivalGhost } from "@/app/motion/arrival
 import { ReportTabs } from "../../wallet/[address]/report";
 import { BusyNote, CopyValue, dataOf, Fact, isRateLimited, NameTag, PartialBadge, Section, SectionTitle, Skeleton, useApi, type Load } from "../../wallet/[address]/ui";
 import { Icon } from "@/app/explorer/icons";
+import { pionMatch } from "@/lib/holder/official";
 
 // The token report: one API route (/api/token/:address) feeds every section, because one transfer read gives
 // the basic facts, the activity and the holders. Facts only: no price and no assessment.
@@ -60,7 +61,7 @@ const TABS: [string, string][] = [
   ["token-limits", TOKEN.sections.limits],
 ];
 
-export default function TokenReport({ address }: { address: string }) {
+export default function TokenReport({ address, official = null }: { address: string; official?: string | null }) {
   const [load, reload] = useApi<TokenCheckResponse>(`/api/token/${address}`);
   // "Checking token…" fades out when the answer is in, instead of vanishing.
   const statusGhost = useArrivalGhost(load.state !== "loading");
@@ -116,6 +117,7 @@ export default function TokenReport({ address }: { address: string }) {
   return (
     <>
       {head}
+      {dataOf(load) && <PionNote address={address} d={dataOf(load)!} official={official} />}
       <ReportTabs tabs={TABS} />
       <p className="neutral-note">{t(TOKEN.note)}</p>
 
@@ -130,6 +132,34 @@ export default function TokenReport({ address }: { address: string }) {
       </Section>
       <LimitsSection load={load} />
     </>
+  );
+}
+
+/** A token named like PION that is not the official one gets a red warning; the official one gets a short note. */
+function PionNote({ address, d, official }: { address: string; d: TokenCheckResponse; official: string | null }) {
+  const t = useT();
+  const match = pionMatch(address, d.name, d.symbol, official);
+  if (!match || !official) return null;
+  if (match === "official") {
+    return (
+      <div className="pion-official-note">
+        <span className="pion-match-badge">✓ {t("Official")}</span>
+        <span>
+          {t("This is the official PION token.")} <Link href="/pion">{t("About the PION token")}</Link>
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className="pion-warning" role="alert">
+      <span className="pion-warning-icon" aria-hidden="true">
+        ⚠
+      </span>
+      <div>
+        <b>{t("Not the official PION.")}</b> {t("This token uses the name PION, but Pion did not launch it. The official PION is:")} <code>{official}</code>{" "}
+        <Link href="/pion">{t("See the PION token page")}</Link>
+      </div>
+    </div>
   );
 }
 

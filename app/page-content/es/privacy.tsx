@@ -1,6 +1,8 @@
 import { BLOCK_MS, MAX_FAILURES } from "@/lib/auth/throttle";
 import { SESSION_COOKIE, SESSION_TTL_SECONDS } from "@/lib/auth/session";
 import { LANG_COOKIE } from "@/lib/i18n/config";
+import { HOLDER_COOKIE, HOLDER_NONCE_COOKIE, HOLDER_TTL_SECONDS } from "@/lib/holder/cookie";
+import { pionLaunched } from "@/lib/holder/launched";
 import { ENTRY_LIFETIME_MS } from "@/lib/rate-limit";
 import { SECURITY_HEADERS } from "@/lib/security-headers";
 import { CONTACT_EMAIL, LAST_UPDATED } from "@/lib/site";
@@ -49,7 +51,7 @@ export default function PrivacyContent() {
 
       <SubSection title="Qué no recoge Pion">
         <p>
-          Sin cuentas, sin nombres, sin direcciones de correo, sin conexión de billeteras, sin cookies de rastreo, sin publicidad y sin analítica. Los
+          Sin cuentas, sin nombres, sin direcciones de correo, {pionLaunched() ? "sin conexión de billetera salvo que tú la elijas" : "sin conexión de billeteras"}, sin cookies de rastreo, sin publicidad y sin analítica. Los
           enlaces a otros sitios no llevan información de referencia (el sitio envía <code>Referrer-Policy: {referrerPolicy}</code>).
         </p>
       </SubSection>
@@ -78,6 +80,16 @@ export default function PrivacyContent() {
             Se crea cuando eliges un idioma en Ajustes, como &ldquo;en&rdquo;, &ldquo;zh&rdquo; o &ldquo;es&rdquo;, y se guarda durante un año. Solo se
             envía a este sitio para que las páginas se muestren en ese idioma, y no contiene nada más.
           </li>
+          {pionLaunched() && (
+            <li>
+              <strong>
+                Cookies de holder de PION <code>{HOLDER_COOKIE}</code> y <code>{HOLDER_NONCE_COOKIE}</code>.
+              </strong>{" "}
+              Solo se crean si eliges Conectar billetera. La primera guarda un código de un solo uso durante cinco minutos mientras firmas. La segunda guarda
+              tu dirección pública, tu nivel y saldo de PION y cuándo se leyó el saldo, firmados por el sitio; dura {HOLDER_TTL_SECONDS / 86400} días o hasta que eliges{" "}
+              <strong>Desconectar</strong>. Ambas son httpOnly y solo se envían a este sitio. Pion nunca ve tu clave privada y nunca pide una transacción.
+            </li>
+          )}
         </ul>
       </SubSection>
 

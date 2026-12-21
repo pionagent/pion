@@ -6,6 +6,7 @@ import { TOKEN_HERO } from "@/lib/ui/strings";
 import Hero from "@/app/hero";
 import ScrollToReport from "../../wallet/[address]/scroll-to-report";
 import TokenReport, { TokenReportSkeleton } from "./token-report";
+import { officialToken } from "@/lib/holder/official";
 
 export const pageMetadata = { title: "Token report", description: "Basic facts, transfer activity and holders of a token launched on Pons, with every limitation shown. No price, not an assessment." };
 export const generateMetadata = localizedMetadata(pageMetadata);
@@ -40,5 +41,6 @@ async function Report({ params }: { params: PageProps<"/[lang]/token/[address]">
     input = address;
   }
   if (!isValidAddressInput(input)) redirect("/?invalid=1");
-  return <TokenReport address={normalizeAddress(input)} />;
+  // The official PION address (null before launch): a look-alike token gets a warning, the real one a note.
+  return <TokenReport address={normalizeAddress(input)} official={officialToken()?.address ?? null} />;
 }

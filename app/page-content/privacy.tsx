@@ -3,6 +3,8 @@ import { SESSION_COOKIE, SESSION_TTL_SECONDS } from "@/lib/auth/session";
 import { ENTRY_LIFETIME_MS } from "@/lib/rate-limit";
 import { SECURITY_HEADERS } from "@/lib/security-headers";
 import { LANG_COOKIE } from "@/lib/i18n/config";
+import { HOLDER_COOKIE, HOLDER_NONCE_COOKIE, HOLDER_TTL_SECONDS } from "@/lib/holder/cookie";
+import { pionLaunched } from "@/lib/holder/launched";
 import { CONTACT_EMAIL, LAST_UPDATED } from "@/lib/site";
 import { THEME_STORAGE_KEY } from "@/lib/theme";
 import { StaticPage } from "../static-page";
@@ -49,7 +51,7 @@ export default function PrivacyContent() {
 
       <SubSection title="What Pion does not collect">
         <p>
-          No accounts, no names, no email addresses, no wallet connections, no tracking cookies, no advertising and no analytics. Links to other sites carry no referrer information (the site sends <code>Referrer-Policy: {referrerPolicy}</code>).
+          No accounts, no names, no email addresses, {pionLaunched() ? "no wallet connection unless you choose one" : "no wallet connections"}, no tracking cookies, no advertising and no analytics. Links to other sites carry no referrer information (the site sends <code>Referrer-Policy: {referrerPolicy}</code>).
         </p>
       </SubSection>
 
@@ -77,6 +79,16 @@ export default function PrivacyContent() {
             Set when you choose a language in Settings, as &ldquo;en&rdquo;, &ldquo;zh&rdquo; or &ldquo;es&rdquo;, and kept for one year. It is sent to
             this site only so that pages come back in that language, and holds nothing else.
           </li>
+          {pionLaunched() && (
+            <li>
+              <strong>
+                PION holder cookies <code>{HOLDER_COOKIE}</code> and <code>{HOLDER_NONCE_COOKIE}</code>.
+              </strong>{" "}
+              Set only if you choose Connect wallet. The first holds a one-time code for five minutes while you sign. The second holds your public wallet
+              address, your PION tier and balance, and when the balance was read, signed by the site; it lasts {HOLDER_TTL_SECONDS / 86400} days or until you choose{" "}
+              <strong>Disconnect</strong>. Both are httpOnly and sent only to this site. Pion never sees your private key and never asks for a transaction.
+            </li>
+          )}
         </ul>
       </SubSection>
 

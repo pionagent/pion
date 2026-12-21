@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { pionLaunched } from "@/lib/holder/launched";
 import type { ReactNode } from "react";
 import { CHAIN_ID } from "@/lib/chain";
 import { SCORING_CONFIG as SC } from "@/lib/scoring/config";
@@ -29,11 +30,19 @@ const GROUPS: { title: string; items: { q: string; a: ReactNode }[] }[] = [
       },
       {
         q: "Does Pion need my private key or a wallet connection?",
-        a: "No. You only paste a public wallet address. Pion never asks for private keys, seed phrases or a wallet connection.",
+        a: pionLaunched()
+          ? "No. You only paste a public wallet address. Connecting a wallet is optional: PION holders can sign a free message to unlock more reports. Pion never asks for private keys, seed phrases, transactions or approvals."
+          : "No. You only paste a public wallet address. Pion never asks for private keys, seed phrases or a wallet connection.",
       },
       {
         q: "Is there a token or an account?",
-        a: "No. Pion has no token and no user accounts.",
+        a: pionLaunched() ? (
+          <>
+            There is one token, PION. Its only official address is on the <Link href="/pion">PION token</Link> page. There are no user accounts.
+          </>
+        ) : (
+          "No. Pion has no token and no user accounts."
+        ),
       },
     ],
   },

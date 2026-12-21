@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
+import Link from "next/link";
 import { useLang, useT } from "./lang-provider";
 import { Icon } from "./explorer/icons";
 import { NUMBER_LOCALE, tAgo, type T } from "@/lib/i18n/translate";
@@ -204,6 +205,9 @@ export default function WalletButton({ place }: { place: "bar" | "header" }) {
               {h.tier === "free" ? t("Holder from {n} PION", { n: n(e.holderMin) }) : t("Pro from {n} PION", { n: n(e.proMin) })}
             </p>
           )}
+          <Link href="/pion" className="wallet-about" onClick={() => setPanel(false)}>
+            {t("About the PION token")}
+          </Link>
           <button type="button" className="wallet-link" onClick={disconnect}>
             {t("Disconnect")}
           </button>
@@ -226,6 +230,11 @@ export default function WalletButton({ place }: { place: "bar" | "header" }) {
                 {t("Holder from {n} PION", { n: n(e.holderMin) })} · {t("Pro from {n} PION", { n: n(e.proMin) })}
               </p>
             )}
+            <p className="wallet-more">
+              <Link href="/pion" onClick={() => setDialog(false)}>
+                {t("About the PION token")}
+              </Link>
+            </p>
             {step.kind === "error" && (
               <p className="wallet-error" role="alert">
                 {step.text}

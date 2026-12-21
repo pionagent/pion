@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { pionLaunched } from "@/lib/holder/launched";
 import type { ReactNode } from "react";
 import { CHAIN_ID } from "@/lib/chain";
 import { SCORING_CONFIG as SC } from "@/lib/scoring/config";
@@ -32,9 +33,17 @@ const GROUPS: { title: string; items: { q: string; a: ReactNode }[] }[] = [
       },
       {
         q: "¿Pion necesita mi clave privada o conectar mi billetera?",
-        a: "No. Solo pegas una dirección pública. Pion nunca pide claves privadas, frases semilla ni conectar una billetera.",
+        a: pionLaunched()
+          ? "No. Solo pegas una dirección pública. Conectar una billetera es opcional: quienes tienen PION pueden firmar un mensaje gratuito para obtener más informes. Pion nunca pide claves privadas, frases semilla, transacciones ni aprobaciones."
+          : "No. Solo pegas una dirección pública. Pion nunca pide claves privadas, frases semilla ni conectar una billetera.",
       },
-      { q: "¿Hay un token o una cuenta?", a: "No. Pion no tiene token ni cuentas de usuario." },
+      { q: "¿Hay un token o una cuenta?", a: pionLaunched() ? (
+          <>
+            Hay un token, PION. Su única dirección oficial está en la página <Link href="/pion">Token PION</Link>. No hay cuentas de usuario.
+          </>
+        ) : (
+          "No. Pion no tiene token ni cuentas de usuario."
+        ) },
     ],
   },
   {

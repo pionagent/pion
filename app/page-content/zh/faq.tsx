@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { pionLaunched } from "@/lib/holder/launched";
 import type { ReactNode } from "react";
 import { CHAIN_ID } from "@/lib/chain";
 import { SCORING_CONFIG as SC } from "@/lib/scoring/config";
@@ -27,8 +28,16 @@ const GROUPS: { title: string; items: { q: string; a: ReactNode }[] }[] = [
         ),
       },
       { q: "Pion 会签名或发送交易吗？", a: "不会。Pion 只读取公开的链上数据，从不签名或发送交易，也从不持有资金。" },
-      { q: "Pion 需要我的私钥或连接钱包吗？", a: "不需要。你只需粘贴一个公开的钱包地址。Pion 从不索要私钥、助记词或钱包连接。" },
-      { q: "有代币或账户吗？", a: "没有。Pion 没有代币，也没有用户账户。" },
+      { q: "Pion 需要我的私钥或连接钱包吗？", a: pionLaunched()
+          ? "不需要。你只需粘贴一个公开的钱包地址。连接钱包是可选的：PION 持有者可以签名一条免费消息来获得更多报告。Pion 从不索要私钥、助记词、交易或授权。"
+          : "不需要。你只需粘贴一个公开的钱包地址。Pion 从不索要私钥、助记词或钱包连接。" },
+      { q: "有代币或账户吗？", a: pionLaunched() ? (
+          <>
+            有一个代币：PION。它唯一的官方地址在 <Link href="/pion">PION 代币</Link> 页面上。没有用户账户。
+          </>
+        ) : (
+          "没有。Pion 没有代币，也没有用户账户。"
+        ) },
     ],
   },
   {

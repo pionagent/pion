@@ -1,6 +1,8 @@
 import { BLOCK_MS, MAX_FAILURES } from "@/lib/auth/throttle";
 import { SESSION_COOKIE, SESSION_TTL_SECONDS } from "@/lib/auth/session";
 import { LANG_COOKIE } from "@/lib/i18n/config";
+import { HOLDER_COOKIE, HOLDER_NONCE_COOKIE, HOLDER_TTL_SECONDS } from "@/lib/holder/cookie";
+import { pionLaunched } from "@/lib/holder/launched";
 import { ENTRY_LIFETIME_MS } from "@/lib/rate-limit";
 import { SECURITY_HEADERS } from "@/lib/security-headers";
 import { CONTACT_EMAIL, LAST_UPDATED } from "@/lib/site";
@@ -45,7 +47,7 @@ export default function PrivacyContent() {
 
       <SubSection title="Pion 不收集什么">
         <p>
-          没有账户、姓名、电子邮件地址、钱包连接、追踪 Cookie、广告和分析工具。指向其他网站的链接不携带来源信息（本网站发送 <code>Referrer-Policy: {referrerPolicy}</code>）。
+          没有账户、姓名、电子邮件地址、{pionLaunched() ? "除非你主动选择，否则不连接钱包" : "钱包连接"}、追踪 Cookie、广告和分析工具。指向其他网站的链接不携带来源信息（本网站发送 <code>Referrer-Policy: {referrerPolicy}</code>）。
         </p>
       </SubSection>
 
@@ -70,6 +72,14 @@ export default function PrivacyContent() {
             </strong>
             当你在设置中选择语言时设置，值为“en”、“zh”或“es”，保留一年。它只发送给本网站，以便页面以该语言显示，不包含其他内容。
           </li>
+          {pionLaunched() && (
+            <li>
+              <strong>
+                PION 持有者 Cookie <code>{HOLDER_COOKIE}</code> 和 <code>{HOLDER_NONCE_COOKIE}</code>。
+              </strong>
+              只有在你选择“连接钱包”时才会设置。第一个在你签名期间保存一个一次性代码，有效五分钟。第二个保存你的公开钱包地址、PION 等级和余额，以及余额的读取时间，并由本网站签名；有效期为 {HOLDER_TTL_SECONDS / 86400} 天，或直到你选择<strong>断开连接</strong>。两者都是 httpOnly，只发送给本网站。Pion 从不接触你的私钥，也从不要求交易。
+            </li>
+          )}
         </ul>
       </SubSection>
 

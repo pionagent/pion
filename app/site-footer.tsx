@@ -5,6 +5,7 @@ import { LAYOUT } from "@/lib/ui/strings";
 import type { Lang } from "@/lib/i18n/config";
 import { makeT } from "@/lib/i18n/translate";
 import FooterLinks, { FooterLinksView } from "./footer-links";
+import { holderEnabled } from "@/lib/holder/config";
 
 // The site footer: brand and tagline, optional social icons (from lib/site.ts), two link columns, then the
 // note and the copyright line.
@@ -28,6 +29,8 @@ const ICONS: Record<SocialId, ReactNode> = {
 
 export default function SiteFooter({ brand, lang }: { brand: ReactNode; lang: Lang }) {
   const t = makeT(lang);
+  // The PION token page is linked once the token is launched (PION_TOKEN_ADDRESS set).
+  const pion = holderEnabled();
   const social = socialItems();
   return (
     <footer className="site-footer">
@@ -50,8 +53,8 @@ export default function SiteFooter({ brand, lang }: { brand: ReactNode; lang: La
               </ul>
             )}
           </div>
-          <Suspense fallback={<FooterLinksView pathname="" />}>
-            <FooterLinks />
+          <Suspense fallback={<FooterLinksView pathname="" pion={pion} />}>
+            <FooterLinks pion={pion} />
           </Suspense>
         </div>
         <div className="footer-bottom">

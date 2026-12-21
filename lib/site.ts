@@ -49,6 +49,8 @@ export const NAV = {
   privacy: { href: "/privacy", label: "Privacy" },
   terms: { href: "/terms", label: "Terms" },
   disclaimer: { href: "/disclaimer", label: "Disclaimer" },
+  /** Shown only once the PION token is launched (lib/holder/official.ts). */
+  pion: { href: "/pion", label: "PION token" },
 } satisfies Record<string, NavLink>;
 
 /** The footer's link columns. The desktop rail and the mobile bottom bar group the same links their own way (lib/rail.ts). */

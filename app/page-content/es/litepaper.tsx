@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { pionLaunched } from "@/lib/holder/launched";
 import { CONTACT_EMAIL, LAST_UPDATED } from "@/lib/site";
 import { LAUNCHPADS } from "@/lib/tools/launchpads";
 import { LastUpdated, localDate } from "../section";
@@ -82,7 +83,10 @@ export default function LitepaperContent() {
           <Part id="principles">
             <ul>
               <li>
-                <strong>Solo lectura.</strong> Pion nunca te pide conectar una billetera, firmar nada ni enviar fondos.
+                <strong>Solo lectura.</strong>{" "}
+                {pionLaunched()
+                  ? "Pion nunca te pide enviar fondos ni aprobar nada. Conectar una billetera es opcional: un mensaje firmado gratuito que demuestra que tienes PION."
+                  : "Pion nunca te pide conectar una billetera, firmar nada ni enviar fondos."}
               </li>
               <li>
                 <strong>Explicarlo todo.</strong> Cada puntuación muestra sus motivos; nada es una caja negra.
@@ -121,7 +125,7 @@ export default function LitepaperContent() {
               <li>
                 No es asesoramiento financiero. Consulta el <Link href="/disclaimer">Aviso legal</Link>.
               </li>
-              <li>Sin token. Pion no tiene uno.</li>
+              <li>{pionLaunched() ? "Sin puntuaciones pagadas. El token PION da más informes, nunca una mejor puntuación." : "Sin token. Pion no tiene uno."}</li>
               <li>Sin custodia. Pion nunca guarda, mueve ni tiene acceso a los fondos de nadie.</li>
             </ul>
           </Part>

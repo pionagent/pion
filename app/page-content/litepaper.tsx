@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { pionLaunched } from "@/lib/holder/launched";
 import { CONTACT_EMAIL, LAST_UPDATED } from "@/lib/site";
 import { LAUNCHPADS } from "@/lib/tools/launchpads";
 import { LastUpdated } from "./section";
@@ -82,7 +83,10 @@ export default function LitepaperContent() {
           <Part id="principles">
             <ul>
               <li>
-                <strong>Read-only.</strong> Pion never asks you to connect a wallet, sign anything or send funds.
+                <strong>Read-only.</strong>{" "}
+                {pionLaunched()
+                  ? "Pion never asks you to send funds or approve anything. Connecting a wallet is optional: a free signed message that proves you hold PION."
+                  : "Pion never asks you to connect a wallet, sign anything or send funds."}
               </li>
               <li>
                 <strong>Explain everything.</strong> Every score shows its reasons; nothing is a black box.
@@ -120,7 +124,7 @@ export default function LitepaperContent() {
             <ul>
               <li>Not a trading tool and not a signal service.</li>
               <li>Not financial advice. See the <Link href="/disclaimer">Disclaimer</Link>.</li>
-              <li>No token. Pion does not have one.</li>
+              <li>{pionLaunched() ? "No paid scores. The PION token unlocks more reports, never a better score." : "No token. Pion does not have one."}</li>
               <li>No custody. Pion never holds, moves or has access to anyone&apos;s funds.</li>
             </ul>
           </Part>

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { pionLaunched } from "@/lib/holder/launched";
 import { StaticPage } from "../../static-page";
 import { SubSection } from "../section";
 
@@ -41,7 +42,7 @@ export default function AboutContent() {
           <ul>
             <li>从不签名或发送交易。</li>
             <li>从不持有资金。</li>
-            <li>从不索要私钥、助记词或钱包连接。</li>
+            <li>{pionLaunched() ? "从不索要私钥、助记词、交易或授权。连接钱包是可选的，只用于证明你持有 PION。" : "从不索要私钥、助记词或钱包连接。"}</li>
           </ul>
           <p>Pion 只读取公开数据，自始至终都是只读的。</p>
         </SubSection>

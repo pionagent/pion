@@ -109,3 +109,19 @@ describe("connect flow", () => {
     expect(await (await holderStatus(new Request("https://x/api/holder"))).json()).toEqual({ enabled: false });
   });
 });
+
+describe("official PION", () => {
+  it("spots look-alikes by name or symbol and leaves other tokens alone", async () => {
+    const { looksLikePion, pionMatch, officialToken } = await import("./official");
+    for (const n of ["PION", "$pion", "Pion Agent", "PionAI", "PION token", "p-i-o-n"]) expect(looksLikePion(n, null), n).toBe(true);
+    for (const n of ["Pioneer", "Champion", "Pions", "Onion", null]) expect(looksLikePion(n, null), String(n)).toBe(false);
+    expect(looksLikePion("Something", "PION")).toBe(true);
+    expect(pionMatch(TOKEN.toUpperCase().replace("0X", "0x"), "PION", "PION", TOKEN)).toBe("official");
+    expect(pionMatch("0x2222222222222222222222222222222222222222", "Pion", "PION", TOKEN)).toBe("fake");
+    expect(pionMatch("0x2222222222222222222222222222222222222222", "Pion", "PION", null)).toBeNull();
+    expect(pionMatch("0x2222222222222222222222222222222222222222", "Doge", "DOGE", TOKEN)).toBeNull();
+    expect(officialToken({})).toBeNull();
+    expect(officialToken({ ...ENV, PION_PONS_URL: "javascript:alert(1)" })?.ponsUrl).toBeNull();
+    expect(officialToken({ ...ENV, PION_PONS_URL: "https://pons.example/token/x" })?.ponsUrl).toBe("https://pons.example/token/x");
+  });
+});

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { pionLaunched } from "@/lib/holder/launched";
 import { CONTACT_EMAIL, LAST_UPDATED } from "@/lib/site";
 import { LAUNCHPADS } from "@/lib/tools/launchpads";
 import { LastUpdated, localDate } from "../section";
@@ -77,7 +78,8 @@ export default function LitepaperContent() {
           <Part id="principles">
             <ul>
               <li>
-                <strong>只读。</strong>Pion 从不要求你连接钱包、签名任何内容或发送资金。
+                <strong>只读。</strong>
+                {pionLaunched() ? "Pion 从不要求你发送资金或授权任何操作。连接钱包是可选的：一条免费的签名消息，用于证明你持有 PION。" : "Pion 从不要求你连接钱包、签名任何内容或发送资金。"}
               </li>
               <li>
                 <strong>解释一切。</strong>每个评分都会显示原因；没有任何黑箱。
@@ -116,7 +118,7 @@ export default function LitepaperContent() {
               <li>
                 不是投资建议。参见<Link href="/disclaimer">免责声明</Link>。
               </li>
-              <li>没有代币。Pion 没有自己的代币。</li>
+              <li>{pionLaunched() ? "分数不能付费获得。PION 代币只解锁更多报告，从不带来更好的分数。" : "没有代币。Pion 没有自己的代币。"}</li>
               <li>不托管资产。Pion 从不持有、转移或接触任何人的资金。</li>
             </ul>
           </Part>

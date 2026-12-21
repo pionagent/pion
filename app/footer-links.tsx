@@ -2,21 +2,23 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { isCurrentPath, LINK_GROUPS } from "@/lib/site";
+import { isCurrentPath, LINK_GROUPS, NAV } from "@/lib/site";
 import { useT } from "./lang-provider";
 
 // The footer's link columns, with the current page highlighted. usePathname() needs a Suspense boundary on
 // dynamic routes, so the footer renders FooterLinksView with no current page as the fallback.
 
-export default function FooterLinks() {
-  return <FooterLinksView pathname={usePathname()} />;
+export default function FooterLinks({ pion = false }: { pion?: boolean }) {
+  return <FooterLinksView pathname={usePathname()} pion={pion} />;
 }
 
-export function FooterLinksView({ pathname }: { pathname: string }) {
+/** `pion`: the PION token is launched, so the Company column starts with its page. */
+export function FooterLinksView({ pathname, pion = false }: { pathname: string; pion?: boolean }) {
   const t = useT();
+  const groups = pion ? LINK_GROUPS.map((g) => (g.title === "Company" ? { ...g, links: [NAV.pion, ...g.links] } : g)) : LINK_GROUPS;
   return (
     <div className="footer-columns">
-      {LINK_GROUPS.map((col) => (
+      {groups.map((col) => (
         <nav key={col.title} className="footer-col" aria-label={t(col.title)}>
           <p className="footer-heading">{t(col.title)}</p>
           <ul>

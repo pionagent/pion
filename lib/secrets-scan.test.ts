@@ -30,11 +30,11 @@ const rel = (p: string) => path.relative(root, p).split(path.sep).join("/");
 const PATTERNS: [string, RegExp][] = [
   ["Telegram bot token", /\b\d{6,12}:[A-Za-z0-9_-]{30,}\b/],
   ["Telegram API URL with a token", /api\.telegram\.org\/bot\d/],
-  ["a secret setting written with a value", /\b(TELEGRAM_BOT_TOKEN|TELEGRAM_WEBHOOK_SECRET|PION_SESSION_SECRET|PION_ACCESS_PASSWORD|BITQUERY_TOKEN|ROBINHOOD_RPC_URL)\s*=\s*["']?[A-Za-z0-9_:/.+-]{12,}/],
+  ["a secret setting written with a value", /\b(TELEGRAM_BOT_TOKEN|TELEGRAM_WEBHOOK_SECRET|PION_SESSION_SECRET|PION_ACCESS_PASSWORD|BITQUERY_TOKEN|ROBINHOOD_RPC_URL|PION_HOLDER_SECRET)\s*=\s*["']?[A-Za-z0-9_:/.+-]{12,}/],
   ["a secret_token given as a literal", /secret_token["']?\s*:\s*["'][A-Za-z0-9_-]{8,}["']/],
 ];
 
-const SECRET_ENV = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET", "PION_SESSION_SECRET", "PION_ACCESS_PASSWORD", "BITQUERY_TOKEN", "ROBINHOOD_RPC_URL"];
+const SECRET_ENV = ["TELEGRAM_BOT_TOKEN", "TELEGRAM_WEBHOOK_SECRET", "PION_SESSION_SECRET", "PION_ACCESS_PASSWORD", "BITQUERY_TOKEN", "ROBINHOOD_RPC_URL", "PION_HOLDER_SECRET"];
 
 describe("no secrets in the repository's files", () => {
   const all = files();

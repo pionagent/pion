@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { pionLaunched } from "@/lib/holder/launched";
 import { StaticPage } from "../../static-page";
 import { SubSection } from "../section";
 
@@ -42,7 +43,11 @@ export default function AboutContent() {
           <ul>
             <li>Nunca firma ni envía transacciones.</li>
             <li>Nunca custodia fondos.</li>
-            <li>Nunca pide claves privadas, frases semilla ni conectar una billetera.</li>
+            <li>
+              {pionLaunched()
+                ? "Nunca pide claves privadas, frases semilla, transacciones ni aprobaciones. Conectar una billetera es opcional y solo demuestra que tienes PION."
+                : "Nunca pide claves privadas, frases semilla ni conectar una billetera."}
+            </li>
           </ul>
           <p>Pion solo lee datos públicos. Es de solo lectura de principio a fin.</p>
         </SubSection>

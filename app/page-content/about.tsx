@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { pionLaunched } from "@/lib/holder/launched";
 import { StaticPage } from "../static-page";
 import { SubSection } from "./section";
 
@@ -42,7 +43,11 @@ export default function AboutContent() {
           <ul>
             <li>It never signs or sends transactions.</li>
             <li>It never holds funds.</li>
-            <li>It never asks for private keys, seed phrases or a wallet connection.</li>
+            <li>
+              {pionLaunched()
+                ? "It never asks for private keys, seed phrases, transactions or approvals. Connecting a wallet is optional and only proves you hold PION."
+                : "It never asks for private keys, seed phrases or a wallet connection."}
+            </li>
           </ul>
           <p>Pion only reads public data. It is read-only from end to end.</p>
         </SubSection>

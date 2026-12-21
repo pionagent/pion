@@ -4300,3 +4300,142 @@ img[src="/pion-logo-day.svg"] {
   opacity: 0.6;
   cursor: default;
 }
+
+/* ---------- PION token page and the look-alike warning (2026-12-21) ---------- */
+
+.pion-official {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin: 6px 0 14px;
+  padding: 16px 18px;
+  border: 1px solid var(--acc);
+  border-radius: 14px;
+  background: var(--accsoft);
+}
+
+.pion-badge,
+.pion-match-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: var(--acc);
+  color: var(--btntext);
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.pion-address {
+  color: var(--acc);
+  font-size: 15px;
+  word-break: break-all;
+}
+
+.pion-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.pion-link {
+  padding: 5px 12px;
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.pion-link:hover {
+  border-color: var(--acc);
+}
+
+.pion-channels a + span,
+.pion-channels a {
+  color: var(--ink);
+}
+
+.pion-tiers {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.pion-tiers th,
+.pion-tiers td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+
+.pion-tiers th {
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.pion-warning,
+.pion-official-note {
+  display: flex;
+  gap: 14px;
+  margin: 0 0 18px;
+  padding: 16px 20px;
+  border-radius: 16px;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.pion-warning {
+  border: 1px solid var(--error);
+  background: var(--errorbg);
+  color: var(--ink);
+}
+
+.pion-warning b {
+  color: var(--error);
+}
+
+.pion-warning-icon {
+  color: var(--error);
+  font-size: 20px;
+  line-height: 1.2;
+}
+
+.pion-warning a,
+.pion-official-note a {
+  color: var(--ink);
+  text-decoration: underline;
+}
+
+.pion-warning code {
+  word-break: break-all;
+}
+
+.pion-official-note {
+  align-items: center;
+  border: 1px solid var(--acc);
+  background: var(--accsoft);
+}
+
+.pion-tiers-wrap {
+  overflow-x: auto;
+}
+
+.wallet-about {
+  display: block;
+  margin-top: 10px;
+  color: var(--acc);
+}
+
+.wallet-more {
+  margin-top: 8px !important;
+  font-size: 13px;
+}
+
+.wallet-more a {
+  color: var(--ink);
+}
