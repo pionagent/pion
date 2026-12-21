@@ -9,6 +9,11 @@ export type ParsedMessage =
   /** /start with a code from the website: link this Telegram user to a PION holder's wallet. */
   | { kind: "link"; code: string }
   | { kind: "unlink" }
+  /** Watchlist of a linked holder: follow or stop following a wallet, or show the list. */
+  | { kind: "watch"; address: string }
+  | { kind: "unwatch"; address: string }
+  | { kind: "watchlist" }
+  | { kind: "watch-missing-address"; command: "watch" | "unwatch" }
   | { kind: "check-missing-address" }
   | { kind: "invalid-address" }
   | { kind: "unknown" };
@@ -26,6 +31,11 @@ export function parseMessage(text: string | undefined): ParsedMessage {
     if (command === "start" && /^[A-Za-z0-9_-]{16,64}$/.test(arg)) return { kind: "link", code: arg };
     if (command === "start" || command === "help") return { kind: "help" };
     if (command === "unlink") return { kind: "unlink" };
+    if (command === "watchlist") return { kind: "watchlist" };
+    if (command === "watch" || command === "unwatch") {
+      if (!arg) return { kind: "watch-missing-address", command };
+      return isValidAddressInput(arg) ? { kind: command, address: normalizeAddress(arg) } : { kind: "invalid-address" };
+    }
     if (command === "check") {
       if (!arg) return { kind: "check-missing-address" };
       return isValidAddressInput(arg) ? { kind: "check", address: normalizeAddress(arg) } : { kind: "invalid-address" };

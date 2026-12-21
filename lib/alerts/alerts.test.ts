@@ -3,6 +3,7 @@ import {
   ALERT_MIN_AGE_MS,
   cronAuthMatches,
   formatAlert,
+  formatWatchAlert,
   isValidCronSecret,
   KEYS,
   launchTxsFromRows,
@@ -318,5 +319,53 @@ describe("alert run cost limits", () => {
     expect(live).toMatch(/findViaExplorerTxlist\(getAddress\(creator\)\)/);
     expect(live).toMatch(/pre\.found\.length < ALERT_MIN_CREATOR_LAUNCHES/);
     expect(live).toMatch(/getCreatorBehavior\(creator, opts\)/);
+  });
+});
+
+// ---- Watchlists ----------------------------------------------------------------------------------------------
+
+describe("watchlist messages in the alert run", () => {
+  function withWatch(launches: Launch[], followers: Record<string, string[]>, opts: { failNotify?: boolean; refuse?: string[] } = {}) {
+    const h = harness(launches);
+    const dms: { owner: string; html: string }[] = [];
+    const noted: string[] = [];
+    h.deps.watch = {
+      watchers: async (creator) => followers[creator.toLowerCase()] ?? [],
+      noteLaunch: async (creator) => void noted.push(creator),
+      notify: async (owner, html) => {
+        if (opts.failNotify) throw new Error("Telegram could not be reached.");
+        if (opts.refuse?.includes(owner)) return false;
+        dms.push({ owner, html });
+        return true;
+      },
+    };
+    return { ...h, dms, noted };
+  }
+
+  it("messages every follower of the creator, quiet launches included, without posting quiet ones to the channel", async () => {
+    const h = withWatch([launch(1, 90), launch(2, 80)], { [addr(101)]: ["0xowner1", "0xowner2"] }, { refuse: ["0xowner2"] });
+    const r = await runAlerts(h.deps);
+    expect(r).toMatchObject({ status: "done", checked: 2, alerted: 0, watchAlerts: 1 });
+    expect(h.sent).toHaveLength(0);
+    expect(h.dms).toHaveLength(1);
+    expect(h.dms[0].html).toContain("A wallet you follow launched a token");
+    expect(h.dms[0].html).toContain(addr(1));
+    expect(h.noted).toEqual([addr(101)]);
+  });
+
+  it("never lets a failed message stop the run", async () => {
+    const h = withWatch([launch(1, 90, "some unusual patterns")], { [addr(101)]: ["0xowner1"] }, { failNotify: true });
+    const r = await runAlerts(h.deps);
+    expect(r).toMatchObject({ status: "done", checked: 1, alerted: 1, watchAlerts: 0 });
+    expect(h.logs.join("\n")).toContain("watchlist message could not be sent");
+  });
+
+  it("words the follower's message neutrally, also for a creator that was not assessed", () => {
+    const assessed = formatWatchAlert({ ...FACTS, name: "Moon <Cat>", symbol: "MCAT", token: addr(1), creator: addr(2), launchedAtMs: NOW });
+    expect(assessed).toContain("Moon &lt;Cat&gt; (MCAT)");
+    expect(assessed).toContain(`https://www.pionagent.xyz/wallet/${addr(2)}`);
+    const first = formatWatchAlert({ ...FACTS, launchesMeasured: 0, launchesConfirmed: 1, name: null, symbol: null, token: addr(1), creator: addr(2), launchedAtMs: NOW });
+    expect(first).toContain("not assessed (1 launch on Pons found");
+    for (const x of [assessed, first]) expect(x).not.toMatch(/scam|rug|fraud|risky|high risk/i);
   });
 });

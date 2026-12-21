@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type RefObject } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
 import { useLang, useT } from "./lang-provider";
 import { Icon } from "./explorer/icons";
 import { NUMBER_LOCALE, tAgo, type T } from "@/lib/i18n/translate";
-import type { HolderStatus } from "@/lib/holder/service";
+import { setStatus, useStatus, type Enabled } from "./holder-store";
+import { WatchlistSection } from "./watchlist";
 
 // The Connect wallet button (PION holders): in the status bar on wide screens, as a round icon in the phone header.
 // Rendered only when the server has the feature on (lib/holder/config.ts). Pion never asks for a transaction:
@@ -14,35 +15,6 @@ import type { HolderStatus } from "@/lib/holder/service";
 // Both copies of the button share one status, fetched once per page load.
 
 type Eip1193 = { request(args: { method: string; params?: unknown[] }): Promise<unknown> };
-type Enabled = Extract<HolderStatus, { enabled: true }>;
-
-let status: HolderStatus | null = null;
-let loading: Promise<void> | null = null;
-const listeners = new Set<() => void>();
-const emit = () => listeners.forEach((l) => l());
-function setStatus(s: HolderStatus) {
-  status = s;
-  emit();
-}
-function load() {
-  loading ??= fetch("/api/holder", { cache: "no-store" })
-    .then((r) => (r.ok ? (r.json() as Promise<HolderStatus>) : null))
-    .then((s) => {
-      if (s) setStatus(s);
-    })
-    .catch(() => undefined);
-}
-function useStatus(): HolderStatus | null {
-  return useSyncExternalStore(
-    (l) => {
-      listeners.add(l);
-      load();
-      return () => listeners.delete(l);
-    },
-    () => status,
-    () => null,
-  );
-}
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
@@ -97,7 +69,16 @@ async function connect(): Promise<string | null> {
   if (v.status === 429) return "rate-limited";
   const vBody = (await v.json().catch(() => ({}))) as { ok?: boolean; kind?: string } & Partial<Enabled>;
   if (!vBody.ok) return vBody.kind ?? "other";
-  setStatus({ enabled: true, holderMin: vBody.holderMin!, proMin: vBody.proMin!, reports: vBody.reports!, bot: Boolean(vBody.bot), holder: vBody.holder ?? null });
+  setStatus({
+    enabled: true,
+    holderMin: vBody.holderMin!,
+    proMin: vBody.proMin!,
+    reports: vBody.reports!,
+    bot: Boolean(vBody.bot),
+    watch: Boolean(vBody.watch),
+    watchLimits: vBody.watchLimits!,
+    holder: vBody.holder ?? null,
+  });
   return null;
 }
 
@@ -231,6 +212,7 @@ export default function WalletButton({ place }: { place: "bar" | "header" }) {
               ✈ {t("Open the Pion bot")}
             </button>
           )}
+          {e.watch && <WatchlistSection holder={h} limits={e.watchLimits} />}
           {h.tier !== "pro" && (
             <p className="wallet-next">
               {h.tier === "free" ? t("Holder from {n} PION", { n: n(e.holderMin) }) : t("Pro from {n} PION", { n: n(e.proMin) })}

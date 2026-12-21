@@ -27,6 +27,22 @@ export const BOT_TEXT = {
   linkInvalid: "This link is not valid. Open the Pion bot from the wallet panel on pionagent.xyz.",
   linkChain: "The PION balance could not be read right now. Please open the link again in a minute.",
   unlinked: "This chat is no longer linked to a wallet.",
+  helpWatch:
+    "PION holders can follow wallets and get a message here when one of them launches a token on Pons:\n/watch <address> follows a wallet\n/unwatch <address> stops following it\n/watchlist shows your list",
+  watchHoldersOnly: (min: string) =>
+    `Following wallets is for PION holders (${min} PION or more).\n\nConnect your wallet on pionagent.xyz, then tap "Open the Pion bot" there to link this chat.`,
+  watchOff: "The watchlist is not available right now.",
+  watchMissingAddress: (command: "watch" | "unwatch") => `Please add a wallet address after /${command}, for example:\n/${command} ${EXAMPLE_ADDRESS}`,
+  watched: (shortAddress: string, count: number, limit: number) =>
+    `Following ${shortAddress} (${count} / ${limit}).\n\nYou will get a message here when this wallet launches a token on Pons, about an hour after the launch (the first hour of buyers is part of the message).\n/watchlist shows your list.`,
+  alreadyWatched: (shortAddress: string, count: number, limit: number) => `You already follow ${shortAddress} (${count} / ${limit}).`,
+  watchLimit: (limit: number, proHint: string | null) =>
+    `Your watchlist is full (${limit} wallets). Remove one with /unwatch <address> first.${proHint ? `\n\n${proHint}` : ""}`,
+  watchProHint: (proMin: string, proLimit: number) => `Pro holders (${proMin} PION or more) can follow ${proLimit} wallets.`,
+  unwatched: (shortAddress: string, count: number, limit: number) => `Stopped following ${shortAddress} (${count} / ${limit}).`,
+  watchlistEmpty: (limit: number) => `Your watchlist is empty (0 / ${limit}). Follow a wallet with:\n/watch <address>`,
+  watchlist: (lines: string[], count: number, limit: number) =>
+    `Your watchlist (${count} / ${limit}):\n\n${lines.join("\n")}\n\n/unwatch <address> stops following a wallet.`,
   invalidAddress: `That is not a valid wallet address. An address is 0x followed by 40 hexadecimal characters, for example:\n/check ${EXAMPLE_ADDRESS}`,
   checkMissingAddress: `Please add a wallet address after /check, for example:\n/check ${EXAMPLE_ADDRESS}`,
   unknown: "Send a wallet address (0x followed by 40 hexadecimal characters), or /help for how this bot works.",

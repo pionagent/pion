@@ -9,6 +9,8 @@ import { cachedTokenMeta, loadLaunchRecord, saveTokenMeta } from "@/lib/tools/la
 import { LAUNCHPADS, MULTICALL3 } from "@/lib/tools/launchpads";
 import { launchesFromExplorer } from "@/lib/tools/recent-launches";
 import { cuOf } from "@/lib/tools/token-budget";
+import { holderAccessFromEnv } from "@/lib/holder/telegram";
+import { watchStoreFromEnv } from "@/lib/holder/watchlist";
 
 // The real dependencies of an alert run: the chain (same loaders and disk caches as the web app), Telegram's
 // sendMessage and the alert database. Used only by app/api/alerts/run/route.ts.
@@ -70,13 +72,13 @@ function notAssessed(launchesFound: number): Assessment {
   };
 }
 
-async function sendTelegram(settings: AlertSettings, html: string): Promise<void> {
+async function sendTelegram(settings: AlertSettings, html: string, chatId: string | number = settings.chatId): Promise<void> {
   let res: Response;
   try {
     res = await fetch(`https://api.telegram.org/bot${settings.botToken}/sendMessage`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ chat_id: settings.chatId, text: html, parse_mode: "HTML", link_preview_options: { is_disabled: true } }),
+      body: JSON.stringify({ chat_id: chatId, text: html, parse_mode: "HTML", link_preview_options: { is_disabled: true } }),
       signal: AbortSignal.timeout(10_000),
     });
   } catch {
@@ -91,6 +93,28 @@ async function sendTelegram(settings: AlertSettings, html: string): Promise<void
     }
     throw new Error(`Telegram refused the message (HTTP ${res.status}${description ? `: ${description}` : ""}).`);
   }
+}
+
+/**
+ * Watchlist messages (lib/holder/watchlist.ts): null until the PION token is launched and Redis is connected. A
+ * follower gets the message only in the chat linked to their wallet, and only while it holds enough PION.
+ */
+function watchDeps(settings: AlertSettings) {
+  const store = watchStoreFromEnv(process.env);
+  const holders = holderAccessFromEnv(process.env);
+  if (!store || !holders) return undefined;
+  return {
+    watchers: (creator: string) => store.watchers(getAddress(creator)),
+    noteLaunch: (creator: string, sec: number) => store.noteLaunch(getAddress(creator), sec),
+    async notify(owner: string, html: string) {
+      const chat = await store.chatOf(getAddress(owner));
+      if (chat === null) return false;
+      const access = await holders.access(chat);
+      if (!access.ok || access.address.toLowerCase() !== owner.toLowerCase()) return false;
+      await sendTelegram(settings, html, chat);
+      return true;
+    },
+  };
 }
 
 /** Runs one alert run with the real dependencies. Never throws; returns what happened. */
@@ -156,6 +180,7 @@ export async function runLiveAlerts(): Promise<(RunSummary & { skippedFewLaunche
         return { name, symbol };
       },
       send: (html) => sendTelegram(settings, html),
+      watch: watchDeps(settings),
     });
     return "checked" in summary ? { ...summary, skippedFewLaunches } : summary;
   } catch (err) {

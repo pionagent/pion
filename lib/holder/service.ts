@@ -14,10 +14,13 @@ import {
   REFRESH_AFTER_SECONDS,
   signChallenge,
   signHolder,
+  trustedTier,
   type Holder,
 } from "./cookie";
 import { holderMessage, siteOf } from "./message";
 import { botUsername, makeLinkCode } from "./telegram";
+import { addWatch, removeWatch, WATCH_LIMIT, watchStoreFromEnv } from "./watchlist";
+import { redisConfig } from "@/lib/redis-rest";
 
 // The three steps behind the Connect wallet button (app/api/holder/*). Pion never asks for a transaction or an
 // approval: the visitor signs a plain text message, Pion checks the signature and reads the PION balance.
@@ -38,6 +41,10 @@ export type HolderStatus =
       reports: Record<Tier, number>;
       /** True when the Telegram bot can be opened from the wallet panel (TELEGRAM_BOT_USERNAME is set). */
       bot: boolean;
+      /** True when the watchlist is available (the database is connected). */
+      watch: boolean;
+      /** Wallets each tier may follow. */
+      watchLimits: Record<Tier, number>;
       holder: null | { address: Address; tier: Tier; balance: number; checkedSec: number; checkedAgoSec: number };
     };
 
@@ -52,6 +59,8 @@ function statusBody(c: HolderConfig, h: Holder | null, nowMs: number): HolderSta
     proMin: c.proMin,
     reports: REPORTS_PER_WINDOW,
     bot: botUsername() !== null,
+    watch: redisConfig() !== null,
+    watchLimits: WATCH_LIMIT,
     holder: h
       ? { address: h.address, tier: h.tier, balance: h.balance, checkedSec: h.checkedSec, checkedAgoSec: Math.max(0, Math.floor(nowMs / 1000) - h.checkedSec) }
       : null,
@@ -142,6 +151,32 @@ export async function holderTelegramLink(request: Request, nowMs = Date.now()): 
   if (!h) return fail("not-connected", 401);
   if (h.tier === "free") return fail("below-threshold", 403);
   return json({ ok: true, url: `https://t.me/${bot}?start=${await makeLinkCode(c.secret, h.address, nowMs)}` });
+}
+
+/**
+ * /api/holder/watchlist: the connected wallet's watchlist.
+ *   GET            -> {ok, items, count, limit, chat}
+ *   POST {address} -> adds a wallet (Holder 10, Pro 50), then the same as GET
+ *   DELETE {address} -> removes it, then the same as GET
+ * `chat` says whether a Telegram chat is linked to this wallet, so the panel can say where the messages go.
+ */
+export async function holderWatchlist(request: Request, nowMs = Date.now()): Promise<NextResponse> {
+  const c = holderConfig();
+  const store = watchStoreFromEnv();
+  if (!c || !store) return fail("disabled", 404);
+  const h = await readHolder(c.secret, cookieValue(request.headers, HOLDER_COOKIE), nowMs);
+  if (!h) return fail("not-connected", 401);
+  const tier = trustedTier(h, nowMs);
+  if (request.method === "POST" || request.method === "DELETE") {
+    const address = (await body(request)).address;
+    const r =
+      request.method === "POST"
+        ? await addWatch(store, h.address, tier, typeof address === "string" ? address : "", Math.floor(nowMs / 1000))
+        : await removeWatch(store, h.address, tier, typeof address === "string" ? address : "");
+    if (!r.ok) return json({ ok: false, kind: r.kind, limit: r.limit }, r.kind === "bad-address" ? 400 : 403);
+  }
+  const [items, chat] = await Promise.all([store.list(h.address), store.chatOf(h.address)]);
+  return json({ ok: true, items, count: items.length, limit: WATCH_LIMIT[tier], chat: chat !== null, nowSec: Math.floor(nowMs / 1000) });
 }
 
 export function holderDisconnect(): NextResponse {

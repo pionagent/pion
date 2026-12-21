@@ -190,6 +190,38 @@ export function formatAlert(f: AlertFacts): string {
   return lines.join("\n");
 }
 
+/** Where a follower reads the creator's full report. */
+export const WALLET_REPORT_URL = (creator: string) => `https://www.pionagent.xyz/wallet/${creator}`;
+
+/**
+ * The private message to someone who follows the creator (Telegram HTML). Sent for every launch of a followed
+ * wallet, quiet or not; the assessment line says what was found, in the same neutral words as the channel.
+ */
+export function formatWatchAlert(f: AlertFacts): string {
+  const name = f.name ? clip(f.name.replace(/\s+/g, " ").trim(), 60) : null;
+  const symbol = f.symbol ? clip(f.symbol.replace(/\s+/g, " ").trim(), 20) : null;
+  const title = name && symbol ? `${name} (${symbol})` : (name ?? symbol ?? "Unnamed token");
+  const lines: string[] = [
+    "🔔 <b>A wallet you follow launched a token</b>",
+    "",
+    `Wallet: <code>${escapeHtml(f.creator)}</code>`,
+    `Token: ${escapeHtml(title)}`,
+    `<code>${escapeHtml(f.token)}</code>`,
+    `Launched: ${utc(f.launchedAtMs)} on Pons`,
+    "",
+  ];
+  if (f.launchesMeasured === 0) {
+    lines.push(`Launch behavior: not assessed (${plural(f.launchesConfirmed, "launch", "launches")} on Pons found; Pion compares at least 2).`);
+  } else {
+    lines.push(`Launch behavior: ${escapeHtml(f.label)}`);
+    lines.push(`Confidence: ${escapeHtml(f.confidence)}. ${plural(f.launchesMeasured, "launch", "launches")} measured.`);
+    if (f.thisLaunch.length > 0) lines.push(`This launch: ${escapeHtml(f.thisLaunch.slice(0, 3).map((l) => clip(l, 80)).join("; "))}.`);
+  }
+  if (f.status === "partial") lines.push("", "Partial result: not every check could be finished in time.");
+  lines.push("", `<a href="${WALLET_REPORT_URL(f.creator)}">Full report on pionagent.xyz</a>`, "", "<i>Observations only, not a verdict and not financial advice. /unwatch stops these messages for this wallet.</i>");
+  return lines.join("\n");
+}
+
 // ---- Bookkeeping ---------------------------------------------------------------------------------------------
 
 export const utcDay = (ms: number) => new Date(ms).toISOString().slice(0, 10);

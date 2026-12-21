@@ -87,7 +87,7 @@ export default function PrivacyContent() {
               </strong>{" "}
               Solo se crean si eliges Conectar billetera. La primera guarda un código de un solo uso durante cinco minutos mientras firmas. La segunda guarda
               tu dirección pública, tu nivel y saldo de PION y cuándo se leyó el saldo, firmados por el sitio; dura {HOLDER_TTL_SECONDS / 86400} días o hasta que eliges{" "}
-              <strong>Desconectar</strong>. Ambas son httpOnly y solo se envían a este sitio. Pion nunca ve tu clave privada y nunca pide una transacción. Si abres el bot de Pion desde el panel de la billetera, el bot guarda tu ID de usuario de Telegram con esa dirección y su última lectura de PION hasta 30 días después del último uso; <code>/unlink</code> lo borra al momento.
+              <strong>Desconectar</strong>. Ambas son httpOnly y solo se envían a este sitio. Pion nunca ve tu clave privada y nunca pide una transacción. Si abres el bot de Pion desde el panel de la billetera, el bot guarda tu ID de usuario de Telegram con esa dirección y su última lectura de PION hasta 30 días después del último uso; <code>/unlink</code> lo borra al momento. Si sigues billeteras (la lista de seguimiento), Pion guarda las direcciones seguidas junto con la dirección de tu billetera, y la hora del último lanzamiento en Pons de cada billetera seguida, hasta que las quites.
             </li>
           )}
         </ul>

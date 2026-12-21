@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { isValidAddressInput, normalizeAddress } from "@/lib/ui/format";
 import Hero from "@/app/hero";
+import { watchlistEnabled } from "@/lib/holder/watchlist";
 import WalletReport, { ReportSkeleton } from "./report";
 import ScrollToReport from "./scroll-to-report";
 
@@ -39,5 +40,5 @@ async function Report({ params }: { params: PageProps<"/[lang]/wallet/[address]"
     input = address;
   }
   if (!isValidAddressInput(input)) redirect("/?invalid=1");
-  return <WalletReport address={normalizeAddress(input)} />;
+  return <WalletReport address={normalizeAddress(input)} follow={watchlistEnabled()} />;
 }

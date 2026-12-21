@@ -111,9 +111,11 @@ export type AccessResult = { ok: true; address: Address; tier: Tier } | { ok: fa
 
 export type HolderAccess = {
   holderMin: number;
+  proMin: number;
   link(userId: number, code: string): Promise<LinkResult>;
   access(userId: number): Promise<AccessResult>;
-  unlink(userId: number): Promise<void>;
+  /** Forgets the link; returns the wallet it pointed to, if any. */
+  unlink(userId: number): Promise<Address | null>;
 };
 
 export function createHolderAccess(o: {
@@ -129,6 +131,7 @@ export function createHolderAccess(o: {
   };
   return {
     holderMin: o.config.holderMin,
+    proMin: o.config.proMin,
     async link(userId, code) {
       const r = await readLinkCode(o.config.secret, code, now());
       if (!r.ok) return r;
@@ -157,7 +160,9 @@ export function createHolderAccess(o: {
       return rec.tier === "free" ? { ok: false, linked: true } : { ok: true, address: rec.address, tier: rec.tier };
     },
     async unlink(userId) {
+      const rec = await o.store.get(userId);
       await o.store.delete(userId);
+      return rec?.address ?? null;
     },
   };
 }

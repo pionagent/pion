@@ -35,6 +35,7 @@ import { SkeletonGhost, useArrival, useArrivalGhost, useScoreArrival } from "@/a
 import CountUp from "@/app/motion/count-up";
 import { Icon } from "@/app/explorer/icons";
 import { useT } from "@/app/lang-provider";
+import { FollowButton } from "@/app/watchlist";
 import type { BehaviorResponse, EarlyBuyersResponse, FundingResponse, Launch, LaunchesResponse, OutcomeResponse, ScoreResponse, WalletResponse } from "./api-types";
 import { CopyValue, dataOf, ErrorBox, Fact, NameTag, PartialBadge, Section, sectionIcon, SectionTitle, Skeleton, useApi, type Load } from "./ui";
 
@@ -43,7 +44,7 @@ const LAUNCH_PAGE = 20;
 // The report page. Each section calls its own API route and has its own loading, error and partial states.
 // Routes: /api/score, /api/wallet, /api/funding, /api/launches, /api/creator-behavior; /api/early-buyers only
 // when a launch is opened.
-export default function WalletReport({ address }: { address: string }) {
+export default function WalletReport({ address, follow = false }: { address: string; follow?: boolean }) {
   const [score, reloadScore] = useApi<ScoreResponse>(`/api/score/${address}`);
   const [wallet, reloadWallet] = useApi<WalletResponse>(`/api/wallet/${address}`);
   const [funding, reloadFunding] = useApi<FundingResponse>(`/api/funding/${address}`);
@@ -65,6 +66,8 @@ export default function WalletReport({ address }: { address: string }) {
         <Link href="/" className="small">
           {t("Check another wallet")}
         </Link>
+        {/* PION holders: follow this wallet (off until the token launches and the database is connected). */}
+        {follow && <FollowButton address={address} />}
         <span className="report-status" role="status">
           {checking ? t(LAYOUT.checking) : ""}
         </span>

@@ -1,6 +1,7 @@
 import {
   ALERT_MIN_AGE_MS,
   formatAlert,
+  formatWatchAlert,
   KEYS,
   MAX_ATTEMPTS,
   MAX_LAUNCHES_PER_RUN,
@@ -36,6 +37,16 @@ export type RunDeps = {
   assess(creator: string, txHash: string): Promise<Assessment>;
   tokenMeta(token: string): Promise<{ name: string | null; symbol: string | null }>;
   send(html: string): Promise<void>;
+  /**
+   * Watchlists of PION holders (lib/holder/watchlist.ts): every launch whose creator someone follows gets a
+   * private message to each follower, whatever the assessment says. Absent when the watchlist is off.
+   */
+  watch?: {
+    watchers(creator: string): Promise<string[]>;
+    noteLaunch(creator: string, sec: number): Promise<void>;
+    /** Sends to the follower's linked chat if they still hold enough PION; false when nothing was sent. */
+    notify(owner: string, html: string): Promise<boolean>;
+  };
   /** Compute units spent by this run so far. */
   cuUsed(): number;
   dailyCuBudget: number;
@@ -52,6 +63,8 @@ export type RunSummary =
       checked: number;
       alerted: number;
       notLaunches: number;
+      /** Private messages sent to followers of the creators. */
+      watchAlerts: number;
       skippedAfterFailures: number;
       failed: number;
       skippedBacklog: boolean;
@@ -85,6 +98,7 @@ export async function runAlerts(deps: RunDeps): Promise<RunSummary> {
     let checked = 0;
     let alerted = 0;
     let notLaunches = 0;
+    let watchAlerts = 0;
     let skippedAfterFailures = 0;
     let failed = 0;
     let stopReason: string | null = null;
@@ -105,10 +119,30 @@ export async function runAlerts(deps: RunDeps): Promise<RunSummary> {
           notLaunches++;
         } else {
           const a = await deps.assess(found.creator, item.txHash);
+          let meta: { name: string | null; symbol: string | null } | null = null;
+          const metaOf = async () => (meta ??= await deps.tokenMeta(found.token).catch(() => ({ name: null, symbol: null })));
           if (shouldAlert(a.label)) {
-            const meta = await deps.tokenMeta(found.token).catch(() => ({ name: null, symbol: null }));
-            await deps.send(formatAlert({ ...a, ...meta, token: found.token, creator: found.creator, launchedAtMs: item.timeMs }));
+            await deps.send(formatAlert({ ...a, ...(await metaOf()), token: found.token, creator: found.creator, launchedAtMs: item.timeMs }));
             alerted++;
+          }
+          if (deps.watch) {
+            // A follower's message never holds up the channel: failures are logged and not tried again.
+            try {
+              const owners = await deps.watch.watchers(found.creator);
+              if (owners.length > 0) {
+                await deps.watch.noteLaunch(found.creator, Math.floor(item.timeMs / 1000));
+                const html = formatWatchAlert({ ...a, ...(await metaOf()), token: found.token, creator: found.creator, launchedAtMs: item.timeMs });
+                for (const owner of owners) {
+                  try {
+                    if (await deps.watch.notify(owner, html)) watchAlerts++;
+                  } catch (err) {
+                    deps.log(`Alert run: a watchlist message could not be sent (${err instanceof Error ? err.message : String(err)}).`);
+                  }
+                }
+              }
+            } catch (err) {
+              deps.log(`Alert run: watchlists could not be read (${err instanceof Error ? err.message : String(err)}).`);
+            }
           }
         }
         await store.set(KEYS.seen(item.txHash), "1", { exSeconds: SEEN_TTL_SECONDS });
@@ -143,6 +177,7 @@ export async function runAlerts(deps: RunDeps): Promise<RunSummary> {
       checked,
       alerted,
       notLaunches,
+      watchAlerts,
       skippedAfterFailures,
       failed,
       skippedBacklog: sel.skippedBacklog,

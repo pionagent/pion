@@ -7,6 +7,7 @@ import { TelegramError, type BotSender, type TelegramClient, type TelegramUpdate
 import { BOT_TEXT } from "@/lib/bot/texts";
 import { shortenAddress } from "@/lib/ui/format";
 import type { HolderAccess } from "@/lib/holder/telegram";
+import { addWatch, removeWatch, WATCH_LIMIT, type WatchStore } from "@/lib/holder/watchlist";
 import { formatTokenReport } from "@/lib/bot/token-report";
 import type { TokenCheck } from "@/lib/tools/token-check";
 
@@ -39,6 +40,8 @@ export type HandlerDeps = {
   };
   /** Access for PION holders linked from the website (lib/holder/telegram.ts); absent before the token launch. */
   holders?: HolderAccess | null;
+  /** Watchlists of linked holders (lib/holder/watchlist.ts); absent before the launch or without Redis. */
+  watch?: WatchStore | null;
   /** Secrets to strip from any error text (the bot token). */
   secrets?: readonly string[];
   now?: () => number;
@@ -74,12 +77,46 @@ export function createHandler(deps: HandlerDeps): UpdateHandler {
       if (parsed.kind === "link" && holders) {
         const r = await holders.link(userId, parsed.code);
         deps.log(r.ok ? "Linked a holder." : `Link refused (${r.reason}).`);
+        if (r.ok && deps.watch) await deps.watch.setChat(r.address, userId);
         if (!r.ok) return void (await reply(chatId, r.reason === "expired" ? BOT_TEXT.linkExpired : r.reason === "chain" ? BOT_TEXT.linkChain : BOT_TEXT.linkInvalid));
         return void (await reply(chatId, r.tier === "free" ? BOT_TEXT.linkedBelow(shortenAddress(r.address), min) : BOT_TEXT.linked(shortenAddress(r.address), tierName(r.tier))));
       }
       if (parsed.kind === "unlink" && holders) {
-        await holders.unlink(userId);
+        const was = await holders.unlink(userId);
+        if (was && deps.watch) await deps.watch.clearChat(was, userId);
         return void (await reply(chatId, BOT_TEXT.unlinked));
+      }
+
+      // The watchlist belongs to the linked wallet, so it needs a linked holder (the allowlist alone is not enough).
+      if (parsed.kind === "watch" || parsed.kind === "unwatch" || parsed.kind === "watchlist" || parsed.kind === "watch-missing-address") {
+        const store = deps.watch ?? null;
+        if (!holders || !store) return void (await reply(chatId, isAllowed(deps.allowed, userId) ? BOT_TEXT.watchOff : BOT_TEXT.private));
+        const access = await holders.access(userId);
+        if (!access.ok) return void (await reply(chatId, access.linked ? BOT_TEXT.belowThreshold(min) : BOT_TEXT.watchHoldersOnly(min)));
+        if (parsed.kind === "watch-missing-address") return void (await reply(chatId, BOT_TEXT.watchMissingAddress(parsed.command)));
+        await store.setChat(access.address, userId);
+        const limit = WATCH_LIMIT[access.tier];
+        if (parsed.kind === "watchlist") {
+          const items = await store.list(access.address);
+          if (items.length === 0) return void (await reply(chatId, BOT_TEXT.watchlistEmpty(limit)));
+          const nowSec = Math.floor((deps.now?.() ?? Date.now()) / 1000);
+          const lines = items.map((i) => `${i.address}\n  ${i.lastLaunchSec ? `last launch ${agoText(nowSec - i.lastLaunchSec)}` : "no launch seen since you followed it"}`);
+          return void (await reply(chatId, BOT_TEXT.watchlist(lines, items.length, limit)));
+        }
+        const nowSec = Math.floor((deps.now?.() ?? Date.now()) / 1000);
+        const short = shortenAddress(parsed.address);
+        if (parsed.kind === "unwatch") {
+          const r = await removeWatch(store, access.address, access.tier, parsed.address);
+          return void (await reply(chatId, r.ok ? BOT_TEXT.unwatched(short, r.count, r.limit) : BOT_TEXT.invalidAddress));
+        }
+        const r = await addWatch(store, access.address, access.tier, parsed.address, nowSec);
+        deps.log(r.ok ? "Watchlist: added a wallet." : `Watchlist: not added (${r.kind}).`);
+        if (r.ok) return void (await reply(chatId, r.already ? BOT_TEXT.alreadyWatched(short, r.count, r.limit) : BOT_TEXT.watched(short, r.count, r.limit)));
+        if (r.kind === "limit") {
+          const hint = access.tier === "holder" ? BOT_TEXT.watchProHint(holders.proMin.toLocaleString("en-US"), WATCH_LIMIT.pro) : null;
+          return void (await reply(chatId, BOT_TEXT.watchLimit(r.limit, hint)));
+        }
+        return void (await reply(chatId, BOT_TEXT.invalidAddress));
       }
 
       if (!isAllowed(deps.allowed, userId)) {
@@ -90,7 +127,7 @@ export function createHandler(deps: HandlerDeps): UpdateHandler {
           return;
         }
       }
-      if (parsed.kind === "help") return void (await reply(chatId, BOT_TEXT.help));
+      if (parsed.kind === "help") return void (await reply(chatId, holders && deps.watch ? `${BOT_TEXT.help}\n\n${BOT_TEXT.helpWatch}` : BOT_TEXT.help));
       if (parsed.kind === "check-missing-address") return void (await reply(chatId, BOT_TEXT.checkMissingAddress));
       if (parsed.kind === "invalid-address") return void (await reply(chatId, BOT_TEXT.invalidAddress));
       if (parsed.kind === "unknown" || parsed.kind === "link" || parsed.kind === "unlink") return void (await reply(chatId, BOT_TEXT.unknown));
@@ -150,6 +187,14 @@ export function createHandler(deps: HandlerDeps): UpdateHandler {
       deps.log(`Could not answer a message: ${safe(err)}`);
     }
   };
+}
+
+/** "3 hours ago", "2 days ago": rough, for the watchlist. */
+export function agoText(seconds: number): string {
+  const s = Math.max(0, seconds);
+  if (s < 3600) return "less than an hour ago";
+  if (s < 86_400) return `${plural(Math.floor(s / 3600), "hour")} ago`;
+  return `${plural(Math.floor(s / 86_400), "day")} ago`;
 }
 
 export type LoopDeps = {

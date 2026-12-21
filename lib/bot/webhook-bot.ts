@@ -5,6 +5,7 @@ import { createTelegramClient, isTelegramTokenShape } from "@/lib/bot/telegram";
 import { redactAddresses, webhookCheckTimeoutMs } from "@/lib/bot/webhook-logic";
 import { scoreWallet } from "@/lib/scoring/score";
 import { holderAccessFromEnv } from "@/lib/holder/telegram";
+import { watchStoreFromEnv } from "@/lib/holder/watchlist";
 import { officialToken } from "@/lib/holder/official";
 import { getAddressKind } from "@/lib/tools/address-kind";
 import { getTokenCheck, type TokenCheck } from "@/lib/tools/token-check";
@@ -53,6 +54,8 @@ export function webhookBot(env: Record<string, string | undefined> = process.env
     token: { kind: (a) => getAddressKind(a), check: (a) => tokenCheckWithin(a, timeoutMs), official: officialToken(env)?.address ?? null },
     // PION holders linked from the website may use the bot too (null until the token launches).
     holders: holderAccessFromEnv(env),
+    // Their watchlists (Redis only; null without it).
+    watch: watchStoreFromEnv(env),
   });
   built = { key, handle };
   return handle;

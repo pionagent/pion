@@ -4,6 +4,7 @@ import { langOf } from "@/lib/i18n/config";
 import { localizedMetadata } from "@/lib/i18n/metadata";
 import { makeT, NUMBER_LOCALE } from "@/lib/i18n/translate";
 import { REPORTS_PER_WINDOW } from "@/lib/holder/config";
+import { WATCH_LIMIT } from "@/lib/holder/watchlist";
 import { officialToken } from "@/lib/holder/official";
 import { socialItems } from "@/lib/site";
 import { StaticPage } from "@/app/static-page";
@@ -73,6 +74,7 @@ export default async function Page({ params }: PageProps<"/[lang]/pion">) {
                 <th>{t("You hold")}</th>
                 <th>{t("Reports per 10 min")}</th>
                 <th>{t("Telegram bot")}</th>
+                <th>{t("Watchlist")}</th>
               </tr>
             </thead>
             <tbody>
@@ -81,25 +83,28 @@ export default async function Page({ params }: PageProps<"/[lang]/pion">) {
                 <td>—</td>
                 <td>{REPORTS_PER_WINDOW.free}</td>
                 <td>—</td>
+                <td>—</td>
               </tr>
               <tr>
                 <td>{t("Holder")}</td>
                 <td>{n(token.holderMin)} PION</td>
                 <td>{REPORTS_PER_WINDOW.holder}</td>
                 <td>{t("Included")}</td>
+                <td>{t("{n} wallets", { n: WATCH_LIMIT.holder })}</td>
               </tr>
               <tr>
                 <td>{t("Pro")}</td>
                 <td>{n(token.proMin)} PION</td>
                 <td>{REPORTS_PER_WINDOW.pro}</td>
                 <td>{t("Included")}</td>
+                <td>{t("{n} wallets", { n: WATCH_LIMIT.pro })}</td>
               </tr>
             </tbody>
           </table>
         </div>
         <p>{t("Connect your wallet with the button at the top of the page. It asks only for a free signature, never for a transaction.")}</p>
         <p>{t("Holders open the Telegram bot from the wallet panel. Access is checked against the PION balance once an hour.")}</p>
-        <p>{t("Planned next for holders: personal alerts for the wallets you follow.")}</p>
+        <p>{t("Holders can follow wallets from a wallet report, the wallet panel or the bot (/watch), and get a private message from the bot when one of them launches a token on Pons, about an hour after the launch.")}</p>
         <p>{t("Scores can never be bought. A wallet's report is the same whoever looks at it.")}</p>
       </section>
 

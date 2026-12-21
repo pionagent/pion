@@ -13,6 +13,7 @@ import { formatTokenReport, TOKEN_REPORT_TEXT } from "@/lib/bot/token-report";
 import type { TokenCheck } from "@/lib/tools/token-check";
 import { tokenCheckWithin } from "@/lib/bot/webhook-bot";
 import { createHolderAccess, makeLinkCode, MemoryLinkStore, readLinkCode, type HolderAccess } from "@/lib/holder/telegram";
+import { MemoryWatchStore, type WatchStore } from "@/lib/holder/watchlist";
 
 // No test talks to the real Telegram API: a fake fetch answers like the Bot API does.
 // The token below is a made-up value in the Telegram token shape, joined at run time so no token-shaped
@@ -127,7 +128,7 @@ function outcome(parts: Partial<CheckOutcome> = {}): CheckOutcome {
   } as unknown as CheckOutcome;
 }
 
-function handlerWith(opts: { allowed?: number[]; perMinute?: number; check?: () => Promise<CheckOutcome>; holders?: HolderAccess } = {}) {
+function handlerWith(opts: { allowed?: number[]; perMinute?: number; check?: () => Promise<CheckOutcome>; holders?: HolderAccess; watch?: WatchStore } = {}) {
   const tg = fakeTelegram();
   const logs: string[] = [];
   const runCheckFn = vi.fn(opts.check ?? (async () => outcome()));
@@ -140,6 +141,7 @@ function handlerWith(opts: { allowed?: number[]; perMinute?: number; check?: () 
     log: (l) => logs.push(l),
     secrets: [TOKEN],
     holders: opts.holders,
+    watch: opts.watch,
   });
   return { ...tg, handle, logs, runCheckFn };
 }
@@ -592,6 +594,85 @@ describe("PION holders in the bot", () => {
 
   it("holder texts stay neutral", () => {
     for (const x of [BOT_TEXT.holdersOnly("1,000,000"), BOT_TEXT.belowThreshold("1,000,000"), BOT_TEXT.linked("0x1...2", "Holder"), BOT_TEXT.linkedBelow("0x1...2", "1")]) expect(x).not.toMatch(FORBIDDEN);
+  });
+});
+
+describe("watchlist in the bot", () => {
+  const SECRET = "t".repeat(40);
+  const WALLET = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
+  const A = "0x1111111111111111111111111111111111111111";
+  const B = "0x2222222222222222222222222222222222222222";
+
+  function setup(balance = 1_250_000) {
+    const now = 1_800_000_000_000;
+    const holders = createHolderAccess({ config: { holderMin: 1_000_000, proMin: 5_000_000, secret: SECRET }, store: new MemoryLinkStore(), balance: async () => balance, now: () => now });
+    const watch = new MemoryWatchStore();
+    const t = handlerWith({ allowed: [], holders, watch });
+    return { t, watch, now, holders };
+  }
+
+  it("parses the commands", () => {
+    expect(parseMessage(`/watch ${A}`)).toEqual({ kind: "watch", address: A });
+    expect(parseMessage(`/unwatch ${A}`)).toEqual({ kind: "unwatch", address: A });
+    expect(parseMessage("/watchlist")).toEqual({ kind: "watchlist" });
+    expect(parseMessage("/watch")).toEqual({ kind: "watch-missing-address", command: "watch" });
+    expect(parseMessage("/watch 0x12")).toEqual({ kind: "invalid-address" });
+  });
+
+  it("asks an unlinked user to link first, and lets a linked holder follow, list and unfollow", async () => {
+    const { t, watch, now } = setup();
+    await t.handle(message(`/watch ${A}`, OTHER));
+    expect(t.texts().at(-1)).toBe(BOT_TEXT.watchHoldersOnly("1,000,000"));
+    await t.handle(message(`/start ${await makeLinkCode(SECRET, WALLET, now)}`, OTHER));
+    expect(await watch.chatOf(WALLET)).toBe(OTHER);
+
+    await t.handle(message(`/watch ${A}`, OTHER));
+    expect(t.texts().at(-1)).toBe(BOT_TEXT.watched("0x1111...1111", 1, 10));
+    await t.handle(message(`/watch ${A}`, OTHER));
+    expect(t.texts().at(-1)).toBe(BOT_TEXT.alreadyWatched("0x1111...1111", 1, 10));
+    await t.handle(message(`/watch ${B}`, OTHER));
+    await watch.noteLaunch(B as `0x${string}`, Math.floor(Date.now() / 1000) - 2 * 86_400);
+    await t.handle(message("/watchlist", OTHER));
+    const list = t.texts().at(-1)!;
+    expect(list).toContain("(2 / 10)");
+    expect(list).toContain("no launch seen since you followed it");
+    expect(list).toContain("last launch 2 days ago");
+
+    await t.handle(message(`/unwatch ${A}`, OTHER));
+    expect(t.texts().at(-1)).toBe(BOT_TEXT.unwatched("0x1111...1111", 1, 10));
+    expect(await watch.watchers(B as `0x${string}`)).toEqual([WALLET]);
+    expect(t.runCheckFn).not.toHaveBeenCalled();
+
+    await t.handle(message("/unlink", OTHER));
+    expect(await watch.chatOf(WALLET)).toBeNull();
+  });
+
+  it("stops at the tier's limit and points a Holder to Pro", async () => {
+    const { t, watch, now } = setup();
+    await t.handle(message(`/start ${await makeLinkCode(SECRET, WALLET, now)}`, OTHER));
+    for (let i = 0; i < 10; i++) await watch.add(WALLET, `0x${String(i).padStart(40, "a")}` as `0x${string}`, 1);
+    await t.handle(message(`/watch ${A}`, OTHER));
+    expect(t.texts().at(-1)).toBe(BOT_TEXT.watchLimit(10, BOT_TEXT.watchProHint("5,000,000", 50)));
+  });
+
+  it("refuses a linked wallet below the threshold", async () => {
+    const { t, now } = setup(5);
+    await t.handle(message(`/start ${await makeLinkCode(SECRET, WALLET, now)}`, OTHER));
+    await t.handle(message(`/watch ${A}`, OTHER));
+    expect(t.texts().at(-1)).toBe(BOT_TEXT.belowThreshold("1,000,000"));
+  });
+
+  it("shows the watch commands in /help only when the watchlist is on", async () => {
+    const { t } = setup();
+    const plain = handlerWith();
+    await plain.handle(message("/help"));
+    expect(plain.texts()[0]).toBe(BOT_TEXT.help);
+    await t.handle(message("/help", OTHER));
+    expect(t.texts().at(-1)).toBe(BOT_TEXT.holdersOnly("1,000,000"));
+  });
+
+  it("watchlist texts stay neutral", () => {
+    for (const x of [BOT_TEXT.helpWatch, BOT_TEXT.watchHoldersOnly("1"), BOT_TEXT.watched("a", 1, 10), BOT_TEXT.watchLimit(10, BOT_TEXT.watchProHint("5", 50)), BOT_TEXT.watchlist(["x"], 1, 10)]) expect(x).not.toMatch(FORBIDDEN);
   });
 });
 
