@@ -15,12 +15,15 @@ export const TOKEN_REPORT_TEXT = {
   partial: "Partial result: not every transfer is read yet, so the holder figures may change. Send the address again to continue.",
 } as const;
 
+/** "Published on the Robinhood Chain explorer" -> "published on the Robinhood Chain explorer" (names keep their capitals). */
+const lowerFirst = (s: string) => s.charAt(0).toLowerCase() + s.slice(1);
+
 function sourceLine(c: TokenCheck): string | null {
   const s = c.sourceCode;
   if (!s) return null;
-  if (s.status === "published") return `Source code: ${TOKEN.sourceCode.published.toLowerCase()}`;
-  if (s.status === "not-published") return `Source code: ${TOKEN.sourceCode.notPublished.toLowerCase()}`;
-  return `Source code: ${TOKEN.sourceCode.unknown.toLowerCase()}`;
+  if (s.status === "published") return `Source code: ${lowerFirst(TOKEN.sourceCode.published)}`;
+  if (s.status === "not-published") return `Source code: ${lowerFirst(TOKEN.sourceCode.notPublished)}`;
+  return `Source code: ${lowerFirst(TOKEN.sourceCode.unknown)}`;
 }
 
 export function formatTokenReport(c: TokenCheck, official: string | null = null): string {

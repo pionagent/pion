@@ -617,6 +617,7 @@ describe("token reports in the bot", () => {
     expect(text).toContain("Pion token report for Pion Agent (PION)");
     expect(text).toContain(`/check ${CREATOR}`);
     expect(text).toContain("Holders: 312");
+    expect(text).toContain("Source code: published on the Robinhood Chain explorer");
     expect(text).toContain(`https://www.pionagent.xyz/token/${TOKEN_ADDR}`);
     expect(text).toContain(TOKEN_REPORT_TEXT.note);
     expect(text).not.toContain("official PION");
