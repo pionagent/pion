@@ -4057,3 +4057,246 @@ img[src="/pion-logo-day.svg"] {
     transform: translate3d(-50%, 0, 0);
   }
 }
+
+/* ---------- Connect wallet (PION holders, 2026-12-21) ---------- */
+
+.wallet {
+  position: relative;
+  display: inline-flex;
+}
+
+.wallet-bar {
+  margin-left: auto;
+}
+
+.wallet-bar + .status-theme {
+  margin-left: 12px;
+}
+
+@media (max-width: 1023px) {
+  .wallet-bar {
+    display: none;
+  }
+}
+
+.wallet-connect,
+.wallet-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  border-radius: 999px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.wallet-connect {
+  min-height: 26px;
+  padding: 2px 12px;
+  border: 0;
+  background: var(--btn);
+  color: var(--btntext);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.wallet-chip {
+  min-height: 26px;
+  padding: 2px 12px 2px 4px;
+  border: 1px solid var(--acc);
+  background: transparent;
+  color: var(--acc);
+  font-size: 13px;
+}
+
+.wallet-tier {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--acc);
+  color: var(--btntext);
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.wallet-chip.tier-free .wallet-tier {
+  background: var(--panel2);
+  color: var(--muted);
+}
+
+/* Phone header: a round icon, then a compact chip once connected. */
+.wallet-header .wallet-connect {
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  justify-content: center;
+}
+
+.wallet-header .wallet-label,
+.wallet-header .wallet-addr {
+  display: none;
+}
+
+.wallet-header .wallet-chip {
+  min-height: 34px;
+  padding: 3px;
+}
+
+.wallet-panel {
+  position: fixed;
+  z-index: 90;
+  width: 280px;
+  padding: 16px;
+  border: 1px solid var(--line2);
+  border-radius: 14px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 13px;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+}
+
+.wallet-panel[hidden] {
+  display: none;
+}
+
+.wallet-panel-title {
+  margin: 0 0 10px;
+}
+
+.wallet-panel-title b {
+  color: var(--acc);
+}
+
+.wallet-rows {
+  margin: 0;
+}
+
+.wallet-rows div {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 3px 0;
+}
+
+.wallet-rows dt {
+  color: var(--muted);
+}
+
+.wallet-rows dd {
+  margin: 0;
+}
+
+.wallet-next {
+  margin: 10px 0 0;
+  color: var(--muted);
+}
+
+.wallet-link {
+  margin-top: 10px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+/* On phones the panel opens from the bottom, like the More sheet. */
+@media (max-width: 1023px) {
+  .wallet-panel {
+    top: auto !important;
+    left: 0;
+    right: 0 !important;
+    bottom: 0;
+    width: auto;
+    padding: 20px 20px calc(20px + env(safe-area-inset-bottom));
+    border-radius: 18px 18px 0 0;
+    font-size: 15px;
+  }
+}
+
+.wallet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(0, 0, 0, 0.55);
+}
+
+.wallet-dialog {
+  width: min(420px, 100%);
+  padding: 26px;
+  border: 1px solid var(--line2);
+  border-radius: 20px;
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+  text-align: left;
+}
+
+.wallet-dialog h3 {
+  margin: 0 0 10px;
+  font-size: 20px;
+}
+
+.wallet-dialog p {
+  margin: 0;
+}
+
+.wallet-dialog ul {
+  margin: 14px 0;
+  padding-left: 18px;
+  color: var(--muted);
+}
+
+.wallet-tiers {
+  color: var(--acc);
+  font-size: 13px;
+}
+
+.wallet-error {
+  margin-top: 12px !important;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--errorbg);
+  color: var(--error);
+}
+
+.wallet-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.wallet-sign,
+.wallet-cancel {
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.wallet-sign {
+  border: 0;
+  background: var(--btn);
+  color: var(--btntext);
+  font-weight: 600;
+}
+
+.wallet-cancel {
+  border: 1px solid var(--line2);
+  background: none;
+  color: var(--ink);
+}
+
+.wallet-sign:disabled,
+.wallet-cancel:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

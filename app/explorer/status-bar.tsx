@@ -5,6 +5,8 @@ import { CHAIN_ID } from "@/lib/chain";
 import { getNetworkStats, type NetworkStats } from "@/lib/tools/network-stats";
 import { Icon } from "./icons";
 import ThemeToggle from "../theme-toggle";
+import WalletButton from "../wallet-button";
+import { holderEnabled } from "@/lib/holder/config";
 import { formatBlockNumber, formatGwei, formatSeconds } from "@/lib/ui/explorer-format";
 
 // The slim bar at the very top of every page: network name, latest block, average block time and gas price.
@@ -46,6 +48,7 @@ export function StatusBarView({ state, lang = "en" }: { state: State; lang?: Lan
             </div>
           </div>
         )}
+        {holderEnabled() && <WalletButton place="bar" />}
         <span className="status-theme">
           <ThemeToggle />
         </span>

@@ -6,6 +6,8 @@ import { createRedis, redisConfig, type Redis } from "@/lib/redis-rest";
 import { withRpcUsage } from "@/lib/rpc-usage";
 import { cuOf, utcDay } from "@/lib/tools/token-budget";
 import { STATE } from "@/lib/ui/strings";
+import { holderConfig, REPORTS_PER_WINDOW, type Tier } from "@/lib/holder/config";
+import { cookieValue, HOLDER_COOKIE, readHolder, trustedTier } from "@/lib/holder/cookie";
 
 // Per-visitor rate limit for the API routes that read the chain (wallet and token reports, the search box's
 // wallet-or-token lookup, the health probe). Static and cached pages are not limited: they never read the chain
@@ -366,6 +368,21 @@ export type Usage = {
 
 export type LimitOptions = { class: LimitClass; cost?: number };
 
+/**
+ * The report rule for a tier: PION holders get more reports per 10 minutes (lib/holder/config.ts). A holder is
+ * counted in one bucket per wallet instead of the IP bucket, so sharing the cookie shares the same allowance.
+ */
+export function reportRuleFor(tier: Tier): LimitRule {
+  return scaled(REPORT_RULE, REPORTS_PER_WINDOW[tier] / REPORTS_PER_WINDOW.free);
+}
+
+/** The visitor's tier from the holder cookie ("free" without one, or when the feature is off). */
+export async function visitorTier(headers: Headers, nowMs: number, env: Record<string, string | undefined> = process.env): Promise<Tier> {
+  const c = holderConfig(env);
+  if (!c) return "free";
+  return trustedTier(await readHolder(c.secret, cookieValue(headers, HOLDER_COOKIE), nowMs), nowMs);
+}
+
 export function rateLimitedResponse(retryAfterMs: number): Response {
   const seconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
   return Response.json(
@@ -390,11 +407,18 @@ export function createVisitorLimiter(
   let hashKey = opts.hashKey;
   const now = opts.now ?? Date.now;
 
-  function takesFor(request: Request, o: LimitOptions): BucketTake[] {
+  async function takesFor(request: Request, o: LimitOptions): Promise<BucketTake[]> {
     hashKey ??= defaultHashKey();
     const rule = RULES[o.class];
     const cost = o.cost ?? 1;
     const keys = visitorKeys(request.headers, hashKey);
+    const tier = o.class === "report" ? await visitorTier(request.headers, now()) : "free";
+    if (tier !== "free") {
+      // A holder is counted by their holder cookie (one bucket per wallet) instead of the IP bucket.
+      const wallet = cookieValue(request.headers, HOLDER_COOKIE) ?? "";
+      const holderKey = `h:${createHmac("sha256", hashKey).update(`h\u0000${wallet.split(".")[1] ?? ""}`).digest("base64url").slice(0, 32)}`;
+      return [{ key: `${o.class}:${holderKey}`, rule: reportRuleFor(tier), cost }];
+    }
     const takes: BucketTake[] = [{ key: `${o.class}:${keys.ip}`, rule: scaled(rule, IP_RULE_FACTOR), cost }];
     if (keys.session) takes.push({ key: `${o.class}:${keys.session}`, rule, cost });
     return takes;
@@ -405,7 +429,7 @@ export function createVisitorLimiter(
    * the handler reports that nothing was read from the chain, and for a 400 answer (input refused before any read).
    */
   async function run(request: Request, o: LimitOptions, handler: (usage: Usage) => Promise<Response>): Promise<Response> {
-    const takes = takesFor(request, o);
+    const takes = await takesFor(request, o);
     const day = usageKey(now());
     const result = await store.consume(takes, now(), ceiling ? { key: day, ceiling } : undefined);
     if (!result.ok) return "dailyLimit" in result ? dailyLimitResponse() : rateLimitedResponse(result.retryAfterMs);
