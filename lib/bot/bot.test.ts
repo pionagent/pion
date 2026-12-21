@@ -9,6 +9,7 @@ import { redactSecrets, safeErrorText } from "@/lib/bot/safe-error";
 import { createTelegramClient, TelegramError, type FetchLike, type TelegramUpdate } from "@/lib/bot/telegram";
 import { BOT_TEXT, EXAMPLE_ADDRESS } from "@/lib/bot/texts";
 import { NEUTRAL_NOTE } from "@/lib/ui/strings";
+import { createHolderAccess, makeLinkCode, MemoryLinkStore, readLinkCode, type HolderAccess } from "@/lib/holder/telegram";
 
 // No test talks to the real Telegram API: a fake fetch answers like the Bot API does.
 // The token below is a made-up value in the Telegram token shape, joined at run time so no token-shaped
@@ -123,7 +124,7 @@ function outcome(parts: Partial<CheckOutcome> = {}): CheckOutcome {
   } as unknown as CheckOutcome;
 }
 
-function handlerWith(opts: { allowed?: number[]; perMinute?: number; check?: () => Promise<CheckOutcome> } = {}) {
+function handlerWith(opts: { allowed?: number[]; perMinute?: number; check?: () => Promise<CheckOutcome>; holders?: HolderAccess } = {}) {
   const tg = fakeTelegram();
   const logs: string[] = [];
   const runCheckFn = vi.fn(opts.check ?? (async () => outcome()));
@@ -135,6 +136,7 @@ function handlerWith(opts: { allowed?: number[]; perMinute?: number; check?: () 
     runCheck: runCheckFn,
     log: (l) => logs.push(l),
     secrets: [TOKEN],
+    holders: opts.holders,
   });
   return { ...tg, handle, logs, runCheckFn };
 }
@@ -539,5 +541,53 @@ describe("wording", () => {
       expect(text).toContain(NEUTRAL_NOTE);
       expect(text.length).toBeLessThan(4096);
     }
+  });
+});
+
+describe("PION holders in the bot", () => {
+  const SECRET = "t".repeat(40);
+  const WALLET = "0x70997970C51812dc3A010C7d01b50e0d17dc79C8" as const;
+
+  it("reads its own start codes only, and only before they expire", async () => {
+    const code = await makeLinkCode(SECRET, WALLET, 1_800_000_000_000);
+    expect(code).toMatch(/^[A-Za-z0-9_-]{48}$/);
+    expect(await readLinkCode(SECRET, code, 1_800_000_000_000)).toEqual({ ok: true, address: WALLET });
+    expect(await readLinkCode("u".repeat(40), code, 1_800_000_000_000)).toEqual({ ok: false, reason: "bad-code" });
+    expect(await readLinkCode(SECRET, code, 1_800_000_000_000 + 11 * 60_000)).toEqual({ ok: false, reason: "expired" });
+    expect(parseMessage(`/start ${code}`)).toEqual({ kind: "link", code });
+    expect(parseMessage("/unlink")).toEqual({ kind: "unlink" });
+  });
+
+  it("lets a linked holder in, refuses others politely, and stops after the balance drops", async () => {
+    let now = Date.now();
+    let balance = 1_250_000;
+    const holders = createHolderAccess({ config: { holderMin: 1_000_000, proMin: 5_000_000, secret: SECRET }, store: new MemoryLinkStore(), balance: async () => balance, now: () => now });
+    const t = handlerWith({ allowed: [], holders });
+    await t.handle(message(ADDR, OTHER));
+    expect(t.texts()[0]).toBe(BOT_TEXT.holdersOnly("1,000,000"));
+    await t.handle(message(`/start ${await makeLinkCode(SECRET, WALLET, now)}`, OTHER));
+    expect(t.texts()[1]).toContain("Linked to 0x7099...79C8 · Holder");
+    await t.handle(message(ADDR, OTHER));
+    expect(t.runCheckFn).toHaveBeenCalledTimes(1);
+
+    balance = 10;
+    now += 2 * 3_600_000;
+    await t.handle(message(ADDR, OTHER));
+    expect(t.texts().at(-1)).toBe(BOT_TEXT.belowThreshold("1,000,000"));
+    expect(t.runCheckFn).toHaveBeenCalledTimes(1);
+
+    await t.handle(message("/unlink", OTHER));
+    expect(t.texts().at(-1)).toBe(BOT_TEXT.unlinked);
+    expect(t.logs.join("\n")).not.toContain(String(OTHER));
+  });
+
+  it("keeps the private answer when the token is not launched", async () => {
+    const t = handlerWith({ allowed: [] });
+    await t.handle(message("/start abcdefghijklmnopqrstuvwxyz", OTHER));
+    expect(t.texts()).toEqual([BOT_TEXT.private]);
+  });
+
+  it("holder texts stay neutral", () => {
+    for (const x of [BOT_TEXT.holdersOnly("1,000,000"), BOT_TEXT.belowThreshold("1,000,000"), BOT_TEXT.linked("0x1...2", "Holder"), BOT_TEXT.linkedBelow("0x1...2", "1")]) expect(x).not.toMatch(FORBIDDEN);
   });
 });

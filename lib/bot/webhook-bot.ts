@@ -4,6 +4,7 @@ import { parseAllowedIds, RateLimiter, readBotSettings } from "@/lib/bot/input";
 import { createTelegramClient, isTelegramTokenShape } from "@/lib/bot/telegram";
 import { redactAddresses, webhookCheckTimeoutMs } from "@/lib/bot/webhook-logic";
 import { scoreWallet } from "@/lib/scoring/score";
+import { holderAccessFromEnv } from "@/lib/holder/telegram";
 import { getCreatorBehavior } from "@/lib/tools/creator-behavior";
 import { findFundingSource } from "@/lib/tools/funding";
 import { findLaunchesByCreator } from "@/lib/tools/launches";
@@ -16,6 +17,7 @@ import { getWalletHistory } from "@/lib/tools/wallet-history";
 //   TELEGRAM_ALLOWED_USER_IDS   numeric Telegram user IDs, comma-separated (empty: the bot refuses everyone)
 //   TELEGRAM_CHECKS_PER_MINUTE  optional, default 3 per user
 //   TELEGRAM_CHECK_TIMEOUT_SECONDS optional; on the webhook at most 45 s (lib/bot/webhook-logic.ts)
+//   PION_TOKEN_ADDRESS          once set, linked PION holders may use the bot as well (lib/holder/telegram.ts)
 // The per-user limit and the "check in progress" guard are in memory on each instance: a cold start resets
 // them, and two instances count separately.
 
@@ -28,7 +30,7 @@ export function webhookBot(env: Record<string, string | undefined> = process.env
   const token = env.TELEGRAM_BOT_TOKEN?.trim() ?? "";
   if (!isTelegramTokenShape(token)) return null;
   // Rebuilt only if the settings change (never in practice: a new deployment is a new instance).
-  const key = [token.length, env.TELEGRAM_ALLOWED_USER_IDS ?? "", env.TELEGRAM_CHECKS_PER_MINUTE ?? "", env.TELEGRAM_CHECK_TIMEOUT_SECONDS ?? ""].join("|");
+  const key = [token.length, env.TELEGRAM_ALLOWED_USER_IDS ?? "", env.TELEGRAM_CHECKS_PER_MINUTE ?? "", env.TELEGRAM_CHECK_TIMEOUT_SECONDS ?? "", env.PION_TOKEN_ADDRESS ?? ""].join("|");
   if (built && built.key === key) return built.handle;
 
   const secrets = [token, env.ROBINHOOD_RPC_URL ?? "", env.BITQUERY_TOKEN ?? "", env.TELEGRAM_WEBHOOK_SECRET ?? ""].filter(Boolean);
@@ -44,6 +46,8 @@ export function webhookBot(env: Record<string, string | undefined> = process.env
       runCheck(address, { getWalletHistory, scoreWallet, findFundingSource, findLaunchesByCreator, getCreatorBehavior, cachedOutcome }, { timeoutMs, secrets }),
     log: webhookLog,
     secrets,
+    // PION holders linked from the website may use the bot too (null until the token launches).
+    holders: holderAccessFromEnv(env),
   });
   built = { key, handle };
   return handle;

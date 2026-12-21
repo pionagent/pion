@@ -6,6 +6,7 @@ import { safeErrorText } from "@/lib/bot/safe-error";
 import { TelegramError, type BotSender, type TelegramClient, type TelegramUpdate } from "@/lib/bot/telegram";
 import { BOT_TEXT } from "@/lib/bot/texts";
 import { shortenAddress } from "@/lib/ui/format";
+import type { HolderAccess } from "@/lib/holder/telegram";
 
 // Update handling and the long-polling loop. createHandler builds the one handleUpdate function that both
 // runners use: the local long-polling loop below (scripts/bot.mts) and the webhook route on the hosted site
@@ -23,6 +24,8 @@ export type HandlerDeps = {
   checksPerMinute: number;
   runCheck: (address: string) => Promise<CheckOutcome>;
   log: Logger;
+  /** Access for PION holders linked from the website (lib/holder/telegram.ts); absent before the token launch. */
+  holders?: HolderAccess | null;
   /** Secrets to strip from any error text (the bot token). */
   secrets?: readonly string[];
   now?: () => number;
@@ -49,16 +52,35 @@ export function createHandler(deps: HandlerDeps): UpdateHandler {
     const chatId = msg.chat.id;
     const userId = msg.from.id;
     try {
-      if (!isAllowed(deps.allowed, userId)) {
-        deps.log("Refused a message from a user who is not on the allowlist.");
-        await deps.client.sendMessage(chatId, BOT_TEXT.private);
-        return;
-      }
       const parsed = parseMessage(msg.text);
+      const holders = deps.holders ?? null;
+      const min = holders ? holders.holderMin.toLocaleString("en-US") : "";
+      const tierName = (tier: string) => (tier === "pro" ? "Pro" : tier === "holder" ? "Holder" : "Free");
+
+      // Linking and unlinking work for everyone, so a holder can get in before being allowed.
+      if (parsed.kind === "link" && holders) {
+        const r = await holders.link(userId, parsed.code);
+        deps.log(r.ok ? "Linked a holder." : `Link refused (${r.reason}).`);
+        if (!r.ok) return void (await reply(chatId, r.reason === "expired" ? BOT_TEXT.linkExpired : r.reason === "chain" ? BOT_TEXT.linkChain : BOT_TEXT.linkInvalid));
+        return void (await reply(chatId, r.tier === "free" ? BOT_TEXT.linkedBelow(shortenAddress(r.address), min) : BOT_TEXT.linked(shortenAddress(r.address), tierName(r.tier))));
+      }
+      if (parsed.kind === "unlink" && holders) {
+        await holders.unlink(userId);
+        return void (await reply(chatId, BOT_TEXT.unlinked));
+      }
+
+      if (!isAllowed(deps.allowed, userId)) {
+        const access = holders ? await holders.access(userId) : null;
+        if (!access?.ok) {
+          deps.log("Refused a message from a user who is not on the allowlist and not a linked holder.");
+          await deps.client.sendMessage(chatId, !holders ? BOT_TEXT.private : access?.linked ? BOT_TEXT.belowThreshold(min) : BOT_TEXT.holdersOnly(min));
+          return;
+        }
+      }
       if (parsed.kind === "help") return void (await reply(chatId, BOT_TEXT.help));
       if (parsed.kind === "check-missing-address") return void (await reply(chatId, BOT_TEXT.checkMissingAddress));
       if (parsed.kind === "invalid-address") return void (await reply(chatId, BOT_TEXT.invalidAddress));
-      if (parsed.kind === "unknown") return void (await reply(chatId, BOT_TEXT.unknown));
+      if (parsed.kind === "unknown" || parsed.kind === "link" || parsed.kind === "unlink") return void (await reply(chatId, BOT_TEXT.unknown));
 
       if (running.has(userId)) return void (await reply(chatId, BOT_TEXT.busy));
       const slot = deps.limiter.take(userId, deps.now?.());

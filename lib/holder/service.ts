@@ -17,6 +17,7 @@ import {
   type Holder,
 } from "./cookie";
 import { holderMessage, siteOf } from "./message";
+import { botUsername, makeLinkCode } from "./telegram";
 
 // The three steps behind the Connect wallet button (app/api/holder/*). Pion never asks for a transaction or an
 // approval: the visitor signs a plain text message, Pion checks the signature and reads the PION balance.
@@ -35,6 +36,8 @@ export type HolderStatus =
       holderMin: number;
       proMin: number;
       reports: Record<Tier, number>;
+      /** True when the Telegram bot can be opened from the wallet panel (TELEGRAM_BOT_USERNAME is set). */
+      bot: boolean;
       holder: null | { address: Address; tier: Tier; balance: number; checkedSec: number; checkedAgoSec: number };
     };
 
@@ -48,6 +51,7 @@ function statusBody(c: HolderConfig, h: Holder | null, nowMs: number): HolderSta
     holderMin: c.holderMin,
     proMin: c.proMin,
     reports: REPORTS_PER_WINDOW,
+    bot: botUsername() !== null,
     holder: h
       ? { address: h.address, tier: h.tier, balance: h.balance, checkedSec: h.checkedSec, checkedAgoSec: Math.max(0, Math.floor(nowMs / 1000) - h.checkedSec) }
       : null,
@@ -127,6 +131,17 @@ export async function holderVerify(request: Request, nowMs = Date.now()): Promis
   res.cookies.set(HOLDER_NONCE_COOKIE, "", { ...COOKIE, sameSite: "strict", maxAge: 0 });
   res.cookies.set(HOLDER_COOKIE, await signHolder(c.secret, holder, nowMs), { ...COOKIE, maxAge: HOLDER_TTL_SECONDS });
   return res;
+}
+
+/** POST /api/holder/telegram: a one-time link to the bot for a connected Holder or Pro (10 minutes). */
+export async function holderTelegramLink(request: Request, nowMs = Date.now()): Promise<NextResponse> {
+  const c = holderConfig();
+  const bot = botUsername();
+  if (!c || !bot) return fail("disabled", 404);
+  const h = await readHolder(c.secret, cookieValue(request.headers, HOLDER_COOKIE), nowMs);
+  if (!h) return fail("not-connected", 401);
+  if (h.tier === "free") return fail("below-threshold", 403);
+  return json({ ok: true, url: `https://t.me/${bot}?start=${await makeLinkCode(c.secret, h.address, nowMs)}` });
 }
 
 export function holderDisconnect(): NextResponse {

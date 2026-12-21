@@ -103,6 +103,21 @@ describe("connect flow", () => {
     expect(await st.json()).toMatchObject({ enabled: true, holder: { address: account.address, tier: "holder", checkedAgoSec: 60 } });
   });
 
+  it("gives a Holder a one-time bot link, and nobody else", async () => {
+    process.env.TELEGRAM_BOT_USERNAME = "PionRhBot";
+    const { holderTelegramLink } = await import("./service");
+    const { readLinkCode } = await import("./telegram");
+    const cookie = async (tier: "free" | "holder") =>
+      `${HOLDER_COOKIE}=${await signHolder(SECRET, { address: account.address, tier, balance: tier === "free" ? 0 : 2e6, checkedSec: NOW / 1000 }, NOW)}`;
+    const req = (c = "") => new Request("https://x/api/holder/telegram", { method: "POST", headers: { cookie: c } });
+    expect((await holderTelegramLink(req(), NOW)).status).toBe(401);
+    expect((await holderTelegramLink(req(await cookie("free")), NOW)).status).toBe(403);
+    const { url } = (await (await holderTelegramLink(req(await cookie("holder")), NOW)).json()) as { url: string };
+    expect(url).toMatch(/^https:\/\/t\.me\/PionRhBot\?start=[A-Za-z0-9_-]{48}$/);
+    expect(await readLinkCode(SECRET, url.split("=")[1], NOW)).toEqual({ ok: true, address: account.address });
+    delete process.env.TELEGRAM_BOT_USERNAME;
+  });
+
   it("reports the feature as off without a token address", async () => {
     delete process.env.PION_TOKEN_ADDRESS;
     const { holderStatus } = await import("./service");

@@ -14,6 +14,18 @@ export const BOT_TEXT = {
     NEUTRAL_NOTE,
   ].join("\n\n"),
   private: "Sorry, this bot is private.",
+  holdersOnly: (min: string) =>
+    `This bot is for PION holders (${min} PION or more).\n\nConnect your wallet on pionagent.xyz, then tap "Open the Pion bot" there to link this chat.`,
+  belowThreshold: (min: string) =>
+    `This chat is linked to a wallet that holds less than ${min} PION right now, so the bot is not available. Your access comes back as soon as the wallet holds ${min} PION again (checked once an hour).`,
+  linked: (shortAddress: string, tier: string) =>
+    `Linked to ${shortAddress} · ${tier}\n\nSend a wallet address to check it, for example:\n/check ${EXAMPLE_ADDRESS}\n\nYour access is checked against your PION balance once an hour. /unlink removes the link.`,
+  linkedBelow: (shortAddress: string, min: string) =>
+    `Linked to ${shortAddress}, but it holds less than ${min} PION, so the bot is not available yet.`,
+  linkExpired: "This link has expired. Open the Pion bot again from the wallet panel on pionagent.xyz.",
+  linkInvalid: "This link is not valid. Open the Pion bot from the wallet panel on pionagent.xyz.",
+  linkChain: "The PION balance could not be read right now. Please open the link again in a minute.",
+  unlinked: "This chat is no longer linked to a wallet.",
   invalidAddress: `That is not a valid wallet address. An address is 0x followed by 40 hexadecimal characters, for example:\n/check ${EXAMPLE_ADDRESS}`,
   checkMissingAddress: `Please add a wallet address after /check, for example:\n/check ${EXAMPLE_ADDRESS}`,
   unknown: "Send a wallet address (0x followed by 40 hexadecimal characters), or /help for how this bot works.",

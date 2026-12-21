@@ -77,7 +77,7 @@ export default function PrivacyContent() {
               <strong>
                 PION 持有者 Cookie <code>{HOLDER_COOKIE}</code> 和 <code>{HOLDER_NONCE_COOKIE}</code>。
               </strong>
-              只有在你选择“连接钱包”时才会设置。第一个在你签名期间保存一个一次性代码，有效五分钟。第二个保存你的公开钱包地址、PION 等级和余额，以及余额的读取时间，并由本网站签名；有效期为 {HOLDER_TTL_SECONDS / 86400} 天，或直到你选择<strong>断开连接</strong>。两者都是 httpOnly，只发送给本网站。Pion 从不接触你的私钥，也从不要求交易。
+              只有在你选择“连接钱包”时才会设置。第一个在你签名期间保存一个一次性代码，有效五分钟。第二个保存你的公开钱包地址、PION 等级和余额，以及余额的读取时间，并由本网站签名；有效期为 {HOLDER_TTL_SECONDS / 86400} 天，或直到你选择<strong>断开连接</strong>。两者都是 httpOnly，只发送给本网站。Pion 从不接触你的私钥，也从不要求交易。如果你从钱包面板打开 Pion 机器人，机器人会保存你的 Telegram 用户 ID、该钱包地址及其最近一次 PION 读数，最长保留至最后一次使用后 30 天；<code>/unlink</code> 会立即删除。
             </li>
           )}
         </ul>

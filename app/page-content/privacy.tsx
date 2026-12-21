@@ -86,7 +86,7 @@ export default function PrivacyContent() {
               </strong>{" "}
               Set only if you choose Connect wallet. The first holds a one-time code for five minutes while you sign. The second holds your public wallet
               address, your PION tier and balance, and when the balance was read, signed by the site; it lasts {HOLDER_TTL_SECONDS / 86400} days or until you choose{" "}
-              <strong>Disconnect</strong>. Both are httpOnly and sent only to this site. Pion never sees your private key and never asks for a transaction.
+              <strong>Disconnect</strong>. Both are httpOnly and sent only to this site. Pion never sees your private key and never asks for a transaction. If you open the Pion bot from the wallet panel, the bot keeps your Telegram user ID with that wallet address and its last PION reading for up to 30 days after last use; <code>/unlink</code> deletes it at once.
             </li>
           )}
         </ul>

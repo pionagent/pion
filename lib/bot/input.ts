@@ -6,6 +6,9 @@ import { isValidAddressInput, normalizeAddress } from "@/lib/ui/format";
 export type ParsedMessage =
   | { kind: "help" }
   | { kind: "check"; address: string }
+  /** /start with a code from the website: link this Telegram user to a PION holder's wallet. */
+  | { kind: "link"; code: string }
+  | { kind: "unlink" }
   | { kind: "check-missing-address" }
   | { kind: "invalid-address" }
   | { kind: "unknown" };
@@ -20,7 +23,9 @@ export function parseMessage(text: string | undefined): ParsedMessage {
   if (m) {
     const command = m[1].toLowerCase();
     const arg = (m[2] ?? "").trim();
+    if (command === "start" && /^[A-Za-z0-9_-]{16,64}$/.test(arg)) return { kind: "link", code: arg };
     if (command === "start" || command === "help") return { kind: "help" };
+    if (command === "unlink") return { kind: "unlink" };
     if (command === "check") {
       if (!arg) return { kind: "check-missing-address" };
       return isValidAddressInput(arg) ? { kind: "check", address: normalizeAddress(arg) } : { kind: "invalid-address" };

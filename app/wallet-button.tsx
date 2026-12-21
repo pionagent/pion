@@ -97,7 +97,7 @@ async function connect(): Promise<string | null> {
   if (v.status === 429) return "rate-limited";
   const vBody = (await v.json().catch(() => ({}))) as { ok?: boolean; kind?: string } & Partial<Enabled>;
   if (!vBody.ok) return vBody.kind ?? "other";
-  setStatus({ enabled: true, holderMin: vBody.holderMin!, proMin: vBody.proMin!, reports: vBody.reports!, holder: vBody.holder ?? null });
+  setStatus({ enabled: true, holderMin: vBody.holderMin!, proMin: vBody.proMin!, reports: vBody.reports!, bot: Boolean(vBody.bot), holder: vBody.holder ?? null });
   return null;
 }
 
@@ -125,6 +125,7 @@ export default function WalletButton({ place }: { place: "bar" | "header" }) {
   const [dialog, setDialog] = useState(false);
   const [panel, setPanel] = useState(false);
   const [step, setStep] = useState<Step>({ kind: "idle" });
+  const [botBusy, setBotBusy] = useState(false);
   const panelId = useId();
   const root = useRef<HTMLDivElement>(null);
   const pnl = useRef<HTMLDivElement>(null);
@@ -155,6 +156,25 @@ export default function WalletButton({ place }: { place: "bar" | "header" }) {
       setStep({ kind: "idle" });
       setDialog(false);
       openPanel(true);
+    }
+  }
+
+  async function openBot() {
+    // The tab is opened right away (inside the click), then sent to the one-time link: browsers block a
+    // window opened after a network wait.
+    const tab = window.open("", "_blank");
+    setBotBusy(true);
+    try {
+      const r = await fetch("/api/holder/telegram", { method: "POST" });
+      const body = (await r.json().catch(() => ({}))) as { ok?: boolean; url?: string };
+      if (body.ok && body.url && /^https:\/\/t\.me\//.test(body.url)) {
+        if (tab) tab.location.href = body.url;
+        else window.location.href = body.url;
+      } else tab?.close();
+    } catch {
+      tab?.close();
+    } finally {
+      setBotBusy(false);
     }
   }
 
@@ -199,7 +219,18 @@ export default function WalletButton({ place }: { place: "bar" | "header" }) {
               <dt>{t("Balance checked")}</dt>
               <dd>{checked}</dd>
             </div>
+            {e.bot && (
+              <div>
+                <dt>{t("Telegram bot")}</dt>
+                <dd>{h.tier === "free" ? t("Holder and Pro") : t("Included")}</dd>
+              </div>
+            )}
           </dl>
+          {e.bot && h.tier !== "free" && (
+            <button type="button" className="wallet-bot" onClick={openBot} disabled={botBusy}>
+              ✈ {t("Open the Pion bot")}
+            </button>
+          )}
           {h.tier !== "pro" && (
             <p className="wallet-next">
               {h.tier === "free" ? t("Holder from {n} PION", { n: n(e.holderMin) }) : t("Pro from {n} PION", { n: n(e.proMin) })}

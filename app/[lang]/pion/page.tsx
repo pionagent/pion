@@ -72,6 +72,7 @@ export default async function Page({ params }: PageProps<"/[lang]/pion">) {
                 <th>{t("Tier")}</th>
                 <th>{t("You hold")}</th>
                 <th>{t("Reports per 10 min")}</th>
+                <th>{t("Telegram bot")}</th>
               </tr>
             </thead>
             <tbody>
@@ -79,22 +80,26 @@ export default async function Page({ params }: PageProps<"/[lang]/pion">) {
                 <td>{t("Free")}</td>
                 <td>—</td>
                 <td>{REPORTS_PER_WINDOW.free}</td>
+                <td>—</td>
               </tr>
               <tr>
                 <td>{t("Holder")}</td>
                 <td>{n(token.holderMin)} PION</td>
                 <td>{REPORTS_PER_WINDOW.holder}</td>
+                <td>{t("Included")}</td>
               </tr>
               <tr>
                 <td>{t("Pro")}</td>
                 <td>{n(token.proMin)} PION</td>
                 <td>{REPORTS_PER_WINDOW.pro}</td>
+                <td>{t("Included")}</td>
               </tr>
             </tbody>
           </table>
         </div>
         <p>{t("Connect your wallet with the button at the top of the page. It asks only for a free signature, never for a transaction.")}</p>
-        <p>{t("Planned next for holders: access to the Telegram bot and personal alerts for the wallets you follow.")}</p>
+        <p>{t("Holders open the Telegram bot from the wallet panel. Access is checked against the PION balance once an hour.")}</p>
+        <p>{t("Planned next for holders: personal alerts for the wallets you follow.")}</p>
         <p>{t("Scores can never be bought. A wallet's report is the same whoever looks at it.")}</p>
       </section>
 
