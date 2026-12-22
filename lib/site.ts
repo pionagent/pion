@@ -8,7 +8,7 @@ export const SITE_URL = "https://www.pionagent.xyz";
 // An empty string hides the icon; with all three empty the footer shows no icon row at all.
 
 export const SOCIAL_LINKS: { x: string; telegram: string; github: string } = {
-  x: "",
+  x: "https://x.com/pionagent",
   telegram: "https://t.me/pionalerts",
   github: "https://github.com/pionagent/pion",
 };
@@ -21,11 +21,18 @@ export const SOCIAL_LABELS: Record<SocialId, string> = {
   github: "Pion on GitHub",
 };
 
+/** "@name" for an X or Telegram profile URL, shown next to its icon; null for other links (GitHub). */
+export function socialHandle(id: SocialId, url: string): string | null {
+  if (id === "github") return null;
+  const m = /^https:\/\/(?:www\.)?(?:x\.com|twitter\.com|t\.me)\/([A-Za-z0-9_]{1,32})\/?$/.exec(url);
+  return m ? `@${m[1]}` : null;
+}
+
 /** The social links to render: only those with a non-empty URL, in a fixed order. */
-export function socialItems(links: Record<SocialId, string> = SOCIAL_LINKS): { id: SocialId; url: string; label: string }[] {
+export function socialItems(links: Record<SocialId, string> = SOCIAL_LINKS): { id: SocialId; url: string; label: string; handle: string | null }[] {
   return (["x", "telegram", "github"] as const)
     .filter((id) => typeof links[id] === "string" && links[id].trim() !== "")
-    .map((id) => ({ id, url: links[id].trim(), label: SOCIAL_LABELS[id] }));
+    .map((id) => ({ id, url: links[id].trim(), label: SOCIAL_LABELS[id], handle: socialHandle(id, links[id].trim()) }));
 }
 
 /**

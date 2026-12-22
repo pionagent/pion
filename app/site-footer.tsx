@@ -43,10 +43,12 @@ export default function SiteFooter({ brand, lang }: { brand: ReactNode; lang: La
               <ul className="footer-social" aria-label={t(LAYOUT.footer.socialLabel)}>
                 {social.map((s) => (
                   <li key={s.id}>
-                    <a href={s.url} target="_blank" rel="noopener noreferrer" aria-label={t(s.label)}>
+                    {/* X and Telegram show their @name next to the icon, so the account can be found without a click. */}
+                    <a href={s.url} target="_blank" rel="noopener noreferrer" aria-label={t(s.label)} className={s.handle ? "with-handle" : undefined}>
                       <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true">
                         {ICONS[s.id]}
                       </svg>
+                      {s.handle && <span className="footer-handle">{s.handle}</span>}
                     </a>
                   </li>
                 ))}

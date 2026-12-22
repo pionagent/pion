@@ -352,6 +352,24 @@ a:hover {
   color: var(--muted);
 }
 
+.footer-social {
+  flex-wrap: wrap;
+}
+
+.footer-social a.with-handle {
+  width: auto;
+  text-decoration: none;
+  gap: 8px;
+  padding: 0 14px 0 12px;
+  border-radius: 999px;
+}
+
+.footer-handle {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
 .footer-social a:hover,
 .footer-social a:focus-visible {
   color: var(--acc);

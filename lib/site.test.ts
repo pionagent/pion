@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { CONTACT_EMAIL, isCurrentPath, LAST_UPDATED, LINK_GROUPS, pageForHash, SOCIAL_LINKS, socialItems } from "@/lib/site";
+import { CONTACT_EMAIL, isCurrentPath, LAST_UPDATED, LINK_GROUPS, pageForHash, SOCIAL_LINKS, socialHandle, socialItems } from "@/lib/site";
 
 const read = (f: string) => readFileSync(path.join(process.cwd(), f), "utf8");
 /** Renders a page under app/[lang] in one language (pages are async server components that read params). */
@@ -18,12 +18,20 @@ const walk = (dir: string): string[] =>
   });
 
 describe("social links", () => {
-  it("ships the Telegram channel and the GitHub repository links (the shipped state)", () => {
-    expect(SOCIAL_LINKS).toEqual({ x: "", telegram: "https://t.me/pionalerts", github: "https://github.com/pionagent/pion" });
-    expect(socialItems().map((i) => [i.id, i.url])).toEqual([
-      ["telegram", "https://t.me/pionalerts"],
-      ["github", "https://github.com/pionagent/pion"],
+  it("ships the X account, the Telegram channel and the GitHub repository links (the shipped state)", () => {
+    expect(SOCIAL_LINKS).toEqual({ x: "https://x.com/pionagent", telegram: "https://t.me/pionalerts", github: "https://github.com/pionagent/pion" });
+    expect(socialItems().map((i) => [i.id, i.url, i.handle])).toEqual([
+      ["x", "https://x.com/pionagent", "@pionagent"],
+      ["telegram", "https://t.me/pionalerts", "@pionalerts"],
+      ["github", "https://github.com/pionagent/pion", null],
     ]);
+  });
+
+  it("shows an @name only for a plain X or Telegram profile address", () => {
+    expect(socialHandle("x", "https://twitter.com/abc_1")).toBe("@abc_1");
+    expect(socialHandle("telegram", "https://t.me/abc/")).toBe("@abc");
+    expect(socialHandle("x", "https://x.com/abc/status/1")).toBeNull();
+    expect(socialHandle("github", "https://github.com/abc")).toBeNull();
   });
 
   it("renders nothing while every link is empty", () => {
