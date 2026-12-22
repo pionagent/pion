@@ -52,6 +52,6 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except build assets and the two public image files; lib/auth/gate.ts decides the rest.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|pion-logo.svg).*)"],
+  // Everything except build assets, the two public image files and the share cards (public/og); lib/auth/gate.ts decides the rest.
+  matcher: ["/((?!_next/static|_next/image|favicon.ico|icon.svg|pion-logo.svg|og/).*)"],
 };

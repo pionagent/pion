@@ -1,3 +1,6 @@
+/** The public address of the site (share cards, bot links). */
+export const SITE_URL = "https://www.pionagent.xyz";
+
 // Site-wide links: navigation, footer columns and social profiles.
 //
 // SOCIAL_LINKS: put the full profile URL between the quotes to show that icon in the footer, for example

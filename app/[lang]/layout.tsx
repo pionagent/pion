@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { SITE_URL } from "@/lib/site";
 import { Geist, Geist_Mono } from "next/font/google";
 import Image from "next/image";
 import Link from "next/link";
@@ -35,11 +36,23 @@ export function generateStaticParams() {
 }
 
 export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Promise<Metadata> {
-  const t = makeT(langOf((await params).lang));
-  return { ...baseMetadata, title: { default: `${SITE.name}: ${t(SITE.tagline)}`, template: `%s · ${SITE.name}` }, description: t(SITE.description) };
+  const lang = langOf((await params).lang);
+  const t = makeT(lang);
+  const title = `${SITE.name}: ${t(SITE.tagline)}`;
+  // The card shown when a link to Pion is shared (X, Telegram, Discord): public/og/<lang>.jpg, 1200 x 630.
+  const image = { url: `/og/${lang}.jpg`, width: 1200, height: 630, alt: title };
+  return {
+    ...baseMetadata,
+    title: { default: title, template: `%s · ${SITE.name}` },
+    description: t(SITE.description),
+    openGraph: { type: "website", siteName: SITE.name, title, description: t(SITE.description), images: [image] },
+    twitter: { card: "summary_large_image", title, description: t(SITE.description), images: [image] },
+  };
 }
 
 const baseMetadata: Metadata = {
+  // Absolute addresses for the share card and other metadata links.
+  metadataBase: new URL(SITE_URL),
   icons: { icon: "/icon.svg" },
   // A private Pion asks search engines not to index or follow it (also sent as X-Robots-Tag and in robots.txt).
   // A public one (PION_PUBLIC, lib/public-site.ts) may be indexed.

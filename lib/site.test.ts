@@ -273,3 +273,14 @@ describe("static pages", () => {
     expect(footer).not.toMatch(/20\d\d/);
   });
 });
+
+describe("share card", () => {
+  it("has a 1200 x 630 card for every language, linked from the layout with an absolute base", () => {
+    for (const lang of ["en", "zh", "es"]) expect(statSync(path.join(process.cwd(), `public/og/${lang}.jpg`)).size).toBeGreaterThan(10_000);
+    const layout = readFileSync(path.join(process.cwd(), "app/[lang]/layout.tsx"), "utf8");
+    expect(layout).toContain("url: `/og/${lang}.jpg`, width: 1200, height: 630");
+    expect(layout).toContain('card: "summary_large_image"');
+    expect(layout).toContain("metadataBase: new URL(SITE_URL)");
+    expect(readFileSync(path.join(process.cwd(), "proxy.ts"), "utf8")).toContain("|og/)");
+  });
+});

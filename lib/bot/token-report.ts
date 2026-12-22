@@ -7,7 +7,8 @@ import { TOKEN } from "@/lib/ui/strings";
 // text. Facts only: no price, no score, no assessment. A token named like PION that is not the official one
 // gets the same warning as on the website (only once the PION token is launched).
 
-export const SITE_URL = "https://www.pionagent.xyz";
+export { SITE_URL } from "@/lib/site";
+import { SITE_URL } from "@/lib/site";
 
 export const TOKEN_REPORT_TEXT = {
   limitations: "Limitations: only tokens launched on Pons are covered, no price is shown, and Pion only reads public chain data.",
