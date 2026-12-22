@@ -526,5 +526,6 @@
   "Uniswap v4 pool (PoolManager)": "Pool de Uniswap v4 (PoolManager)",
   "A shared funder is a fact about where ETH came from, not proof that the wallets have the same owner.": "Un financiador compartido es un dato sobre de dónde vino el ETH, no una prueba de que las billeteras tengan el mismo dueño.",
   "Only the first funding transfer (and, when it is small, the first transfer of at least 0.001 ETH) is compared.": "Solo se compara la primera transferencia de fondos (y, si es pequeña, la primera de al menos 0,001 ETH).",
-  "A parent-chain deposit from a wallet's own address is not counted as a shared funder.": "Un depósito desde la cadena principal hecho con la propia dirección de la billetera no cuenta como financiador compartido."
+  "A parent-chain deposit from a wallet's own address is not counted as a shared funder.": "Un depósito desde la cadena principal hecho con la propia dirección de la billetera no cuenta como financiador compartido.",
+  "The RPC was busy, so some launch transactions were left for the next request. Try again in a moment for the full list.": "El RPC estaba ocupado, así que algunas transacciones de lanzamiento quedaron para la siguiente solicitud. Vuelve a intentarlo en un momento para ver la lista completa."
 }

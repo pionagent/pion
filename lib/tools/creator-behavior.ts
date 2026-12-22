@@ -5,7 +5,7 @@ import { LAUNCH_BEHAVIOR_CONFIG, type LaunchBehaviorConfig } from "@/lib/scoring
 import { assessCreatorBehavior, type CreatorBehaviorAssessment, type LaunchFacts } from "@/lib/scoring/launch-behavior";
 import { EARLY_WINDOW_SECONDS, EarlyBuyersError, getEarlyBuyers } from "@/lib/tools/early-buyers";
 import { sharePct } from "@/lib/tools/launch-parse";
-import { discoverLaunchRecords, LaunchDataError, type DiscoveredLaunch } from "@/lib/tools/launches";
+import { discoverLaunchRecords, LaunchDataError, RPC_BUSY_NOTE, type DiscoveredLaunch } from "@/lib/tools/launches";
 import { DIRECT_PAGE_LIMIT, SIGNED_SCAN_PAGE_LIMIT } from "@/lib/tools/launch-discovery";
 import { safeRpcReason } from "@/lib/tools/rpc-errors";
 import { parseAddress } from "@/lib/tools/wallet-history";
@@ -91,6 +91,7 @@ export async function getCreatorBehavior(
   const oldestSelected = selected.at(-1)?.timestamp ?? null;
   const pendingFound = d.found.filter((f) => d.pending.includes(f.hash));
   const unreadNewer = pendingFound.filter((f) => oldestSelected === null || selected.length < recent || (f.timestamp ?? "") > oldestSelected).length;
+  if (d.rpcBusy) gaps.push(RPC_BUSY_NOTE);
   if (unreadNewer > 0) {
     gaps.push(`${plural(unreadNewer, "launch transaction")} that may be among the most recent ${unreadNewer === 1 ? "was" : "were"} not read yet in this request; call again to continue.`);
   } else if (pendingFound.length > 0) {

@@ -45,13 +45,17 @@ import { parseAddress } from "@/lib/tools/wallet-history";
 
 /** Launch receipts read per request; more are listed as pending and the result is marked partial. */
 const MAX_NEW_RECEIPTS = 150;
-const RECEIPT_CONCURRENCY = 8;
+/** Receipts read at the same time: kept low so a free RPC plan does not refuse a burst. */
+const RECEIPT_CONCURRENCY = 4;
 /** Holder concentration is rebuilt from transfers for the newest N launches only. */
 const HOLDER_LAUNCH_LIMIT = 5;
 /** ...and only when the token has at most this many transfer pages of 1,000. */
 const HOLDER_MAX_PAGES = 2;
 const MULTICALL_CHUNK = 150;
 const NATIVE_DECIMALS = 18;
+
+/** Shown when some launch receipts could not be read because the RPC was busy. */
+export const RPC_BUSY_NOTE = "The RPC was busy, so some launch transactions were left for the next request. Try again in a moment for the full list.";
 
 export class LaunchDataError extends Error {
   constructor(message: string) {
@@ -326,6 +330,8 @@ export type DiscoveredLaunches = {
   records: DiscoveredLaunch[];
   /** Launch transactions found but not read in this request (receipt budget). */
   pending: string[];
+  /** True when some receipts were left in `pending` because the RPC refused or dropped the request. */
+  rpcBusy: boolean;
   notLaunches: number;
   discoveryTruncated: boolean;
   signedCoverage: SignedPathCoverage;
@@ -383,16 +389,27 @@ export async function discoverLaunchRecords(
   const toRead = eligible.slice(0, opts.maxNewReceipts);
   const reading = new Set(toRead.map((f) => f.hash));
   const pending = uncached.filter((f) => !reading.has(f.hash)).map((f) => f.hash);
-  try {
-    await mapLimit(toRead, RECEIPT_CONCURRENCY, async (f) => {
+  // A receipt that cannot be read (a busy or rate-limited RPC) does not fail the whole section: it is left in
+  // `pending`, the result is marked partial, and the next request reads it. After the first failure no new reads
+  // start, since the RPC is likely to refuse them too. Only when nothing could be read and nothing is cached is
+  // the section an error.
+  let firstError: unknown = null;
+  let readOk = 0;
+  await mapLimit(toRead, RECEIPT_CONCURRENCY, async (f) => {
+    if (firstError !== null) return void pending.push(f.hash);
+    try {
       const receipt = await readReceipt(ctx, f.hash);
       receiptStore.set(f.hash, parseLaunchReceipt(receipt, f.pad, getAddress(receipt.from), f.caller));
-    });
-  } catch (err) {
-    await receiptStore.flush();
-    throw new LaunchDataError(`Could not read launch transactions from the RPC: ${safeRpcReason(err)}`);
-  }
+      readOk++;
+    } catch (err) {
+      firstError ??= err;
+      pending.push(f.hash);
+    }
+  });
   await receiptStore.flush();
+  if (firstError !== null && readOk === 0 && !found.some((f) => receiptStore.get(f.hash))) {
+    throw new LaunchDataError(`Could not read launch transactions from the RPC: ${safeRpcReason(firstError)}`);
+  }
 
   const records: DiscoveredLaunch[] = [];
   let notLaunches = 0;
@@ -405,7 +422,7 @@ export async function discoverLaunchRecords(
   }
   records.sort((a, b) => b.blockNumber - a.blockNumber);
 
-  return { found, records, pending, notLaunches, discoveryTruncated, signedCoverage: signed.coverage, discoverySource: direct.source };
+  return { found, records, pending, rpcBusy: firstError !== null, notLaunches, discoveryTruncated, signedCoverage: signed.coverage, discoverySource: direct.source };
 }
 
 const quoteSymbolOf = (quote: Address) => (quote === ZERO_ADDRESS ? NATIVE_SYMBOL : quote);
@@ -416,7 +433,7 @@ export async function findLaunchesByCreator(input: string): Promise<LaunchesResu
   if (!isRpcConfigured) throw new LaunchDataError("ROBINHOOD_RPC_URL is not set.");
   const ctx: Ctx = { calls: 0 };
   const limitations: string[] = [];
-  const { found, records, pending, notLaunches, discoveryTruncated, signedCoverage: signed, discoverySource } = await discoverLaunchRecords(ctx, address, {
+  const { found, records, pending, rpcBusy, notLaunches, discoveryTruncated, signedCoverage: signed, discoverySource } = await discoverLaunchRecords(ctx, address, {
     maxNewReceipts: MAX_NEW_RECEIPTS,
   });
 
@@ -647,6 +664,7 @@ export async function findLaunchesByCreator(input: string): Promise<LaunchesResu
       `${plural(pending.length, "launch transaction")} ${pending.length === 1 ? "was" : "were"} found but not read in this request (limit ${MAX_NEW_RECEIPTS} per request). The list is partial; call again and the cached part grows until it is complete.`,
     );
   }
+  if (rpcBusy) limitations.push(RPC_BUSY_NOTE);
   if (notLaunches > 0) {
     limitations.push(`${plural(notLaunches, "transaction")} to the launchpad ${notLaunches === 1 ? "was not a launch" : "were not launches"} (failed, or an ordinary buy) and ${notLaunches === 1 ? "is" : "are"} excluded.`);
   }

@@ -273,4 +273,37 @@ describe("discoverLaunchRecords", () => {
     expect(r.records.map((x) => x.blockNumber)).toEqual([1005, 1004]);
     expect(r.pending).toHaveLength(4);
   });
+
+  it("keeps the receipts it could read when the RPC refuses some, and leaves the rest for the next request", async () => {
+    launchCount = 6;
+    const { discoverLaunchRecords } = await startServer();
+    const real = client.getTransactionReceipt.getMockImplementation()!;
+    let n = 0;
+    client.getTransactionReceipt.mockImplementation(async (a: { hash: string }) => {
+      if (++n === 3) throw new Error("HTTP request failed. Status: 429");
+      return real(a);
+    });
+    const r = await discoverLaunchRecords({ calls: 0 }, CREATOR, { maxNewReceipts: 30, newestFirst: true });
+    expect(r.rpcBusy).toBe(true);
+    expect(r.records.length).toBeGreaterThan(0);
+    expect(r.records.length + r.pending.length).toBe(6);
+
+    client.getTransactionReceipt.mockImplementation(real);
+    const again = await discoverLaunchRecords({ calls: 0 }, CREATOR, { maxNewReceipts: 30, newestFirst: true });
+    expect(again.rpcBusy).toBe(false);
+    expect(again.records).toHaveLength(6);
+  });
+
+  it("still fails when no receipt can be read and nothing is cached", async () => {
+    const { discoverLaunchRecords, LaunchDataError } = await startServer();
+    const real = client.getTransactionReceipt.getMockImplementation()!;
+    client.getTransactionReceipt.mockImplementation(async () => {
+      throw new Error("HTTP request failed.");
+    });
+    try {
+      await expect(discoverLaunchRecords({ calls: 0 }, CREATOR, { maxNewReceipts: 30 })).rejects.toBeInstanceOf(LaunchDataError);
+    } finally {
+      client.getTransactionReceipt.mockImplementation(real);
+    }
+  });
 });

@@ -41,7 +41,9 @@ export function getPublicClient(): PublicClient {
       chain: robinhood,
       transport: http(rpcUrl, {
         timeout: 10_000,
-        retryCount: 1,
+        // A refused or dropped request (HTTP 429, 5xx, network) is tried again twice, after 0.4 s and 0.8 s.
+        retryCount: 2,
+        retryDelay: 400,
         // Counts the methods of each request for the site's daily compute-unit ceiling (lib/rpc-usage.ts).
         onFetchRequest: (_request, init) => noteRpcBody(init.body),
       }),

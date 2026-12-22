@@ -526,5 +526,6 @@
   "Uniswap v4 pool (PoolManager)": "Uniswap v4 池（PoolManager）",
   "A shared funder is a fact about where ETH came from, not proof that the wallets have the same owner.": "共同资助者只说明 ETH 来自哪里，并不能证明这些钱包属于同一个人。",
   "Only the first funding transfer (and, when it is small, the first transfer of at least 0.001 ETH) is compared.": "只比较第一笔资金转入（如果金额很小，则同时比较第一笔至少 0.001 ETH 的转入）。",
-  "A parent-chain deposit from a wallet's own address is not counted as a shared funder.": "来自钱包自身地址的父链存款不算作共同资助者。"
+  "A parent-chain deposit from a wallet's own address is not counted as a shared funder.": "来自钱包自身地址的父链存款不算作共同资助者。",
+  "The RPC was busy, so some launch transactions were left for the next request. Try again in a moment for the full list.": "RPC 当前繁忙，部分发行交易留待下一次请求读取。请稍后再试以获取完整列表。"
 }
