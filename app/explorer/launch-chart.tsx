@@ -24,6 +24,7 @@ export default function LaunchBars({
   locale,
   launchesWord,
   hint,
+  nowWord,
 }: {
   counts: number[];
   firstStartMs: number;
@@ -32,14 +33,17 @@ export default function LaunchBars({
   launchesWord: string;
   /** The translated hint, such as "Tap a bar". */
   hint: string;
+  /** The translated word for the current moment, such as "now". */
+  nowWord: string;
 }) {
   const inBrowser = useInBrowser();
-  const [sel, setSel] = useState<number | null>(null);
-  const max = Math.max(1, ...counts);
   const n = counts.length;
+  // The current hour is shown until another bar is tapped; tapping the shown bar again goes back to it.
+  const [sel, setSel] = useState<number>(n - 1);
+  const max = Math.max(1, ...counts);
   const range = (i: number) => {
     const start = firstStartMs + i * HOUR_MS;
-    return `${hhmm(start, locale)}–${hhmm(start + HOUR_MS, locale)}`;
+    return `${hhmm(start, locale)}–${i === n - 1 ? nowWord : hhmm(start + HOUR_MS, locale)}`;
   };
   const left = (i: number) => `${(((i + 0.5) / n) * 100).toFixed(2)}%`;
 
@@ -47,7 +51,7 @@ export default function LaunchBars({
     <div className="hbars-wrap">
       <p className="hbars-hint muted">{hint}</p>
       <div className="hbars-tip-row" aria-live="polite">
-        {sel !== null && (
+        {n > 0 && (
           <div className="hbars-tip" style={{ left: `clamp(70px, ${left(sel)}, calc(100% - 70px))` }}>
             <strong>{counts[sel].toLocaleString(locale)}</strong> {launchesWord}
             {inBrowser && <span className="hbars-tip-time">{range(sel)}</span>}
@@ -65,7 +69,7 @@ export default function LaunchBars({
               className={cls}
               aria-pressed={sel === i}
               aria-label={`${v.toLocaleString(locale)} ${launchesWord}${inBrowser ? `, ${range(i)}` : ""}`}
-              onClick={() => setSel(sel === i ? null : i)}
+              onClick={() => setSel(sel === i ? n - 1 : i)}
             >
               <span className="hbar-fill" style={{ height: `${h.toFixed(1)}%` }} />
             </button>

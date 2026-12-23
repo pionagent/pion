@@ -98,5 +98,8 @@ describe("/launches page", () => {
     expect(out).toContain('href="/launches?tab=graduated"');
     expect(out.match(/class="hbar-btn/g)).toHaveLength(24);
     expect(out).toContain("Tap a bar");
+    // The current hour's count is shown before any tap.
+    expect(out).toContain('class="hbars-tip"');
+    expect(out).toContain('aria-pressed="true"');
   });
 });

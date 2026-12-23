@@ -135,7 +135,7 @@ function LaunchChart({
     <figure className="chart-card panel">
       {head}
       <p className="visually-hidden">{title}</p>
-      {clock && <LaunchBars counts={clock.counts} firstStartMs={clock.firstStartMs} locale={locale} launchesWord={t("launches")} hint={t("Tap a bar")} />}
+      {clock && <LaunchBars counts={clock.counts} firstStartMs={clock.firstStartMs} locale={locale} launchesWord={t("launches")} hint={t("Tap a bar")} nowWord={t("now")} />}
       <figcaption className="visually-hidden">{summary}</figcaption>
     </figure>
   );
