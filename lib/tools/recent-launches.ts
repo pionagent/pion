@@ -158,8 +158,15 @@ export async function launchesFromExplorer(
   const pad = LAUNCHPADS[0];
   const getJson = async (url: string | null) => {
     if (!url) return null;
-    const res = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: { accept: "application/json" } });
-    return res.ok ? ((await res.json()) as unknown) : null;
+    for (let attempt = 0; ; attempt++) {
+      const res = await fetch(url, { signal: AbortSignal.timeout(15_000), headers: { accept: "application/json" } });
+      // A rate-limited answer (429) gets one more try after a short pause.
+      if (res.status === 429 && attempt === 0) {
+        await new Promise((r) => setTimeout(r, 1_500));
+        continue;
+      }
+      return res.ok ? ((await res.json()) as unknown) : null;
+    }
   };
   try {
     const since = Math.floor((nowMs - hours * HOUR_MS) / 1000);
@@ -189,37 +196,57 @@ export async function launchesFromExplorer(
   }
 }
 
-async function tokenNames(tokens: string[]): Promise<Record<string, { name: string; symbol: string }>> {
-  const out: Record<string, { name: string; symbol: string }> = {};
-  await Promise.allSettled(
-    tokens.map(async (t) => {
+/** At most this many explorer calls at once for names: the free key allows 5 requests a second in all. */
+const NAME_CONCURRENCY = 2;
+
+/**
+ * Name and symbol per token (lowercase address), read a few at a time. `answered` holds the tokens the
+ * explorer answered for (named or not); a token whose call failed is left out, so it can be tried again.
+ */
+async function tokenNames(tokens: string[]): Promise<{ names: Record<string, { name: string; symbol: string }>; answered: Set<string> }> {
+  const names: Record<string, { name: string; symbol: string }> = {};
+  const answered = new Set<string>();
+  const queue = [...tokens];
+  const worker = async () => {
+    for (let t = queue.shift(); t !== undefined; t = queue.shift()) {
       const url = explorerApiUrl({ module: "token", action: "getToken", contractaddress: t });
       if (!url) return;
-      const res = await fetch(url, { signal: AbortSignal.timeout(8_000), headers: { accept: "application/json" } });
-      const n = res.ok ? tokenNameFromAnswer(await res.json()) : null;
-      if (n) out[t.toLowerCase()] = n;
-    }),
-  );
-  return out;
+      try {
+        const res = await fetch(url, { signal: AbortSignal.timeout(8_000), headers: { accept: "application/json" } });
+        if (!res.ok) continue;
+        const body = (await res.json()) as { status?: unknown; message?: unknown };
+        const n = tokenNameFromAnswer(body);
+        if (n) names[t.toLowerCase()] = n;
+        // A rate-limit or error answer is not remembered as "no name".
+        if (n || body?.status === "1") answered.add(t.toLowerCase());
+      } catch {
+        // Timed out or failed: tried again on a later visit.
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(NAME_CONCURRENCY, queue.length) }, worker));
+  return { names, answered };
 }
 
 // Token names never change, so names read for the /launches page are kept in memory (per server instance).
 const NAME_CACHE_MAX = 5_000;
+/** New names read per /launches page view at most, so visitors never use up the explorer key's limits. */
+export const NEW_NAMES_PER_VIEW = 10;
 const nameCache = new Map<string, { name: string; symbol: string } | null>();
 
 /**
- * Name and symbol for up to one page of tokens, by lowercase address. Unknown ones are read from the explorer
- * (one getToken call each, no Alchemy CU) and remembered; a token the explorer has no name for is remembered
- * as unnamed too. Never throws; gives up on slow reads after a few seconds.
+ * Name and symbol for one page of tokens, by lowercase address. Names already known are used at once; up to
+ * NEW_NAMES_PER_VIEW unknown ones are read from the explorer (no Alchemy CU) and remembered, so a page fills
+ * in over a few visits. Never throws; gives up on slow reads after a few seconds.
  */
-export async function namesForTokens(tokens: readonly string[], timeoutMs = 6_000): Promise<Record<string, { name: string; symbol: string }>> {
+export async function namesForTokens(tokens: readonly string[], timeoutMs = 5_000): Promise<Record<string, { name: string; symbol: string }>> {
   const want = [...new Set(tokens.map((t) => t.toLowerCase()))].slice(0, 60);
-  const missing = want.filter((t) => !nameCache.has(t));
+  const missing = want.filter((t) => !nameCache.has(t)).slice(0, NEW_NAMES_PER_VIEW);
   if (missing.length > 0) {
     const fetched = await withTimeout(tokenNames(missing), timeoutMs).catch(() => null);
     if (fetched) {
       if (nameCache.size > NAME_CACHE_MAX) nameCache.clear();
-      for (const t of missing) nameCache.set(t, fetched[t] ?? null);
+      for (const t of fetched.answered) nameCache.set(t, fetched.names[t] ?? null);
     }
   }
   const out: Record<string, { name: string; symbol: string }> = {};
@@ -237,7 +264,7 @@ async function fromExplorer(nowMs: number): Promise<RecentLaunches | null> {
   const grad = parsed.graduated ?? null;
   const gradSet = new Set(grad ?? []);
   // Explorer calls only (no CU): one getToken per listed token, every 10 minutes.
-  const names = await tokenNames(launches.map((l) => l.token)).catch(() => ({}));
+  const names = (await tokenNames(launches.map((l) => l.token)).catch(() => null))?.names ?? {};
   return {
     timesMs: parsed.launches.map((l) => l.launchedAtMs),
     capped: parsed.capped,
@@ -251,9 +278,22 @@ async function fromExplorer(nowMs: number): Promise<RecentLaunches | null> {
   };
 }
 
+/** When the explorer last gave the full 24 hours (per server instance). */
+let lastExplorerOkMs: number | null = null;
+/** How long a full explorer result is preferred over the much thinner fallback after an explorer failure. */
+export const KEEP_EXPLORER_RESULT_MS = 3 * HOUR_MS;
+
 export async function loadRecentLaunches(nowMs = Date.now()): Promise<RecentLaunches> {
   const viaExplorer = await fromExplorer(nowMs);
-  if (viaExplorer) return viaExplorer;
+  if (viaExplorer) {
+    lastExplorerOkMs = nowMs;
+    return viaExplorer;
+  }
+  // One failed explorer call (a busy moment, a rate limit) must not swap the full 24 hours for the fallback's
+  // few launches: failing here makes the shared cache keep serving the last full result, and retry later.
+  if (lastExplorerOkMs !== null && nowMs - lastExplorerOkMs < KEEP_EXPLORER_RESULT_MS) {
+    throw new Error("Explorer unavailable; keeping the last full result");
+  }
   const pad = LAUNCHPADS[0];
   const ctx = { calls: 0 };
   const rows: TransferRow[] = [];

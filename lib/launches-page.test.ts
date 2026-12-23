@@ -103,3 +103,54 @@ describe("/launches page", () => {
     expect(out).toContain('aria-pressed="true"');
   });
 });
+
+describe("explorer failures", () => {
+  it("keeps the last full 24 hours instead of the thin fallback, and names are read a few at a time", async () => {
+    const { vi } = await import("vitest");
+    vi.resetModules();
+    process.env.BLOCKSCOUT_API_KEY = "test-key";
+    let fail = false;
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const now = Date.now();
+    const factory = (await import("@/lib/tools/launchpads")).LAUNCHPADS[0].factory;
+    const launchedTopic = (await import("@/lib/tools/launchpads")).TOPICS.tokenLaunched;
+    const pad = (a: string) => `0x000000000000000000000000${a.slice(2)}`;
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      inFlight++;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((r) => setTimeout(r, 5));
+      inFlight--;
+      if (fail) return new Response("busy", { status: 503 });
+      if (url.includes("getblocknobytime")) return Response.json({ status: "1", result: { blockNumber: "100" } });
+      if (url.includes("getLogs") && url.includes(launchedTopic))
+        return Response.json({
+          status: "1",
+          result: Array.from({ length: 30 }, (_, i) => ({
+            address: factory,
+            topics: [launchedTopic, pad(addr(i + 1)), pad(addr(500)), pad(addr(1000 + i))],
+            transactionHash: `0x${i.toString(16)}`,
+            timeStamp: String(Math.floor((now - i * 60_000) / 1000)),
+          })),
+        });
+      if (url.includes("getLogs")) return Response.json({ status: "0", message: "No logs found" });
+      if (url.includes("getToken")) return Response.json({ status: "1", result: { name: "Tok", symbol: "TOK" } });
+      return new Response("?", { status: 404 });
+    });
+    try {
+      const mod = await import("@/lib/tools/recent-launches");
+      const good = await mod.loadRecentLaunches(now);
+      expect(good.all).toHaveLength(30);
+      expect(maxInFlight).toBeLessThanOrEqual(2);
+      fail = true;
+      await expect(mod.loadRecentLaunches(now + 600_000)).rejects.toThrow("keeping the last full result");
+      fail = false;
+      const names = await mod.namesForTokens(Array.from({ length: 30 }, (_, i) => addr(i + 1)));
+      expect(Object.keys(names).length).toBeLessThanOrEqual(8 + mod.NEW_NAMES_PER_VIEW);
+    } finally {
+      spy.mockRestore();
+      delete process.env.BLOCKSCOUT_API_KEY;
+    }
+  });
+});
