@@ -45,7 +45,36 @@ export type RecentLaunches = {
   graduatedTokens?: string[];
   /** Name and symbol of listed tokens, by lowercase address, when the explorer knows them. */
   names?: Record<string, { name: string; symbol: string }>;
+  /** Every launch found in the window, newest first (explorer path only), for the /launches page. */
+  all?: RecentLaunch[];
+  /** Every graduation in the window, newest first (explorer path only). */
+  graduations?: Graduation[];
 };
+
+export type Graduation = { token: Address; graduatedAtMs: number };
+
+/** Graduations from PoolGraduated logs (token is topic 1), newest first, one per token, or null for a failed answer. Pure. */
+export function graduationsFromLogs(body: unknown, topic0: string): Graduation[] | null {
+  const b = body as { status?: unknown; message?: unknown; result?: unknown };
+  if (typeof b !== "object" || b === null) return null;
+  if (b.status === "0" && typeof b.message === "string" && /no logs found/i.test(b.message)) return [];
+  if (b.status !== "1" || !Array.isArray(b.result)) return null;
+  const byToken = new Map<string, Graduation>();
+  for (const l of b.result as ExplorerLog[]) {
+    if (!Array.isArray(l.topics) || l.topics.length < 2 || String(l.topics[0]).toLowerCase() !== topic0) continue;
+    const t = typeof l.timeStamp === "string" && /^(0x[0-9a-f]+|\d+)$/i.test(l.timeStamp) ? Number(BigInt(l.timeStamp)) * 1000 : NaN;
+    let token: Address;
+    try {
+      token = getAddress(`0x${String(l.topics[1]).slice(26)}`);
+    } catch {
+      continue;
+    }
+    const prev = byToken.get(token.toLowerCase());
+    const at = Number.isFinite(t) ? t : 0;
+    if (!prev || at > prev.graduatedAtMs) byToken.set(token.toLowerCase(), { token, graduatedAtMs: at });
+  }
+  return [...byToken.values()].sort((x, y) => y.graduatedAtMs - x.graduatedAtMs);
+}
 
 /** Lowercase token addresses from PoolGraduated logs (token is topic 1), or null for a failed answer. Pure. */
 export function graduatedFromLogs(body: unknown, topic0: string): string[] | null {
@@ -125,7 +154,7 @@ export async function launchesFromExplorer(
   nowMs: number,
   hours = WINDOW_HOURS,
   opts: { graduations?: boolean } = {},
-): Promise<{ launches: RecentLaunch[]; capped: boolean; graduated?: string[] | null } | null> {
+): Promise<{ launches: RecentLaunch[]; capped: boolean; graduated?: string[] | null; graduations?: Graduation[] | null } | null> {
   const pad = LAUNCHPADS[0];
   const getJson = async (url: string | null) => {
     if (!url) return null;
@@ -145,16 +174,16 @@ export async function launchesFromExplorer(
     );
     const parsed = launchesFromLogs(logs, nowMs, pad.factory, TOPICS.tokenLaunched, hours);
     if (!parsed || !opts.graduations) return parsed;
-    let graduated: string[] | null = null;
+    let graduations: Graduation[] | null = null;
     try {
-      graduated = graduatedFromLogs(
+      graduations = graduationsFromLogs(
         await getJson(explorerApiUrl({ module: "logs", action: "getLogs", fromBlock: String(fromBlock), toBlock: "latest", address: pad.factory, topic0: TOPICS.poolGraduated })),
         TOPICS.poolGraduated,
       );
     } catch {
-      graduated = null;
+      graduations = null;
     }
-    return { ...parsed, graduated };
+    return { ...parsed, graduated: graduations ? graduations.map((g) => g.token.toLowerCase()) : null, graduations };
   } catch {
     return null;
   }
@@ -174,6 +203,33 @@ async function tokenNames(tokens: string[]): Promise<Record<string, { name: stri
   return out;
 }
 
+// Token names never change, so names read for the /launches page are kept in memory (per server instance).
+const NAME_CACHE_MAX = 5_000;
+const nameCache = new Map<string, { name: string; symbol: string } | null>();
+
+/**
+ * Name and symbol for up to one page of tokens, by lowercase address. Unknown ones are read from the explorer
+ * (one getToken call each, no Alchemy CU) and remembered; a token the explorer has no name for is remembered
+ * as unnamed too. Never throws; gives up on slow reads after a few seconds.
+ */
+export async function namesForTokens(tokens: readonly string[], timeoutMs = 6_000): Promise<Record<string, { name: string; symbol: string }>> {
+  const want = [...new Set(tokens.map((t) => t.toLowerCase()))].slice(0, 60);
+  const missing = want.filter((t) => !nameCache.has(t));
+  if (missing.length > 0) {
+    const fetched = await withTimeout(tokenNames(missing), timeoutMs).catch(() => null);
+    if (fetched) {
+      if (nameCache.size > NAME_CACHE_MAX) nameCache.clear();
+      for (const t of missing) nameCache.set(t, fetched[t] ?? null);
+    }
+  }
+  const out: Record<string, { name: string; symbol: string }> = {};
+  for (const t of want) {
+    const n = nameCache.get(t);
+    if (n) out[t] = n;
+  }
+  return out;
+}
+
 async function fromExplorer(nowMs: number): Promise<RecentLaunches | null> {
   const parsed = await launchesFromExplorer(nowMs, WINDOW_HOURS, { graduations: true });
   if (!parsed) return null;
@@ -190,6 +246,8 @@ async function fromExplorer(nowMs: number): Promise<RecentLaunches | null> {
     graduatedCount: grad ? grad.length : null,
     graduatedTokens: launches.map((l) => l.token.toLowerCase()).filter((t) => gradSet.has(t)),
     names,
+    all: parsed.launches,
+    graduations: parsed.graduations ?? undefined,
   };
 }
 

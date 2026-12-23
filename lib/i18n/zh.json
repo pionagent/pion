@@ -462,5 +462,19 @@
   "Watchlist": "关注列表",
   "Your watchlist is full ({n} wallets). Remove one first.": "你的关注列表已满（{n} 个钱包）。请先移除一个。",
   "for PION holders": "仅限 PION 持有者",
-  "{n} wallets": "{n} 个钱包"
+  "{n} wallets": "{n} 个钱包",
+  "All launches": "全部发行",
+  "Check token": "查看代币",
+  "Every token launched on Pons in the last 24 hours, and the ones that graduated.": "过去 24 小时在 Pons 上发行的每个代币，以及已毕业的代币。",
+  "Facts only: token, creator and time. Updated every 10 minutes.": "仅列事实：代币、创建者和时间。每 10 分钟更新一次。",
+  "Launch lists": "发行列表",
+  "Launches on Pons, last {h} hours": "Pons 上的发行，过去 {h} 小时",
+  "Launches, last 24 hours": "发行，过去 24 小时",
+  "Newer": "较新",
+  "No graduations found in the last {h} hours.": "过去 {h} 小时内未发现毕业的代币。",
+  "Older": "较早",
+  "Showing {a}–{b} of {n}": "显示第 {a}–{b} 个，共 {n} 个",
+  "Tap a bar": "点击柱形查看",
+  "View all": "查看全部",
+  "launches": "次发行"
 }

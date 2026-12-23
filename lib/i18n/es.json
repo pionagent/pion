@@ -462,5 +462,19 @@
   "Watchlist": "Lista de seguimiento",
   "Your watchlist is full ({n} wallets). Remove one first.": "Tu lista de seguimiento está llena ({n} billeteras). Quita una primero.",
   "for PION holders": "para holders de PION",
-  "{n} wallets": "{n} billeteras"
+  "{n} wallets": "{n} billeteras",
+  "All launches": "Todos los lanzamientos",
+  "Check token": "Revisar token",
+  "Every token launched on Pons in the last 24 hours, and the ones that graduated.": "Cada token lanzado en Pons en las últimas 24 horas, y los que se graduaron.",
+  "Facts only: token, creator and time. Updated every 10 minutes.": "Solo hechos: token, creador y hora. Se actualiza cada 10 minutos.",
+  "Launch lists": "Listas de lanzamientos",
+  "Launches on Pons, last {h} hours": "Lanzamientos en Pons, últimas {h} horas",
+  "Launches, last 24 hours": "Lanzamientos, últimas 24 horas",
+  "Newer": "Más nuevos",
+  "No graduations found in the last {h} hours.": "No se encontraron graduaciones en las últimas {h} horas.",
+  "Older": "Más antiguos",
+  "Showing {a}–{b} of {n}": "Mostrando {a}–{b} de {n}",
+  "Tap a bar": "Toca una barra",
+  "View all": "Ver todo",
+  "launches": "lanzamientos"
 }

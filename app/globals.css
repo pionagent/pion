@@ -4659,3 +4659,174 @@ img[src="/pion-logo-day.svg"] {
 .follow-error {
   margin: 0;
 }
+
+/* ---------- Launch cards: View all, tappable hourly bars, /launches page (2026-12-23) ---------- */
+
+.stat-more {
+  align-self: flex-start;
+  margin-top: 4px;
+  border: 1px solid var(--acc);
+  color: var(--acc);
+  border-radius: 999px;
+  padding: 4px 11px;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.stat-more:hover {
+  background: var(--accsoft);
+}
+
+.chart-card {
+  position: relative;
+}
+
+.hbars-hint {
+  position: absolute;
+  top: 18px;
+  right: 20px;
+  font-size: 12px;
+  margin: 0;
+}
+
+.hbars-tip-row {
+  position: relative;
+  height: 48px;
+}
+
+.hbars-tip {
+  position: absolute;
+  bottom: 4px;
+  transform: translateX(-50%);
+  background: var(--acc);
+  color: var(--btntext);
+  border-radius: 10px;
+  padding: 5px 12px;
+  font-size: 13px;
+  text-align: center;
+  white-space: nowrap;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+}
+
+.hbars-tip strong {
+  font-size: 17px;
+}
+
+.hbars-tip-time {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.hbars {
+  display: flex;
+  align-items: flex-end;
+  height: 96px;
+  gap: 4px;
+}
+
+.hbar-btn {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  min-width: 0;
+}
+
+.hbar-fill {
+  display: block;
+  width: 100%;
+  border-radius: 3px;
+  background: var(--acc);
+  opacity: 0.4;
+  transition: opacity 0.15s;
+}
+
+.hbar-btn.now .hbar-fill,
+.hbar-btn:hover .hbar-fill {
+  opacity: 1;
+}
+
+.hbar-btn.on .hbar-fill {
+  opacity: 1;
+  outline: 2px solid var(--teal);
+  outline-offset: 1px;
+}
+
+.hbar-btn:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+.hbars-axis {
+  position: relative;
+  height: 16px;
+  font-size: 11px;
+  font-family: var(--mono);
+}
+
+.hbars-axis span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+
+.launch-tabs {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin: 4px 0 16px;
+}
+
+.launch-tab {
+  border: 1px solid var(--line2);
+  border-radius: 999px;
+  padding: 9px 18px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.launch-tab.on {
+  background: var(--btn);
+  color: var(--btntext);
+  border-color: var(--btn);
+}
+
+.launches-full {
+  padding: 20px 22px;
+}
+
+.launch-pager {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  flex-wrap: wrap;
+}
+
+.launch-pager-links {
+  display: flex;
+  gap: 8px;
+}
+
+@media (max-width: 699px) {
+  .stat-more {
+    padding: 3px 9px;
+    font-size: 12px;
+  }
+
+  .hbars-hint {
+    top: 14px;
+    right: 14px;
+  }
+}

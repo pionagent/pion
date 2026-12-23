@@ -69,6 +69,20 @@ export function hourlyBuckets(timesMs: readonly number[], nowMs: number, hours =
   return out;
 }
 
+/**
+ * Launches per clock hour: `hours` buckets, oldest first, the last one being the current (partial) hour.
+ * `firstStartMs` is when the first bucket starts, so a client can label each bar with its local time. Pure.
+ */
+export function clockHourBuckets(timesMs: readonly number[], nowMs: number, hours = 24): { counts: number[]; firstStartMs: number } {
+  const firstStartMs = Math.floor(nowMs / HOUR_MS) * HOUR_MS - (hours - 1) * HOUR_MS;
+  const counts = new Array<number>(hours).fill(0);
+  for (const t of timesMs) {
+    if (!(t >= firstStartMs) || t > nowMs) continue;
+    counts[Math.min(hours - 1, Math.floor((t - firstStartMs) / HOUR_MS))]++;
+  }
+  return { counts, firstStartMs };
+}
+
 /** The busiest bucket (the most recent one on a tie), or null when every bucket is empty. */
 export function peakHour(buckets: readonly number[]): { index: number; count: number } | null {
   let best: { index: number; count: number } | null = null;
