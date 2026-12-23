@@ -10,7 +10,7 @@ export const SITE_URL = "https://www.pionagent.xyz";
 export const SOCIAL_LINKS: { x: string; telegram: string; github: string } = {
   x: "https://x.com/pionagent",
   telegram: "https://t.me/pionalerts",
-  github: "https://github.com/pionagent/pion",
+  github: "",
 };
 
 export type SocialId = keyof typeof SOCIAL_LINKS;

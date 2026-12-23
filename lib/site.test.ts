@@ -18,12 +18,11 @@ const walk = (dir: string): string[] =>
   });
 
 describe("social links", () => {
-  it("ships the X account, the Telegram channel and the GitHub repository links (the shipped state)", () => {
-    expect(SOCIAL_LINKS).toEqual({ x: "https://x.com/pionagent", telegram: "https://t.me/pionalerts", github: "https://github.com/pionagent/pion" });
+  it("ships the X account and the Telegram channel; the GitHub link is hidden for now (the shipped state)", () => {
+    expect(SOCIAL_LINKS).toEqual({ x: "https://x.com/pionagent", telegram: "https://t.me/pionalerts", github: "" });
     expect(socialItems().map((i) => [i.id, i.url, i.handle])).toEqual([
       ["x", "https://x.com/pionagent", "@pionagent"],
       ["telegram", "https://t.me/pionalerts", "@pionalerts"],
-      ["github", "https://github.com/pionagent/pion", null],
     ]);
   });
 
