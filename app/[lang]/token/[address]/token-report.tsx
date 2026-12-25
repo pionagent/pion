@@ -394,17 +394,19 @@ function HoldersBody({ d }: { d: TokenCheckResponse }) {
             <tr key={x.address} className={x.label ? "token-labelled" : undefined}>
               <td data-label="#">{i + 1}</td>
               <td data-label={t("Address")}>
-                <CopyValue value={x.address} label={t("holder address")} />
-                {x.label ? (
-                  <span className="badge token-label">{t(x.label)}</span>
-                ) : (
-                  <>
-                    <NameTag names={d.names} address={x.address} />{" "}
-                    <Link href={`/wallet/${x.address}`} className="small">
-                      {t(TOKEN.walletReport)}
-                    </Link>
-                  </>
-                )}
+                <div className="token-holder">
+                  <CopyValue value={x.address} label={t("holder address")} />
+                  {x.label ? (
+                    <span className="badge token-label">{t(x.label)}</span>
+                  ) : (
+                    <>
+                      <NameTag names={d.names} address={x.address} />{" "}
+                      <Link href={`/wallet/${x.address}`} className="small">
+                        {t(TOKEN.walletReport)}
+                      </Link>
+                    </>
+                  )}
+                </div>
               </td>
               <td data-label={t("Balance")}>{formatAmount(x.balance)}</td>
               <td data-label={t("Share of supply")}>{shareOfSupplyText(x)}</td>

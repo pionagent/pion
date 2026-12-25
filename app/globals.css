@@ -1338,6 +1338,17 @@ th {
   white-space: nowrap;
 }
 
+/* A long contract name wraps inside the card instead of pushing the page wider on a phone. */
+.token-holder {
+  min-width: 0;
+}
+
+.name-tag {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .token-labelled td {
   color: var(--muted);
 }
@@ -1355,7 +1366,20 @@ th {
     width: auto;
   }
 
+  .token-holder {
+    display: flex;
+    flex: 1;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+  }
+
+  .token-holder .addr {
+    margin-right: 0;
+  }
+
   .token-label {
+    overflow-wrap: anywhere;
     display: flex;
     width: fit-content;
     max-width: 100%;
